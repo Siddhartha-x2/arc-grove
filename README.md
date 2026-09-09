@@ -18,7 +18,7 @@ Lucide icons, HTML Canvas, Better Auth, Drizzle, and Cloudflare D1.
 
 ## Cloudflare deployment
 
-This checkout is configured for `https://grove.siddhuchaparala.workers.dev`
+This checkout is configured for `https://grove.studyhaven.workers.dev`
 and its `grove-db` database. The setup below is for a different Cloudflare account;
 normal updates to this deployment only need a build and deployment. No paid plan
 was enabled. Usage remains subject to Cloudflare's free-plan limits.

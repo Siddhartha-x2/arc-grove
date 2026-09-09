@@ -9,7 +9,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "GROVE_PUBLIC_URL": "https://grove.siddhuchaparala.workers.dev"
+    "GROVE_PUBLIC_URL": "https://grove.studyhaven.workers.dev"
   },
   "d1_databases": [
     {
