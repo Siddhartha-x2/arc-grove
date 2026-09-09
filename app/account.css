@@ -1,0 +1,532 @@
+.welcome-shell {
+  min-height: 100svh;
+  color: #e5dfce;
+  background:
+    radial-gradient(ellipse at 18% 70%, #35301e23, transparent 55%), #090b0a;
+  display: flex;
+  flex-direction: column;
+  padding: 32px clamp(24px, 5vw, 80px) 22px;
+}
+.welcome-header,
+.welcome-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #dbbd70;
+  text-decoration: none;
+}
+.welcome-brand > span {
+  font-size: 28px;
+  color: #e5dfce;
+  letter-spacing: -1.5px;
+  font-weight: 600;
+}
+.welcome-brand > span > span {
+  color: #c5a454;
+}
+.welcome-edition,
+.welcome-footer {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: #959582;
+}
+.welcome-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr minmax(340px, 430px);
+  align-items: center;
+  gap: clamp(40px, 8vw, 150px);
+  width: 100%;
+  max-width: 1180px;
+  margin: 50px auto;
+}
+.welcome-story {
+  position: relative;
+  min-height: 530px;
+  isolation: isolate;
+}
+.welcome-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c0a464;
+  font-size: 10px;
+  letter-spacing: 0.17em;
+}
+.welcome-kicker > span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c0a464;
+  box-shadow: 0 0 12px #c0a46577;
+}
+.welcome-story h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  font-size: clamp(52px, 5.6vw, 80px);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  margin: 30px 0 22px;
+}
+.welcome-story h1 em {
+  color: #c9af71;
+  font-weight: 400;
+}
+.welcome-story > p {
+  font-size: 14px;
+  line-height: 1.9;
+  color: #a6a89a;
+}
+.welcome-orbit {
+  width: 245px;
+  margin: 28px 0 0 auto;
+  transform: rotate(-13deg);
+}
+.orbit-dial {
+  width: 208px;
+  height: 208px;
+  margin: auto;
+  border: 1px solid #ad915850;
+  border-radius: 50%;
+  padding: 12px;
+  position: relative;
+  background: repeating-conic-gradient(
+    from 0deg,
+    #c3a66070 0deg 0.6deg,
+    transparent 0.7deg 15deg
+  );
+  box-shadow:
+    0 0 0 10px #8c763608,
+    0 0 0 28px #a18a4310;
+}
+.orbit-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid #c1a66738;
+  background: conic-gradient(
+    #1c2336 0deg 105deg,
+    #392814 105deg 135deg,
+    #112b35 135deg 172deg,
+    #252037 172deg 198deg,
+    #163124 198deg 248deg,
+    #322911 248deg 275deg,
+    #121612 275deg
+  );
+}
+.orbit-inner::after {
+  content: '';
+  position: absolute;
+  inset: 58px;
+  border: 1px solid #c7a35755;
+  border-radius: 50%;
+  background: #0c0e0b;
+}
+.orbit-hand {
+  position: absolute;
+  bottom: 50%;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: #d8bd77;
+  transform-origin: bottom;
+}
+.orbit-hand.one {
+  height: 82px;
+  transform: rotate(12deg);
+}
+.orbit-hand.two {
+  height: 58px;
+  transform: rotate(229deg);
+  background: #d9d8bf;
+  width: 3px;
+}
+.orbit-dial i {
+  position: absolute;
+  top: calc(50% - 5px);
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: #e2bd66;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #d4a84b22;
+}
+.orbit-caption {
+  display: block;
+  text-align: center;
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: #8e805a;
+  margin-top: 32px;
+}
+.welcome-card {
+  padding: clamp(24px, 3vw, 36px);
+  border: 1px solid #333428;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #171a1455, #0e100dcc);
+  box-shadow: 0 18px 70px #0003;
+}
+.welcome-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #a4915f;
+  font-size: 8px;
+  letter-spacing: 0.13em;
+  margin-bottom: 28px;
+}
+.welcome-card h2 {
+  font-size: 32px;
+  letter-spacing: -0.05em;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.welcome-card > p {
+  margin-top: 10px;
+  color: #9d9f91;
+  font-size: 13px;
+}
+.account-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #2b2e24;
+  background: #0b0d0a;
+  border-radius: 8px;
+  margin: 26px 0;
+}
+.account-tabs button {
+  flex: 1;
+  color: #989c8d;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  padding: 9px 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.account-tabs button[aria-pressed='true'] {
+  background: #24271d;
+  color: #e4d9b9;
+  box-shadow: 0 1px 5px #0003;
+}
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.account-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #c2c4b5;
+  font-size: 12px;
+}
+.account-form input:not([type='checkbox']) {
+  border: 1px solid #33372b;
+  border-radius: 7px;
+  padding: 12px 13px;
+  height: 44px;
+  width: 100%;
+  min-width: 0;
+  background: #0d100c;
+  color: #eee9db;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+}
+.account-form input::placeholder {
+  color: #767d6d;
+}
+.account-form input:focus {
+  border-color: #bc9f5d;
+  box-shadow: 0 0 0 3px #bc9f5d15;
+}
+.password-field {
+  position: relative;
+}
+.account-form .password-field input {
+  padding-right: 46px;
+}
+.password-field button {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #969d88;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.account-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  margin-top: 4px;
+  border: 1px solid #d2b577;
+  border-radius: 7px;
+  background: #d1b675;
+  color: #161b11;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.account-submit:hover {
+  background: #dfc58b;
+}
+.account-form .account-link-choice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.account-link-choice input {
+  margin-top: 3px;
+  accent-color: #c9ad68;
+  width: 15px;
+  height: 15px;
+}
+.account-link-choice small {
+  font-size: 10px;
+  color: #9b9e8c;
+}
+.account-form .account-help,
+.account-help {
+  font-size: 11px;
+  line-height: 1.6;
+  color: #949987;
+  margin: 0;
+}
+.account-error {
+  font-size: 12px;
+  color: #f1b0a4;
+  line-height: 1.6;
+  padding: 10px 12px;
+  background: #562e242f;
+  border: 1px solid #a95e4444;
+  border-radius: 6px;
+}
+.account-success {
+  color: #b9dba4;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.account-private {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding-top: 24px;
+  margin-top: 24px;
+  border-top: 1px solid #292d23;
+  color: #939b85;
+  font-size: 10px;
+}
+.welcome-footer {
+  padding-top: 12px;
+  border-top: 1px solid #282c23;
+}
+.welcome-footer > span:first-child {
+  letter-spacing: 0;
+}
+.personal-greeting {
+  min-width: 0;
+}
+.greeting-overline {
+  display: block;
+  color: #89907a;
+  font-size: 8px;
+  letter-spacing: 0.15em;
+  line-height: 1.5;
+  margin-bottom: 2px;
+}
+.personal-greeting .workspace-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(43vw, 560px);
+  line-height: 1.1;
+}
+.personal-greeting .workspace-title em {
+  font-family: Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 400;
+  color: #cdb275;
+}
+.grove-shell .account-avatar {
+  font-family: Georgia, serif;
+  font-size: 12px;
+  border: 1px solid #655734;
+  color: #dfc588;
+  background: #262518;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.account-dialog {
+  gap: 18px;
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 0;
+}
+.account-monogram {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid #665a37;
+  color: #dfc587;
+  background: #292819;
+  font-family: Georgia, serif;
+}
+.account-identity > div {
+  min-width: 0;
+}
+.account-identity strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.account-identity p {
+  color: #9ea58e;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.account-actions {
+  display: grid;
+  margin-top: 4px;
+}
+.account-actions button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  font-size: 13px;
+  border: 0;
+  border-top: 1px solid #303529;
+  color: #d7dccb;
+  background: transparent;
+  cursor: pointer;
+}
+.account-actions button svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.account-cancel {
+  color: #a7ae98;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.welcome-shell button:disabled,
+.account-dialog button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.welcome-shell :focus-visible,
+.account-dialog :focus-visible,
+.account-avatar:focus-visible {
+  outline: 2px solid #d4b776;
+  outline-offset: 4px;
+}
+@media (max-width: 900px) {
+  .welcome-layout {
+    gap: 30px;
+    grid-template-columns: 1fr minmax(320px, 1fr);
+  }
+  .welcome-story h1 {
+    font-size: 55px;
+  }
+  .welcome-story {
+    min-height: 500px;
+  }
+  .welcome-orbit {
+    margin-right: 15px;
+  }
+}
+@media (max-width: 700px) {
+  .welcome-shell {
+    padding: 22px 20px;
+  }
+  .welcome-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    margin: 32px auto;
+    max-width: 430px;
+  }
+  .welcome-story {
+    min-height: 0;
+    width: 100%;
+  }
+  .welcome-story h1 {
+    font-size: clamp(40px, 10vw, 58px);
+    margin: 18px 0 12px;
+  }
+  .welcome-break,
+  .welcome-orbit {
+    display: none;
+  }
+  .welcome-story > p {
+    font-size: 12px;
+  }
+  .welcome-card {
+    width: 100%;
+  }
+  .welcome-footer > span:last-child {
+    display: none;
+  }
+  .welcome-edition {
+    font-size: 8px;
+  }
+  .personal-greeting .workspace-title {
+    max-width: 45vw;
+    font-size: 1.05rem;
+  }
+  .personal-greeting .workspace-title em {
+    font-size: 1.2rem;
+  }
+  .greeting-overline {
+    font-size: 6px;
+    letter-spacing: 0.07em;
+  }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  .welcome-shell {
+    padding-top: 22px;
+  }
+  .welcome-layout {
+    margin: 30px auto;
+  }
+  .welcome-story {
+    min-height: 480px;
+  }
+  .welcome-story h1 {
+    font-size: 62px;
+  }
+  .welcome-orbit {
+    width: 200px;
+    transform: rotate(-13deg) scale(0.8);
+    margin-top: -12px;
+    margin-bottom: -35px;
+  }
+}

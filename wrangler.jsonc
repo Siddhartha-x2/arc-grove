@@ -1,0 +1,22 @@
+{
+  "name": "grove",
+  "account_id": "03c51059874612d3cb1dd6d14385cc8a",
+  "main": "vinext/server/fetch-handler",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "GROVE_PUBLIC_URL": "https://grove.siddhuchaparala.workers.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "grove-db",
+      "database_id": "b09f1a7e-1f14-4b5a-b8cd-29627fdda35a",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}
