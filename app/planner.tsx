@@ -1170,7 +1170,6 @@ export default function Planner({
                   )}
                   {!showExample && state.days[selected] && (
                     <p className="custom-plan-note">
-                      This date has a custom plan.{' '}
                       <button
                         onClick={() =>
                           setConfirmAction({
@@ -1186,29 +1185,39 @@ export default function Planner({
                           })
                         }
                       >
-                        Use routine
+                        Switch to daily routine
                       </button>
                     </p>
                   )}
                   <div className="clock-status">
-                    <div className="clock-time">
+                    <div className="sr-only">
                       {now
                         ? new Date(now).toLocaleTimeString('en-US', {
                             timeZone: 'Asia/Kolkata',
                             hour: 'numeric',
                             minute: '2-digit',
                           })
-                        : '--:--:--'}
-                      <span>IST</span>
+                        : '--:--'}{' '}
+                      IST
                     </div>
-                    <output className="clock-activity">
-                      <span />
-                      {showExample
-                        ? 'Example day'
-                        : live
-                          ? current?.title || 'Free time'
-                          : 'Day preview'}
-                    </output>
+                    {!showExample && (
+                      <output className="clock-activity">
+                        <span aria-hidden="true" />
+                        <strong>
+                          {live ? current?.title || 'Free time' : 'Day preview'}
+                        </strong>
+                        <small>
+                          {live
+                            ? current
+                              ? `until ${clockTimeLabel(current.e)}`
+                              : 'Room to breathe'
+                            : formatDate(selected, {
+                                month: 'short',
+                                day: 'numeric',
+                              })}
+                        </small>
+                      </output>
+                    )}
                   </div>
                   <div className="clock-stage">
                     <ScheduleClock
@@ -1221,55 +1230,20 @@ export default function Planner({
                       }
                     />
                   </div>
-                  {!showExample && (
-                    <div className="current-block">
-                      <span className="live-dot" />
-                      <div>
-                        <span>{live ? 'RIGHT NOW' : 'PLANNING FOR'}</span>
-                        <strong>
-                          {live
-                            ? current?.title || 'Free time'
-                            : formatDate(selected, {
-                                day: 'numeric',
-                                month: 'long',
-                              })}
-                        </strong>
-                      </div>
-                      <span className="current-end">
-                        {live
-                          ? current
-                            ? `until ${timeLabel(current.e)}`
-                            : 'Room to breathe'
-                          : '24-hour day preview'}
-                      </span>
-                    </div>
-                  )}
                   <div className="clock-legend">
-                    <span>
-                      <i style={{ background: COLORS[2].text }} />
-                      Study
-                    </span>
-                    <span>
-                      <i style={{ background: COLORS[4].text }} />
-                      Recharge
-                    </span>
-                    <span>
-                      <i style={{ background: COLORS[0].text }} />
-                      Rest
-                    </span>
-                    <span>
-                      <i style={{ background: COLORS[1].text }} />
-                      Life
-                    </span>
-                    {live && (
-                      <span>
-                        <i className="clock-now-key" />
-                        Now
-                      </span>
+                    {COLORS.map(
+                      (color, index) =>
+                        blocks.some((block) => block.color === index) && (
+                          <span key={color.name}>
+                            <i style={{ background: color.text }} />
+                            {color.name}
+                          </span>
+                        ),
                     )}
                   </div>
                   <p className="clock-guide">
-                    24 hours, clockwise · Tap a block for details · IST
+                    24 hours, clockwise <span aria-hidden="true">·</span> Tap a
+                    block for details
                   </p>
                 </section>
                 <div className="study-companion">

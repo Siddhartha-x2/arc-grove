@@ -6,44 +6,44 @@
   --surface: var(--card);
   --text-primary: var(--foreground);
   --text-secondary: var(--muted-foreground);
-  --clock-background: #171410;
-  --clock-face: #14110e;
-  --clock-center: #0b0a07;
-  --clock-border: #4a3d20;
-  --clock-ticks: #76613d;
-  --clock-labels: #d0b367;
-  --current-time-indicator: #c6a855;
+  --clock-background: #141811;
+  --clock-face: #11150f;
+  --clock-center: #0d110d;
+  --clock-border: #3e422f;
+  --clock-ticks: #737969;
+  --clock-labels: #b0b39e;
+  --current-time-indicator: #cfb777;
   --planner-block: var(--block-2-fill);
-  --block-0-fill: #192039;
+  --block-0-fill: #242d35;
   --block-0-line: #344266;
-  --block-0-text: #7faac2;
-  --block-1-fill: #321e09;
+  --block-0-text: #b4c2d0;
+  --block-1-fill: #342c23;
   --block-1-line: #78501e;
-  --block-1-text: #d19149;
-  --block-2-fill: #091e30;
+  --block-1-text: #d1b897;
+  --block-2-fill: #203135;
   --block-2-line: #1c5278;
-  --block-2-text: #69a6cf;
-  --block-3-fill: #1b0b2f;
+  --block-2-text: #aec9cf;
+  --block-3-fill: #302b38;
   --block-3-line: #4c2c76;
-  --block-3-text: #a182d6;
-  --block-4-fill: #092015;
+  --block-3-text: #c3b7d0;
+  --block-4-fill: #25332a;
   --block-4-line: #214f31;
-  --block-4-text: #6bb87b;
-  --block-5-fill: #2a2207;
+  --block-4-text: #b7ccb6;
+  --block-5-fill: #353020;
   --block-5-line: #70561b;
-  --block-5-text: #c0a342;
-  --block-6-fill: #280f1e;
+  --block-5-text: #d1c194;
+  --block-6-fill: #342932;
   --block-6-line: #682747;
-  --block-6-text: #c67a9d;
-  --block-7-fill: #280d0d;
+  --block-6-text: #cab5c0;
+  --block-7-fill: #362925;
   --block-7-line: #6e2929;
-  --block-7-text: #ce7871;
-  --block-8-fill: #092326;
+  --block-7-text: #d4b1a8;
+  --block-8-fill: #20322e;
   --block-8-line: #265c62;
-  --block-8-text: #73b2b6;
-  --block-9-fill: #1c1b25;
+  --block-8-text: #abcbc5;
+  --block-9-fill: #2b2c36;
   --block-9-line: #474258;
-  --block-9-text: #a49bb9;
+  --block-9-text: #babdce;
 }
 :root[data-theme='midnight'],
 [data-palette='midnight'] {
@@ -328,11 +328,11 @@
   text-align: center;
   font-size: 10px;
   color: var(--text-secondary);
-  margin-top: 8px;
+  margin-top: 10px;
   flex-shrink: 0;
 }
-.clock-now-key {
-  background: var(--current-time-indicator);
+.clock-guide > span {
+  padding: 0 6px;
 }
 .clock-detail {
   position: absolute;
@@ -365,6 +365,17 @@
   font-size: 11px;
   color: var(--text-secondary);
   margin-top: 4px;
+}
+.clock-detail .clock-detail-category {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+.clock-detail-category i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
 }
 .companion-content .timeline-time {
   width: 68px;

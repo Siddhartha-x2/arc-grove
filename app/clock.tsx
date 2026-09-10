@@ -10,9 +10,48 @@ import {
 } from '@/lib/planner';
 import type { Theme } from '@/lib/theme';
 const TAU = Math.PI * 2,
-  OUTER = 0.355,
-  INNER = 0.152;
+  OUTER = 0.378,
+  INNER = 0.19;
 const angle = (h: number) => (h / 24) * TAU - Math.PI / 2;
+
+// Find room for upright text, keeping its whole box inside this segment.
+function labelWidth(
+  x: number,
+  y: number,
+  height: number,
+  start: number,
+  end: number,
+  inner: number,
+  outer: number,
+) {
+  const fits = (width: number) => {
+    if (
+      Math.hypot(
+        Math.max(0, Math.abs(x) - width / 2),
+        Math.max(0, Math.abs(y) - height / 2),
+      ) < inner
+    )
+      return false;
+    return [-1, 0, 1].every((dx) =>
+      [-1, 0, 1].every((dy) => {
+        const px = x + (dx * width) / 2,
+          py = y + (dy * height) / 2;
+        const h = (((Math.atan2(py, px) + Math.PI / 2 + TAU) % TAU) / TAU) * 24;
+        return Math.hypot(px, py) <= outer && h >= start && h <= end;
+      }),
+    );
+  };
+  let low = 0,
+    high = outer * 2;
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2;
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
+const compactTime = (hour: number) => clockTimeLabel(hour).replace(':00', '');
 
 export default function ScheduleClock({
   blocks,
@@ -35,6 +74,7 @@ export default function ScheduleClock({
       g = canvas?.getContext('2d');
     if (!canvas || !g) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const fontFamily = getComputedStyle(canvas).fontFamily;
     let size = canvas.clientWidth || 560,
       frame = 0,
       lastFrame = 0;
@@ -58,7 +98,6 @@ export default function ScheduleClock({
       now: color('current-time-indicator'),
       blocks: COLORS.map((_, i) => ({
         fill: color(`block-${i}-fill`),
-        line: color(`block-${i}-line`),
         text: color(`block-${i}-text`),
       })),
     };
@@ -80,31 +119,39 @@ export default function ScheduleClock({
         cx = size / 2,
         cy = size / 2;
       const outer = size * OUTER,
-        inner = size * INNER,
-        label = size * 0.254;
+        inner = size * INNER;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, size, size);
       g.beginPath();
-      g.arc(cx, cy, size * 0.485, 0, TAU);
+      g.arc(cx, cy, size * 0.404, 0, TAU);
       g.fillStyle = palette.disc;
       g.fill();
+      g.strokeStyle = palette.border;
+      g.lineWidth = 0.6;
+      g.stroke();
       g.beginPath();
       g.arc(cx, cy, outer, 0, TAU);
       g.fillStyle = palette.face;
       g.fill();
       for (const block of blocks) {
         const colors = palette.blocks[block.color],
-          active = live && !example && hour >= block.s && hour < block.e;
+          active = live && !example && hour >= block.s && hour < block.e,
+          gap = Math.min(0.008, (angle(block.e) - angle(block.s)) / 5);
         g.save();
         g.globalAlpha = example ? 0.58 : 1;
         g.beginPath();
-        g.arc(cx, cy, outer, angle(block.s), angle(block.e));
-        g.arc(cx, cy, inner, angle(block.e), angle(block.s), true);
+        g.arc(cx, cy, outer, angle(block.s) + gap, angle(block.e) - gap);
+        g.arc(cx, cy, inner, angle(block.e) - gap, angle(block.s) + gap, true);
         g.closePath();
         g.fillStyle = colors.fill;
         g.fill();
-        g.strokeStyle = active ? palette.now : colors.line;
-        g.lineWidth = active ? 1.8 : 1;
+        // A fine outer edge gives color definition without boxing in every block.
+        g.beginPath();
+        g.arc(cx, cy, outer - 0.6, angle(block.s) + gap, angle(block.e) - gap);
+        g.globalAlpha = active ? 0.9 : example ? 0.25 : 0.4;
+        g.strokeStyle = active ? palette.now : colors.text;
+        g.lineWidth = active ? 2 : 1;
+        g.lineCap = 'round';
         g.stroke();
         g.restore();
       }
@@ -112,118 +159,23 @@ export default function ScheduleClock({
         g.beginPath();
         g.arc(cx, cy, r, 0, TAU);
         g.strokeStyle = palette.border;
-        g.lineWidth = 0.8;
+        g.lineWidth = 0.5;
         g.stroke();
       }
-      for (const block of blocks) {
-        const arc = ((block.e - block.s) / 24) * TAU * label;
-        if (arc < 14) continue;
-        const a = angle((block.s + block.e) / 2),
-          font = Math.max(10, Math.min(14, size * 0.023));
-        const maxWidth = (outer - inner) * 0.87;
-        g.save();
-        g.translate(cx + label * Math.cos(a), cy + label * Math.sin(a));
-        g.rotate(a + (Math.cos(a) < 0 ? Math.PI : 0));
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.font = `500 ${font}px Arial`;
-        const fit = (text: string) => {
-          if (g.measureText(text).width <= maxWidth) return text;
-          while (text.length > 1 && g.measureText(text + '…').width > maxWidth)
-            text = text.slice(0, -1);
-          return text + '…';
-        };
-        const roomy = arc > font * 4,
-          words = block.title.split(' '),
-          lines: string[] = [];
-        let line = '';
-        for (const word of words) {
-          if (
-            line &&
-            g.measureText(`${line} ${word}`).width > maxWidth &&
-            roomy &&
-            !lines.length
-          ) {
-            lines.push(line);
-            line = word;
-          } else line += `${line ? ' ' : ''}${word}`;
-        }
-        lines.push(fit(line));
-        g.fillStyle = palette.blocks[block.color].text;
-        // Fade the segment more than its text, keeping examples readable.
-        g.globalAlpha = example ? 0.95 : 1;
-        const range = `${clockTimeLabel(block.s)} – ${clockTimeLabel(block.e)}`,
-          smallFont = Math.max(9, font - 2);
-        const hasTime = arc > (lines.length + 2) * font && size >= 420;
-        const top =
-          (-(lines.length - 1) * font) / 2 - (hasTime ? smallFont : 0);
-        lines.forEach((text, i) => g.fillText(text, 0, top + i * font * 1.2));
-        if (hasTime) {
-          g.font = `400 ${smallFont}px Arial`;
-          const y = top + lines.length * font * 1.2 + 2;
-          if (g.measureText(range).width <= maxWidth) g.fillText(range, 0, y);
-          else {
-            g.fillText(`${clockTimeLabel(block.s)} –`, 0, y);
-            g.fillText(clockTimeLabel(block.e), 0, y + smallFont * 1.2);
-          }
-        }
-        g.restore();
-      }
-      for (let h = 0; h < 24; h++) {
-        const a = angle(h),
-          major = h % 3 === 0,
-          r = outer + size * 0.014,
-          len = size * (major ? 0.018 : 0.008);
-        g.beginPath();
-        g.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
-        g.lineTo(cx + (r + len) * Math.cos(a), cy + (r + len) * Math.sin(a));
-        g.strokeStyle = major ? palette.labels : palette.ticks;
-        g.lineWidth = major ? 1.4 : 0.8;
-        g.stroke();
-        if (major) {
-          g.font = `500 ${Math.max(11, Math.min(15, size * 0.025))}px Arial`;
-          g.fillStyle = palette.labels;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText(
-            `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`,
-            cx + size * 0.432 * Math.cos(a),
-            cy + size * 0.432 * Math.sin(a),
-          );
-        }
-      }
-      g.beginPath();
-      g.arc(cx, cy, inner - size * 0.012, 0, TAU);
-      g.fillStyle = palette.center;
-      g.fill();
-      g.strokeStyle = palette.border;
-      g.lineWidth = 0.7;
-      g.stroke();
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = palette.muted;
-      g.font = `500 ${Math.max(8, size * 0.017)}px Arial`;
-      g.fillText(live ? 'RIGHT NOW' : 'DAY PREVIEW', cx, cy - size * 0.036);
-      g.fillStyle = palette.text;
-      g.font = `500 ${Math.max(13, size * 0.033)}px Arial`;
-      g.fillText(
-        live ? clockTimeLabel(Math.floor(hour * 60) / 60) : '24 hours',
-        cx,
-        cy,
-      );
-      g.fillStyle = palette.muted;
-      g.font = `400 ${Math.max(8, size * 0.017)}px Arial`;
-      g.fillText('IST', cx, cy + size * 0.034);
+      // Keep the indicator behind labels so it never cuts through their text.
       if (live) {
         const a = angle(hour),
-          r = outer + size * 0.004;
+          r = outer + size * 0.009;
         g.save();
         g.strokeStyle = palette.now;
         g.fillStyle = palette.now;
-        g.globalAlpha = 0.65;
-        g.lineWidth = 1.3;
+        g.globalAlpha = 0.6;
+        g.lineWidth = 1;
         g.beginPath();
-        g.moveTo(cx + inner * Math.cos(a), cy + inner * Math.sin(a));
+        g.moveTo(
+          cx + (inner + 3) * Math.cos(a),
+          cy + (inner + 3) * Math.sin(a),
+        );
         g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
         g.stroke();
         g.globalAlpha = 1;
@@ -231,13 +183,159 @@ export default function ScheduleClock({
         g.arc(
           cx + r * Math.cos(a),
           cy + r * Math.sin(a),
-          Math.max(3, size * 0.007),
+          Math.max(2.8, size * 0.0055),
           0,
           TAU,
         );
         g.fill();
+        g.strokeStyle = palette.disc;
+        g.lineWidth = 1.5;
+        g.stroke();
         g.restore();
       }
+      for (const block of blocks) {
+        const duration = block.e - block.s;
+        if (duration < 0.7) continue;
+        const a = angle((block.s + block.e) / 2),
+          font = Math.max(10.5, Math.min(13, size * 0.025)),
+          lineHeight = font * 1.3;
+        // A little radial adjustment gives narrow wedges room without rotating text.
+        const anchor = [0.27, 0.285, 0.3, 0.315]
+          .map((radius) => {
+            const x = size * radius * Math.cos(a),
+              y = size * radius * Math.sin(a);
+            return {
+              x,
+              y,
+              width: labelWidth(
+                x,
+                y,
+                lineHeight * (duration >= 1.4 ? 2 : 1),
+                block.s + 0.045,
+                block.e - 0.045,
+                inner + 6,
+                outer - 7,
+              ),
+            };
+          })
+          .reduce((best, candidate) =>
+            candidate.width > best.width ? candidate : best,
+          );
+        const { x, y } = anchor;
+        g.save();
+        g.translate(cx + x, cy + y);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = `500 ${font}px ${fontFamily}`;
+        const widthFor = (lines: number) =>
+          labelWidth(
+            x,
+            y,
+            lines * lineHeight,
+            block.s + 0.045,
+            block.e - 0.045,
+            inner + 6,
+            outer - 7,
+          );
+        const fit = (text: string, width: number) => {
+          if (g.measureText(text).width <= width) return text;
+          while (text.length > 0 && g.measureText(text + '…').width > width)
+            text = text.slice(0, -1);
+          return text.length >= 3 ? text.trimEnd() + '…' : '';
+        };
+        let lines = [fit(block.title, widthFor(1))];
+        // Medium blocks may wrap once. Narrow blocks get a short, single label.
+        const twoLineWidth = widthFor(2);
+        if (
+          duration >= 1.4 &&
+          twoLineWidth >= 32 &&
+          g.measureText(block.title).width > twoLineWidth
+        ) {
+          const words = block.title.trim().split(/\s+/);
+          for (let i = 1; i < words.length; i++) {
+            const first = words.slice(0, i).join(' '),
+              second = words.slice(i).join(' ');
+            if (
+              g.measureText(first).width <= twoLineWidth &&
+              g.measureText(second).width <= twoLineWidth
+            ) {
+              lines = [first, second];
+              break;
+            }
+          }
+        }
+        let range = '';
+        if (duration >= 3 && lines[0]) {
+          const start = compactTime(block.s),
+            end = compactTime(block.e);
+          const samePeriod = start.slice(-2) === end.slice(-2);
+          const candidate = `${samePeriod ? start.slice(0, -3) : start}–${end}`;
+          const width = widthFor(lines.length + 1);
+          if (lines.every((line) => g.measureText(line).width <= width)) {
+            g.font = `400 ${Math.max(9, font - 2)}px ${fontFamily}`;
+            if (g.measureText(candidate).width <= width) range = candidate;
+          }
+        }
+        g.font = `500 ${font}px ${fontFamily}`;
+        g.fillStyle = palette.blocks[block.color].text;
+        // Fade the segment more than its text, keeping examples readable.
+        g.globalAlpha = example ? 0.95 : 1;
+        const top = (-(lines.length - (range ? 0 : 1)) * lineHeight) / 2;
+        lines.forEach((text, i) => g.fillText(text, 0, top + i * lineHeight));
+        if (range) {
+          g.font = `400 ${Math.max(9, font - 2)}px ${fontFamily}`;
+          g.fillText(range, 0, top + lines.length * lineHeight);
+        }
+        g.restore();
+      }
+      for (let h = 0; h < 24; h++) {
+        const a = angle(h),
+          major = h % 3 === 0,
+          r = outer + size * 0.014,
+          len = size * (major ? 0.017 : 0.007);
+        g.beginPath();
+        g.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+        g.lineTo(cx + (r + len) * Math.cos(a), cy + (r + len) * Math.sin(a));
+        g.strokeStyle = major ? palette.labels : palette.ticks;
+        g.lineWidth = major ? 1 : 0.7;
+        g.stroke();
+        if (major) {
+          g.font = `400 ${Math.max(10, Math.min(12, size * 0.024))}px ${fontFamily}`;
+          g.fillStyle = palette.labels;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(
+            `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`,
+            cx + size * 0.45 * Math.cos(a),
+            cy + size * 0.45 * Math.sin(a),
+          );
+        }
+      }
+      g.beginPath();
+      g.arc(cx, cy, inner - size * 0.017, 0, TAU);
+      g.fillStyle = palette.center;
+      g.fill();
+      g.strokeStyle = palette.border;
+      g.lineWidth = 0.6;
+      g.stroke();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = palette.muted;
+      g.font = `500 ${Math.max(8, Math.min(10, size * 0.019))}px ${fontFamily}`;
+      g.letterSpacing = '1.6px';
+      g.fillText(live ? 'RIGHT NOW' : 'YOUR DAY', cx, cy - size * 0.064);
+      g.letterSpacing = '0px';
+      g.fillStyle = palette.text;
+      g.font = `300 ${size * 0.103}px ${fontFamily}`;
+      const time = clockTimeLabel(Math.floor(hour * 60) / 60).split(' ');
+      g.fillText(live ? time[0] : '24', cx, cy);
+      g.fillStyle = palette.muted;
+      g.font = `400 ${Math.max(9, Math.min(11, size * 0.02))}px ${fontFamily}`;
+      g.fillText(
+        live ? `${time[1]} · IST` : 'hours · IST',
+        cx,
+        cy + size * 0.064,
+      );
     };
     frame = requestAnimationFrame(draw);
     return () => {
@@ -263,6 +361,7 @@ export default function ScheduleClock({
       <canvas
         ref={ref}
         className="schedule-clock"
+        style={{ cursor: visibleDetail && !example ? 'pointer' : 'default' }}
         role="img"
         aria-label={`${example ? 'Unsaved example' : 'Planner'}: 24 hours clockwise, midnight at the top, noon at the bottom. AM on the right, PM on the left. ${live ? 'A line and dot mark the current IST time.' : 'Preview: no current-time marker.'} ${blocks.map((b) => `${b.title}, ${clockTimeLabel(b.s)} to ${clockTimeLabel(b.e)}`).join('; ')}. Use the day plan for keyboard controls.`}
         onPointerMove={(e) => setDetail(hit(e))}
@@ -283,6 +382,10 @@ export default function ScheduleClock({
             {clockTimeLabel(visibleDetail.s)} –{' '}
             {clockTimeLabel(visibleDetail.e)} ·{' '}
             {minutesLabel((visibleDetail.e - visibleDetail.s) * 60)}
+          </span>
+          <span className="clock-detail-category">
+            <i style={{ background: COLORS[visibleDetail.color].text }} />
+            {COLORS[visibleDetail.color].name}
           </span>
         </div>
       )}
