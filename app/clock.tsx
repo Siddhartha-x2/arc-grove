@@ -129,6 +129,36 @@ export default function ScheduleClock({
       g.strokeStyle = palette.border;
       g.lineWidth = 0.6;
       g.stroke();
+      // Bring back the lit rim: the brighter arc follows today's elapsed time.
+      if (live) {
+        const rim = size * 0.404;
+        const shine = g.createLinearGradient(
+          cx - rim,
+          cy - rim,
+          cx + rim,
+          cy + rim,
+        );
+        shine.addColorStop(0, palette.now);
+        shine.addColorStop(0.45, palette.text);
+        shine.addColorStop(0.7, palette.now);
+        shine.addColorStop(1, palette.border);
+        g.save();
+        g.beginPath();
+        g.arc(cx, cy, rim, angle(0), angle(hour));
+        g.lineCap = 'round';
+        g.strokeStyle = palette.now;
+        g.lineWidth = 5;
+        g.globalAlpha = 0.2;
+        g.shadowColor = palette.now;
+        g.shadowBlur = 12;
+        g.stroke();
+        g.strokeStyle = shine;
+        g.lineWidth = 1.5;
+        g.globalAlpha = 0.85;
+        g.shadowBlur = 5;
+        g.stroke();
+        g.restore();
+      }
       g.beginPath();
       g.arc(cx, cy, outer, 0, TAU);
       g.fillStyle = palette.face;
@@ -145,6 +175,14 @@ export default function ScheduleClock({
         g.closePath();
         g.fillStyle = colors.fill;
         g.fill();
+        if (active) {
+          g.strokeStyle = palette.now;
+          g.lineWidth = 1;
+          g.globalAlpha = 0.65;
+          g.shadowColor = palette.now;
+          g.shadowBlur = 8;
+          g.stroke();
+        }
         // A fine outer edge gives color definition without boxing in every block.
         g.beginPath();
         g.arc(cx, cy, outer - 0.6, angle(block.s) + gap, angle(block.e) - gap);
@@ -179,6 +217,8 @@ export default function ScheduleClock({
         g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
         g.stroke();
         g.globalAlpha = 1;
+        g.shadowColor = palette.now;
+        g.shadowBlur = 12;
         g.beginPath();
         g.arc(
           cx + r * Math.cos(a),
