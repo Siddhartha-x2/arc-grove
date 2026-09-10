@@ -1,8 +1,8 @@
 .welcome-shell {
   min-height: 100svh;
-  color: #e5dfce;
+  color: var(--tone-text, #e5dfce);
   background:
-    radial-gradient(ellipse at 18% 70%, #35301e23, transparent 55%), #090b0a;
+    radial-gradient(ellipse at 18% 70%, var(--tone-wash, #35301e23), transparent 55%), var(--tone-background, #090b0a);
   display: flex;
   flex-direction: column;
   padding: 32px clamp(24px, 5vw, 80px) 22px;
@@ -18,23 +18,23 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #dbbd70;
+  color: var(--tone-accent, #dbbd70);
   text-decoration: none;
 }
 .welcome-brand > span {
   font-size: 28px;
-  color: #e5dfce;
+  color: var(--tone-text, #e5dfce);
   letter-spacing: -1.5px;
   font-weight: 600;
 }
 .welcome-brand > span > span {
-  color: #c5a454;
+  color: var(--tone-accent, #c5a454);
 }
 .welcome-edition,
 .welcome-footer {
   font-size: 10px;
   letter-spacing: 0.13em;
-  color: #959582;
+  color: var(--tone-muted, #959582);
 }
 .welcome-layout {
   flex: 1;
@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #c0a464;
+  color: var(--tone-accent, #c0a464);
   font-size: 10px;
   letter-spacing: 0.17em;
 }
@@ -63,8 +63,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #c0a464;
-  box-shadow: 0 0 12px #c0a46577;
+  background: var(--tone-accent, #c0a464);
+  box-shadow: 0 0 12px var(--tone-shadow, #c0a46577);
 }
 .welcome-story h1 {
   font-family: Georgia, 'Times New Roman', serif;
@@ -75,13 +75,13 @@
   margin: 30px 0 22px;
 }
 .welcome-story h1 em {
-  color: #c9af71;
+  color: var(--tone-accent, #c9af71);
   font-weight: 400;
 }
 .welcome-story > p {
   font-size: 14px;
   line-height: 1.9;
-  color: #a6a89a;
+  color: var(--tone-muted, #a6a89a);
 }
 .welcome-orbit {
   width: 245px;
@@ -92,48 +92,48 @@
   width: 208px;
   height: 208px;
   margin: auto;
-  border: 1px solid #ad915850;
+  border: 1px solid var(--tone-border, #ad915850);
   border-radius: 50%;
   padding: 12px;
   position: relative;
   background: repeating-conic-gradient(
     from 0deg,
-    #c3a66070 0deg 0.6deg,
+    var(--tone-accent, #c3a66070) 0deg 0.6deg,
     transparent 0.7deg 15deg
   );
   box-shadow:
-    0 0 0 10px #8c763608,
-    0 0 0 28px #a18a4310;
+    0 0 0 10px var(--tone-shadow, #8c763608),
+    0 0 0 28px var(--tone-shadow, #a18a4310);
 }
 .orbit-inner {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  border: 1px solid #c1a66738;
+  border: 1px solid var(--tone-border, #c1a66738);
   background: conic-gradient(
-    #1c2336 0deg 105deg,
-    #392814 105deg 135deg,
-    #112b35 135deg 172deg,
-    #252037 172deg 198deg,
-    #163124 198deg 248deg,
-    #322911 248deg 275deg,
-    #121612 275deg
+    var(--tone-raised, #1c2336) 0deg 105deg,
+    var(--tone-raised, #392814) 105deg 135deg,
+    var(--tone-raised, #112b35) 135deg 172deg,
+    var(--tone-raised, #252037) 172deg 198deg,
+    var(--tone-raised, #163124) 198deg 248deg,
+    var(--tone-raised, #322911) 248deg 275deg,
+    var(--tone-surface, #121612) 275deg
   );
 }
 .orbit-inner::after {
   content: '';
   position: absolute;
   inset: 58px;
-  border: 1px solid #c7a35755;
+  border: 1px solid var(--tone-border, #c7a35755);
   border-radius: 50%;
-  background: #0c0e0b;
+  background: var(--tone-background, #0c0e0b);
 }
 .orbit-hand {
   position: absolute;
   bottom: 50%;
   left: calc(50% - 1px);
   width: 2px;
-  background: #d8bd77;
+  background: var(--tone-accent, #d8bd77);
   transform-origin: bottom;
 }
 .orbit-hand.one {
@@ -143,7 +143,7 @@
 .orbit-hand.two {
   height: 58px;
   transform: rotate(229deg);
-  background: #d9d8bf;
+  background: var(--tone-accent, #d9d8bf);
   width: 3px;
 }
 .orbit-dial i {
@@ -152,30 +152,30 @@
   left: calc(50% - 5px);
   width: 10px;
   height: 10px;
-  background: #e2bd66;
+  background: var(--tone-accent, #e2bd66);
   border-radius: 50%;
-  box-shadow: 0 0 0 5px #d4a84b22;
+  box-shadow: 0 0 0 5px var(--tone-shadow, #d4a84b22);
 }
 .orbit-caption {
   display: block;
   text-align: center;
   font-size: 8px;
   letter-spacing: 0.2em;
-  color: #8e805a;
+  color: var(--tone-muted, #8e805a);
   margin-top: 32px;
 }
 .welcome-card {
   padding: clamp(24px, 3vw, 36px);
-  border: 1px solid #333428;
+  border: 1px solid var(--tone-border, #333428);
   border-radius: 16px;
-  background: linear-gradient(145deg, #171a1455, #0e100dcc);
-  box-shadow: 0 18px 70px #0003;
+  background: linear-gradient(145deg, var(--tone-surface, #171a1455), var(--tone-surface, #0e100dcc));
+  box-shadow: 0 18px 70px var(--tone-shadow, #0003);
 }
 .welcome-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #a4915f;
+  color: var(--tone-accent, #a4915f);
   font-size: 8px;
   letter-spacing: 0.13em;
   margin-bottom: 28px;
@@ -188,21 +188,21 @@
 }
 .welcome-card > p {
   margin-top: 10px;
-  color: #9d9f91;
+  color: var(--tone-muted, #9d9f91);
   font-size: 13px;
 }
 .account-tabs {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid #2b2e24;
-  background: #0b0d0a;
+  border: 1px solid var(--tone-border, #2b2e24);
+  background: var(--tone-background, #0b0d0a);
   border-radius: 8px;
   margin: 26px 0;
 }
 .account-tabs button {
   flex: 1;
-  color: #989c8d;
+  color: var(--tone-muted, #989c8d);
   background: transparent;
   border: 0;
   border-radius: 5px;
@@ -211,9 +211,9 @@
   cursor: pointer;
 }
 .account-tabs button[aria-pressed='true'] {
-  background: #24271d;
-  color: #e4d9b9;
-  box-shadow: 0 1px 5px #0003;
+  background: var(--tone-raised, #24271d);
+  color: var(--tone-text, #e4d9b9);
+  box-shadow: 0 1px 5px var(--tone-shadow, #0003);
 }
 .account-form {
   display: flex;
@@ -224,28 +224,28 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  color: #c2c4b5;
+  color: var(--tone-text, #c2c4b5);
   font-size: 12px;
 }
 .account-form input:not([type='checkbox']) {
-  border: 1px solid #33372b;
+  border: 1px solid var(--tone-border, #33372b);
   border-radius: 7px;
   padding: 12px 13px;
   height: 44px;
   width: 100%;
   min-width: 0;
-  background: #0d100c;
-  color: #eee9db;
+  background: var(--tone-background, #0d100c);
+  color: var(--tone-text, #eee9db);
   font-size: 13px;
   font-family: inherit;
   outline: none;
 }
 .account-form input::placeholder {
-  color: #767d6d;
+  color: var(--tone-muted, #767d6d);
 }
 .account-form input:focus {
-  border-color: #bc9f5d;
-  box-shadow: 0 0 0 3px #bc9f5d15;
+  border-color: var(--tone-border, #bc9f5d);
+  box-shadow: 0 0 0 3px var(--tone-shadow, #bc9f5d15);
 }
 .password-field {
   position: relative;
@@ -261,7 +261,7 @@
   height: 40px;
   border: 0;
   background: transparent;
-  color: #969d88;
+  color: var(--tone-muted, #969d88);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -275,17 +275,17 @@
   min-height: 44px;
   padding: 12px;
   margin-top: 4px;
-  border: 1px solid #d2b577;
+  border: 1px solid var(--tone-border, #d2b577);
   border-radius: 7px;
-  background: #d1b675;
-  color: #161b11;
+  background: var(--tone-accent, #d1b675);
+  color: var(--tone-on-accent, #161b11);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
 }
 .account-submit:hover {
-  background: #dfc58b;
+  background: var(--tone-accent, #dfc58b);
 }
 .account-form .account-link-choice {
   flex-direction: row;
@@ -295,32 +295,32 @@
 }
 .account-link-choice input {
   margin-top: 3px;
-  accent-color: #c9ad68;
+  accent-color: var(--tone-accent, #c9ad68);
   width: 15px;
   height: 15px;
 }
 .account-link-choice small {
   font-size: 10px;
-  color: #9b9e8c;
+  color: var(--tone-muted, #9b9e8c);
 }
 .account-form .account-help,
 .account-help {
   font-size: 11px;
   line-height: 1.6;
-  color: #949987;
+  color: var(--tone-muted, #949987);
   margin: 0;
 }
 .account-error {
   font-size: 12px;
-  color: #f1b0a4;
+  color: var(--tone-text, #f1b0a4);
   line-height: 1.6;
   padding: 10px 12px;
-  background: #562e242f;
-  border: 1px solid #a95e4444;
+  background: var(--tone-wash, #562e242f);
+  border: 1px solid var(--tone-border, #a95e4444);
   border-radius: 6px;
 }
 .account-success {
-  color: #b9dba4;
+  color: var(--tone-text, #b9dba4);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -331,13 +331,13 @@
   gap: 7px;
   padding-top: 24px;
   margin-top: 24px;
-  border-top: 1px solid #292d23;
-  color: #939b85;
+  border-top: 1px solid var(--tone-border, #292d23);
+  color: var(--tone-muted, #939b85);
   font-size: 10px;
 }
 .welcome-footer {
   padding-top: 12px;
-  border-top: 1px solid #282c23;
+  border-top: 1px solid var(--tone-border, #282c23);
 }
 .welcome-footer > span:first-child {
   letter-spacing: 0;
@@ -347,7 +347,7 @@
 }
 .greeting-overline {
   display: block;
-  color: #89907a;
+  color: var(--tone-muted, #89907a);
   font-size: 8px;
   letter-spacing: 0.15em;
   line-height: 1.5;
@@ -364,14 +364,14 @@
   font-family: Georgia, serif;
   font-size: 1.5rem;
   font-weight: 400;
-  color: #cdb275;
+  color: var(--tone-accent, #cdb275);
 }
 .grove-shell .account-avatar {
   font-family: Georgia, serif;
   font-size: 12px;
-  border: 1px solid #655734;
-  color: #dfc588;
-  background: #262518;
+  border: 1px solid var(--tone-border, #655734);
+  color: var(--tone-text, #dfc588);
+  background: var(--tone-raised, #262518);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -392,9 +392,9 @@
   height: 48px;
   flex-shrink: 0;
   border-radius: 50%;
-  border: 1px solid #665a37;
-  color: #dfc587;
-  background: #292819;
+  border: 1px solid var(--tone-border, #665a37);
+  color: var(--tone-accent, #dfc587);
+  background: var(--tone-raised, #292819);
   font-family: Georgia, serif;
 }
 .account-identity > div {
@@ -406,7 +406,7 @@
   font-size: 16px;
 }
 .account-identity p {
-  color: #9ea58e;
+  color: var(--tone-muted, #9ea58e);
   font-size: 12px;
   overflow-wrap: anywhere;
   margin-top: 4px;
@@ -422,8 +422,8 @@
   padding: 16px 0;
   font-size: 13px;
   border: 0;
-  border-top: 1px solid #303529;
-  color: #d7dccb;
+  border-top: 1px solid var(--tone-border, #303529);
+  color: var(--tone-text, #d7dccb);
   background: transparent;
   cursor: pointer;
 }
@@ -431,7 +431,7 @@
   margin-left: auto;
 }
 .account-cancel {
-  color: #a7ae98;
+  color: var(--tone-muted, #a7ae98);
   background: transparent;
   border: 0;
   font-size: 12px;
@@ -445,7 +445,7 @@
 .welcome-shell :focus-visible,
 .account-dialog :focus-visible,
 .account-avatar:focus-visible {
-  outline: 2px solid #d4b776;
+  outline: 2px solid var(--tone-border, #d4b776);
   outline-offset: 4px;
 }
 @media (max-width: 900px) {

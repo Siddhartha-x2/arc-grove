@@ -1,4 +1,5 @@
 import { createAcademy, type Academy } from './academy';
+import type { Theme } from './theme';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
   id: string;
@@ -39,6 +40,7 @@ export type Timer = {
   topicId?: string;
 };
 export type PlannerState = {
+  theme?: Theme;
   routine: Routine;
   routines: Record<Routine, Block[]>;
   days: Record<string, Block[]>;
@@ -51,17 +53,22 @@ export type PlannerState = {
   academy: Academy;
 };
 export const COLORS = [
-  { name: 'Rest', fill: '#192039', line: '#344266', text: '#7faac2' },
-  { name: 'Meals', fill: '#321e09', line: '#78501e', text: '#d19149' },
-  { name: 'Study', fill: '#091e30', line: '#1c5278', text: '#69a6cf' },
-  { name: 'Play', fill: '#1b0b2f', line: '#4c2c76', text: '#a182d6' },
-  { name: 'Recharge', fill: '#092015', line: '#214f31', text: '#6bb87b' },
-  { name: 'Activity', fill: '#2a2207', line: '#70561b', text: '#c0a342' },
-  { name: 'Personal', fill: '#280f1e', line: '#682747', text: '#c67a9d' },
-  { name: 'Important', fill: '#280d0d', line: '#6e2929', text: '#ce7871' },
-  { name: 'Creative', fill: '#092326', line: '#265c62', text: '#73b2b6' },
-  { name: 'Revision', fill: '#1c1b25', line: '#474258', text: '#a49bb9' },
-];
+  'Rest',
+  'Meals',
+  'Study',
+  'Play',
+  'Recharge',
+  'Activity',
+  'Personal',
+  'Important',
+  'Creative',
+  'Revision',
+].map((name, i) => ({
+  name,
+  fill: `var(--block-${i}-fill)`,
+  line: `var(--block-${i}-line)`,
+  text: `var(--block-${i}-text)`,
+}));
 const b = (rows: [number, number, string, number][]): Block[] =>
   rows.map(([s, e, title, color], i) => ({
     id: `block-${i}`,
@@ -128,6 +135,11 @@ export const formatDate = (
 export function timeLabel(h: number) {
   const m = Math.round(h * 60);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+export function clockTimeLabel(h: number) {
+  const minutes = Math.round(h * 60),
+    hour = Math.floor(minutes / 60) % 24;
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 export function minutesLabel(m: number) {
   return m >= 60

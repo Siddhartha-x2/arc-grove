@@ -9,15 +9,20 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { accountRequest } from '@/lib/account-client';
+import { THEMES, type Theme } from '@/lib/theme';
 
 export default function AccountMenu({
   name,
   email,
   disabled,
+  theme,
+  onThemeChange,
 }: {
   name: string;
   email: string;
   disabled: boolean;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false),
     [changing, setChanging] = useState(false);
@@ -109,6 +114,41 @@ export default function AccountMenu({
           <p className="account-help">
             Change your greeting name in Study hub → Profile.
           </p>
+          <fieldset className="theme-picker" aria-disabled={disabled || busy}>
+            <legend>Appearance</legend>
+            <p>Choose the mood of your space.</p>
+            <div className="theme-options">
+              {THEMES.map((option) => (
+                <label key={option} data-palette={option}>
+                  <input
+                    type="radio"
+                    name="theme"
+                    value={option}
+                    checked={theme === option}
+                    onChange={() => {
+                      if (disabled || busy) return;
+                      setError('');
+                      void onThemeChange(option).then((ok) => {
+                        if (!ok)
+                          setError(
+                            'Your theme could not be saved. Please try again.',
+                          );
+                      });
+                    }}
+                  />
+                  <span className="theme-swatch" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>
+                    {option.charAt(0).toUpperCase() + option.slice(1)}
+                  </span>
+                  {option === 'grove' && <small>Original</small>}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           {error && (
             <p className="account-error" role="alert">
               {error}

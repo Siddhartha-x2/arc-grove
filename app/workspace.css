@@ -8,19 +8,19 @@
   flex-shrink: 0;
   margin-top: 14px;
   padding: 11px 13px;
-  border: 1px dashed #70603b;
+  border: 1px dashed var(--tone-border, #70603b);
   border-radius: 8px;
-  background: #bda25908;
+  background: var(--tone-wash, #bda25908);
 }
 .example-day-notice strong {
   display: block;
-  color: #cdbb8b;
+  color: var(--tone-accent, #cdbb8b);
   font-size: 12px;
   font-weight: 500;
 }
 .example-day-notice span {
   display: block;
-  color: #9b9d88;
+  color: var(--tone-muted, #9b9d88);
   font-size: 10px;
   line-height: 1.5;
   margin-top: 3px;
@@ -48,7 +48,7 @@
 }
 .grove-shell .workspace {
   background:
-    radial-gradient(ellipse at 30% 45%, #25221818, transparent 60%), #090b0a;
+    radial-gradient(ellipse at 30% 45%, var(--tone-wash, #25221818), transparent 60%), var(--tone-background, #090b0a);
 }
 .grove-shell .topbar {
   height: 62px;
@@ -56,13 +56,13 @@
   background: transparent;
 }
 .workspace-title {
-  color: #e4dfce;
+  color: var(--tone-text, #e4dfce);
   font-size: 1.375rem;
   font-weight: 500;
   letter-spacing: -0.04em;
 }
 .workspace-title > span {
-  color: #c1a353;
+  color: var(--tone-accent, #c1a353);
 }
 .today-workspace .topbar-add {
   padding: 8px 13px;
@@ -129,7 +129,7 @@
   width: auto !important;
   max-width: none;
   border-radius: 7px !important;
-  background: #11130f !important;
+  background: var(--tone-background, #11130f) !important;
 }
 .clock-controls .routine-tabs [data-slot='tabs-trigger'] {
   font-size: 0.875rem;
@@ -147,7 +147,7 @@
 .clock-status .clock-time {
   margin: 0;
   font-size: 1.375rem;
-  color: #c7c2b1;
+  color: var(--tone-text, #c7c2b1);
   letter-spacing: 0.025em;
 }
 .clock-status .clock-time > span {
@@ -191,7 +191,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid #29291f;
+  border-left: 1px solid var(--tone-border, #29291f);
   padding-left: 26px;
 }
 .study-companion .focus-panel {
@@ -218,7 +218,7 @@
 .study-companion .focus-tabs {
   margin: 7px 0 14px !important;
   padding: 3px;
-  border: 1px solid #2f2e23;
+  border: 1px solid var(--tone-border, #2f2e23);
   border-radius: 7px;
 }
 .study-companion .focus-tabs [data-slot='tabs-trigger'] {
@@ -279,7 +279,7 @@
   gap: 0;
   min-height: 0;
   min-width: 0;
-  border-top: 1px solid #393425;
+  border-top: 1px solid var(--tone-border, #393425);
 }
 .companion-tabs {
   width: 100%;
@@ -288,18 +288,18 @@
   padding: 6px 0 !important;
   gap: 4px;
   border-radius: 0;
-  border-bottom: 1px solid #29291f;
+  border-bottom: 1px solid var(--tone-border, #29291f);
   background: transparent !important;
 }
 .companion-tabs [data-slot='tabs-trigger'] {
   font-size: 0.875rem;
-  color: #a59d86;
+  color: var(--tone-muted, #a59d86);
   border-radius: 5px;
 }
 .companion-tabs [data-active] {
-  color: #ddc686 !important;
-  border-color: #4d4126 !important;
-  background: #252216 !important;
+  color: var(--tone-accent, #ddc686) !important;
+  border-color: var(--tone-border, #4d4126) !important;
+  background: var(--tone-surface, #252216) !important;
   box-shadow: none !important;
 }
 .companion-tabs .count {
@@ -312,7 +312,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #d4b45e;
+  background: var(--tone-accent, #d4b45e);
 }
 .companion-content {
   min-height: 0;
@@ -335,7 +335,7 @@
 }
 .companion-content .panel-heading h2 {
   font-size: 0.875rem;
-  color: #b3ad98;
+  color: var(--tone-muted, #b3ad98);
 }
 .companion-content .text-button {
   font-size: 0.875rem;
@@ -350,7 +350,7 @@
   padding: 4px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #635431 transparent;
+  scrollbar-color: var(--tone-raised, #635431) transparent;
 }
 .companion-content .timeline-row {
   min-height: 62px;
@@ -408,7 +408,7 @@
   min-height: 170px;
   font-size: 1rem;
   resize: vertical;
-  background: #11130f;
+  background: var(--tone-background, #11130f);
 }
 .companion-content .note-status {
   flex-shrink: 0;
@@ -421,12 +421,12 @@
   gap: 14px;
   min-width: 0;
   padding: 14px 0 0;
-  border-top: 1px solid #29291f;
-  color: #a49b80;
+  border-top: 1px solid var(--tone-border, #29291f);
+  color: var(--tone-muted, #a49b80);
   font-size: 0.875rem;
 }
 .daily-progress > svg {
-  color: #c1a353;
+  color: var(--tone-accent, #c1a353);
   flex-shrink: 0;
 }
 .daily-progress-goal {
@@ -441,19 +441,19 @@
   margin-bottom: 8px;
 }
 .daily-progress-goal strong {
-  color: #dcc995;
+  color: var(--tone-text, #dcc995);
   font-weight: 500;
 }
 .daily-progress-goal strong > span {
-  color: #a69f8a;
+  color: var(--tone-muted, #a69f8a);
   font-weight: 400;
 }
 .daily-progress [data-slot='progress-track'] {
-  background: #29271d;
+  background: var(--tone-raised, #29271d);
   height: 3px;
 }
 .daily-progress [data-slot='progress-indicator'] {
-  background: #c1a353;
+  background: var(--tone-accent, #c1a353);
 }
 .daily-progress-tasks {
   margin-left: auto;
@@ -615,7 +615,7 @@
   }
   .study-companion {
     border-left: 0;
-    border-top: 1px solid #29291f;
+    border-top: 1px solid var(--tone-border, #29291f);
     padding: 22px 0 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -722,7 +722,7 @@
     text-align: left;
   }
   .companion-planner {
-    border-top: 1px solid #393425;
+    border-top: 1px solid var(--tone-border, #393425);
   }
   .daily-progress {
     flex-wrap: wrap;

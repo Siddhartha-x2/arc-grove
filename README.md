@@ -3,6 +3,14 @@
 An independent study planner with a 24-hour clock, task lists, focus sessions,
 calendar, study hub, and private email/password accounts.
 
+Appearance is available from the account avatar. Grove remains the default;
+Midnight, Forest, Lavender, and Minimal are saved with the account's planner.
+`app/themes.css` owns theme and clock colors. Existing style declarations keep
+their original Grove colors as fallbacks, while alternate themes use shared
+semantic tokens. The canvas resolves those same tokens when the theme changes.
+The 24-hour clock labels AM/PM, shows block details on hover/tap, and marks the
+current IST time. One-time example blocks stay frontend-only until adopted.
+
 ## Stack
 
 React, TypeScript, Vinext/Vite, Tailwind CSS and custom styles, shadcn/Base UI,

@@ -8,6 +8,7 @@ const runtime = path.resolve('work/workflow-tests');
 fs.mkdirSync(runtime, { recursive: true });
 for (const name of [
   'academy',
+  'theme',
   'planner',
   'academy-validation',
   'validation',
@@ -27,7 +28,7 @@ for (const name of [
     );
   fs.writeFileSync(path.join(runtime, `${name}.mjs`), code);
 }
-const { initialState, completeSession } = await import(
+const { initialState, completeSession, clockTimeLabel } = await import(
   pathToFileURL(path.join(runtime, 'planner.mjs'))
 );
 const { validState } = await import(
@@ -150,6 +151,14 @@ state.sessions = [
   },
 ];
 assert(validState(state));
+for (const theme of ['grove', 'midnight', 'forest', 'lavender', 'minimal']) {
+  assert(validState({ ...state, theme }));
+}
+assert(!validState({ ...state, theme: 'unknown' }));
+assert.equal(clockTimeLabel(0), '12:00 AM');
+assert.equal(clockTimeLabel(12), '12:00 PM');
+assert.equal(clockTimeLabel(15.5), '3:30 PM');
+assert.equal(clockTimeLabel(24), '12:00 AM');
 const snapshot = structuredClone(state);
 const day = dayAgenda(state, '2026-09-09');
 assert.equal(day.events[0].id, 'exam');

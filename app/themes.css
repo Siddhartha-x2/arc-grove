@@ -1,0 +1,407 @@
+/* Grove stays the original palette. Legacy declarations retain their exact
+   colors as fallbacks; only alternate themes supply the shared tone tokens. */
+:root {
+  color-scheme: dark;
+  --color-scheme: dark;
+  --surface: var(--card);
+  --text-primary: var(--foreground);
+  --text-secondary: var(--muted-foreground);
+  --clock-background: #171410;
+  --clock-face: #14110e;
+  --clock-center: #0b0a07;
+  --clock-border: #4a3d20;
+  --clock-ticks: #76613d;
+  --clock-labels: #d0b367;
+  --current-time-indicator: #c6a855;
+  --planner-block: var(--block-2-fill);
+  --block-0-fill: #192039;
+  --block-0-line: #344266;
+  --block-0-text: #7faac2;
+  --block-1-fill: #321e09;
+  --block-1-line: #78501e;
+  --block-1-text: #d19149;
+  --block-2-fill: #091e30;
+  --block-2-line: #1c5278;
+  --block-2-text: #69a6cf;
+  --block-3-fill: #1b0b2f;
+  --block-3-line: #4c2c76;
+  --block-3-text: #a182d6;
+  --block-4-fill: #092015;
+  --block-4-line: #214f31;
+  --block-4-text: #6bb87b;
+  --block-5-fill: #2a2207;
+  --block-5-line: #70561b;
+  --block-5-text: #c0a342;
+  --block-6-fill: #280f1e;
+  --block-6-line: #682747;
+  --block-6-text: #c67a9d;
+  --block-7-fill: #280d0d;
+  --block-7-line: #6e2929;
+  --block-7-text: #ce7871;
+  --block-8-fill: #092326;
+  --block-8-line: #265c62;
+  --block-8-text: #73b2b6;
+  --block-9-fill: #1c1b25;
+  --block-9-line: #474258;
+  --block-9-text: #a49bb9;
+}
+:root[data-theme='midnight'],
+[data-palette='midnight'] {
+  --background: #10131c;
+  --card: #181d29;
+  --foreground: #e2e6ef;
+  --muted-foreground: #a2adbf;
+  --primary: #abb7d9;
+  --primary-foreground: #171d2d;
+  --accent: #292f42;
+  --border: #394357;
+  --clock-background: #191e2a;
+  --clock-face: #111622;
+  --clock-center: #10131c;
+  --clock-ticks: #78839a;
+  --clock-labels: #bac5df;
+  --clock-border: #45526c;
+  --current-time-indicator: #c3cdeb;
+}
+:root[data-theme='forest'],
+[data-palette='forest'] {
+  --background: #edece3;
+  --card: #f7f7ef;
+  --foreground: #25372c;
+  --muted-foreground: #56685a;
+  --primary: #365c46;
+  --primary-foreground: #f9fbf4;
+  --accent: #dce7da;
+  --border: #b5c1b1;
+  --clock-background: #e3e7dc;
+  --clock-face: #f4f4e9;
+  --clock-center: #f7f7ef;
+}
+:root[data-theme='lavender'],
+[data-palette='lavender'] {
+  --background: #eeebf3;
+  --card: #faf8fc;
+  --foreground: #342d42;
+  --muted-foreground: #675e76;
+  --primary: #6f548a;
+  --primary-foreground: #fdfbff;
+  --accent: #e3dced;
+  --border: #c3b7d1;
+  --clock-background: #e6e0ee;
+  --clock-face: #f6f2fa;
+  --clock-center: #faf8fc;
+}
+:root[data-theme='minimal'],
+[data-palette='minimal'] {
+  --background: #f2f2ef;
+  --card: #ffffff;
+  --foreground: #292d2d;
+  --muted-foreground: #62696a;
+  --primary: #3d5553;
+  --primary-foreground: #ffffff;
+  --accent: #e4e9e6;
+  --border: #bdc5c2;
+  --clock-background: #e9ece8;
+  --clock-face: #fafbf9;
+  --clock-center: #ffffff;
+}
+:root[data-theme='forest'],
+:root[data-theme='lavender'],
+:root[data-theme='minimal'] {
+  color-scheme: light;
+  --color-scheme: light;
+  --clock-ticks: var(--muted-foreground);
+  --clock-labels: var(--primary);
+  --clock-border: var(--border);
+  --current-time-indicator: var(--primary);
+  --block-0-text: #405570;
+  --block-1-text: #754a29;
+  --block-2-text: #315c7a;
+  --block-3-text: #654986;
+  --block-4-text: #38644b;
+  --block-5-text: #6c5b22;
+  --block-6-text: #79455c;
+  --block-7-text: #884842;
+  --block-8-text: #306166;
+  --block-9-text: #62536f;
+  --block-mix: 13%;
+}
+:root[data-theme='midnight'] {
+  --block-0-text: #b1c2df;
+  --block-1-text: #d8b18c;
+  --block-2-text: #99bfdc;
+  --block-3-text: #beabe0;
+  --block-4-text: #a1c4af;
+  --block-5-text: #cdbc8b;
+  --block-6-text: #d0a4bf;
+  --block-7-text: #daa5a1;
+  --block-8-text: #99c9cb;
+  --block-9-text: #bab1ce;
+  --block-mix: 14%;
+}
+:root[data-theme]:not([data-theme='grove']) {
+  --tone-background: var(--background);
+  --tone-surface: var(--card);
+  --tone-raised: var(--accent);
+  --tone-text: var(--foreground);
+  --tone-muted: var(--muted-foreground);
+  --tone-accent: var(--primary);
+  --tone-on-accent: var(--primary-foreground);
+  --tone-border: var(--border);
+  --tone-wash: color-mix(in srgb, var(--primary) 6%, transparent);
+  --tone-shadow: #00000012;
+  --tone-overlay: #10131c66;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--accent);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--accent);
+  --accent-foreground: var(--foreground);
+  --input: var(--border);
+  --ring: var(--primary);
+  --destructive: var(--block-7-text);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--muted-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
+  --chart-1: var(--block-5-text);
+  --chart-2: var(--block-4-text);
+  --chart-3: var(--block-2-text);
+  --chart-4: var(--block-3-text);
+  --chart-5: var(--block-1-text);
+  --block-0-fill: color-mix(
+    in srgb,
+    var(--block-0-text) var(--block-mix),
+    var(--card)
+  );
+  --block-1-fill: color-mix(
+    in srgb,
+    var(--block-1-text) var(--block-mix),
+    var(--card)
+  );
+  --block-2-fill: color-mix(
+    in srgb,
+    var(--block-2-text) var(--block-mix),
+    var(--card)
+  );
+  --block-3-fill: color-mix(
+    in srgb,
+    var(--block-3-text) var(--block-mix),
+    var(--card)
+  );
+  --block-4-fill: color-mix(
+    in srgb,
+    var(--block-4-text) var(--block-mix),
+    var(--card)
+  );
+  --block-5-fill: color-mix(
+    in srgb,
+    var(--block-5-text) var(--block-mix),
+    var(--card)
+  );
+  --block-6-fill: color-mix(
+    in srgb,
+    var(--block-6-text) var(--block-mix),
+    var(--card)
+  );
+  --block-7-fill: color-mix(
+    in srgb,
+    var(--block-7-text) var(--block-mix),
+    var(--card)
+  );
+  --block-8-fill: color-mix(
+    in srgb,
+    var(--block-8-text) var(--block-mix),
+    var(--card)
+  );
+  --block-9-fill: color-mix(
+    in srgb,
+    var(--block-9-text) var(--block-mix),
+    var(--card)
+  );
+  --block-0-line: var(--block-0-text);
+  --block-1-line: var(--block-1-text);
+  --block-2-line: var(--block-2-text);
+  --block-3-line: var(--block-3-text);
+  --block-4-line: var(--block-4-text);
+  --block-5-line: var(--block-5-text);
+  --block-6-line: var(--block-6-text);
+  --block-7-line: var(--block-7-text);
+  --block-8-line: var(--block-8-text);
+  --block-9-line: var(--block-9-text);
+}
+.theme-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.theme-picker legend {
+  font-size: 13px;
+  font-weight: 550;
+}
+.theme-picker > p {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin: 5px 0 12px;
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+.theme-options label {
+  position: relative;
+  min-width: 0;
+  cursor: pointer;
+  padding: 8px 4px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.theme-options label:has(:checked) {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.theme-options label:has(:focus-visible) {
+  outline: 2px dashed var(--ring);
+  outline-offset: 3px;
+}
+.theme-options input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.theme-options label > span:not(.theme-swatch) {
+  display: block;
+  font-size: 10px;
+  color: var(--text-primary);
+}
+.theme-options small {
+  display: block;
+  margin-top: 2px;
+  font-size: 8px;
+  color: var(--text-secondary);
+}
+.theme-options [data-palette] {
+  --swatch-bg: var(--background);
+  --swatch-surface: var(--card);
+  --swatch-accent: var(--primary);
+}
+.theme-options [data-palette='grove'] {
+  --swatch-bg: #080b09;
+  --swatch-surface: #11130f;
+  --swatch-accent: #c1a353;
+}
+.theme-swatch {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  height: 27px;
+  margin-bottom: 6px;
+  background: var(--swatch-bg);
+  border-radius: 4px;
+}
+.theme-swatch i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--swatch-accent);
+}
+.theme-swatch i:nth-child(2) {
+  opacity: 0.55;
+}
+.theme-swatch i:nth-child(3) {
+  opacity: 0.25;
+}
+.clock-stage {
+  position: relative;
+}
+.clock-guide {
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-secondary);
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+.clock-now-key {
+  background: var(--current-time-indicator);
+}
+.clock-detail {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--text-primary);
+  pointer-events: none;
+  box-shadow: 0 4px 16px #0002;
+}
+.clock-detail strong {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.clock-detail strong small {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 10px;
+  margin-left: 8px;
+}
+.clock-detail > span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+.companion-content .timeline-time {
+  width: 68px;
+  flex-basis: 68px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.companion-content .timeline-row:not(:last-child):before {
+  left: 83px;
+}
+.example-timeline .timeline-row:disabled {
+  opacity: 0.8;
+}
+@media (max-width: 700px) {
+  .grove-shell .topbar-right .account-avatar {
+    display: grid;
+  }
+  .grove-shell .topbar-right {
+    flex-shrink: 0;
+  }
+  .grove-shell .breadcrumb {
+    min-width: 0;
+  }
+  .grove-shell .personal-greeting .workspace-title {
+    max-width: calc(100vw - 255px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body,
+  .workspace,
+  .panel,
+  .welcome-shell,
+  .welcome-card,
+  .editor-dialog {
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      border-color 180ms ease;
+  }
+}

@@ -1,5 +1,11 @@
 'use client';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import Link from 'next/link';
 import {
   Sprout,
@@ -77,6 +83,7 @@ import {
   moveTaskToNextDay,
 } from '@/lib/agenda';
 import AccountMenu from './account-menu';
+import { applyTheme } from '@/lib/theme';
 import {
   initialState,
   remainingSeconds,
@@ -84,6 +91,7 @@ import {
   dateIST,
   formatDate,
   timeLabel,
+  clockTimeLabel,
   hourIST,
   shiftDate,
   minutesLabel,
@@ -193,6 +201,9 @@ export default function Planner({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
+  useLayoutEffect(() => {
+    if (ready) applyTheme(state.theme || 'grove');
+  }, [ready, state.theme]);
   const [now, setNow] = useState(0),
     [date, setDate] = useState(''),
     [view, setView] = useState<View>('today'),
@@ -997,7 +1008,9 @@ export default function Planner({
             <AccountMenu
               name={displayName}
               email={account.email}
-              disabled={busy}
+              disabled={!ready || busy}
+              theme={state.theme || 'grove'}
+              onThemeChange={(theme) => save((s) => ({ ...s, theme }))}
             />
           </div>
         </header>
@@ -1180,8 +1193,10 @@ export default function Planner({
                   <div className="clock-status">
                     <div className="clock-time">
                       {now
-                        ? new Date(now).toLocaleTimeString('en-GB', {
+                        ? new Date(now).toLocaleTimeString('en-US', {
                             timeZone: 'Asia/Kolkata',
+                            hour: 'numeric',
+                            minute: '2-digit',
                           })
                         : '--:--:--'}
                       <span>IST</span>
@@ -1200,6 +1215,7 @@ export default function Planner({
                       blocks={blocks}
                       live={live}
                       example={showExample}
+                      theme={state.theme || 'grove'}
                       onSelect={(b) =>
                         ready && !busy && !showExample && editBlock(b)
                       }
@@ -1224,28 +1240,37 @@ export default function Planner({
                           ? current
                             ? `until ${timeLabel(current.e)}`
                             : 'Room to breathe'
-                          : 'Clock shows live IST'}
+                          : '24-hour day preview'}
                       </span>
                     </div>
                   )}
                   <div className="clock-legend">
                     <span>
-                      <i style={{ background: '#69a6cf' }} />
+                      <i style={{ background: COLORS[2].text }} />
                       Study
                     </span>
                     <span>
-                      <i style={{ background: '#6bb87b' }} />
+                      <i style={{ background: COLORS[4].text }} />
                       Recharge
                     </span>
                     <span>
-                      <i style={{ background: '#7faac2' }} />
+                      <i style={{ background: COLORS[0].text }} />
                       Rest
                     </span>
                     <span>
-                      <i style={{ background: '#d19149' }} />
+                      <i style={{ background: COLORS[1].text }} />
                       Life
                     </span>
+                    {live && (
+                      <span>
+                        <i className="clock-now-key" />
+                        Now
+                      </span>
+                    )}
                   </div>
+                  <p className="clock-guide">
+                    24 hours, clockwise · Tap a block for details · IST
+                  </p>
                 </section>
                 <div className="study-companion">
                   {!zen && focusPanel}
@@ -1314,7 +1339,7 @@ export default function Planner({
                             disabled={!ready || busy || showExample}
                           >
                             <span className="timeline-time">
-                              {timeLabel(b.s)}
+                              {clockTimeLabel(b.s)}
                             </span>
                             <span
                               className="timeline-dot"
@@ -1328,7 +1353,7 @@ export default function Planner({
                                 )}
                               </strong>
                               <small>
-                                {timeLabel(b.s)} — {timeLabel(b.e)}{' '}
+                                {clockTimeLabel(b.s)} — {clockTimeLabel(b.e)}{' '}
                                 <span>· {minutesLabel((b.e - b.s) * 60)}</span>
                               </small>
                             </span>

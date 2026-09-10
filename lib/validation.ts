@@ -1,5 +1,6 @@
 import { blockError, type Block, type PlannerState } from './planner';
 import { validAcademy, validStudyLink } from './academy-validation';
+import { isTheme } from './theme';
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, max: number) =>
@@ -30,6 +31,7 @@ function validBlocks(v: unknown): boolean {
 export function validState(v: unknown): v is PlannerState {
   if (
     !record(v) ||
+    (v.theme !== undefined && !isTheme(v.theme)) ||
     !['recovery', 'exam'].includes(v.routine as string) ||
     !record(v.routines) ||
     !validBlocks(v.routines.recovery) ||
