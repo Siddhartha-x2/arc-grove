@@ -29,6 +29,42 @@ function validBlocks(v: unknown): boolean {
   );
 }
 export function validState(v: unknown): v is PlannerState {
+  if (record(v) && v.dailyPilot !== undefined) {
+    const p = v.dailyPilot;
+    if (
+      !record(p) ||
+      typeof p.examMode !== 'boolean' ||
+      !Array.isArray(p.checkins) ||
+      p.checkins.length > 730 ||
+      !Array.isArray(p.history) ||
+      p.history.length > 1000
+    )
+      return false;
+    if (
+      !p.checkins.every(
+        (c) =>
+          record(c) &&
+          validDate(c.date) &&
+          ['low', 'steady', 'high'].includes(c.energy as string) &&
+          str(c.note, 500),
+      ) ||
+      new Set(p.checkins.map((c) => c.date)).size !== p.checkins.length
+    )
+      return false;
+    if (
+      !p.history.every(
+        (h) =>
+          record(h) &&
+          str(h.taskId, 80) &&
+          str(h.title, 200) &&
+          validDate(h.date) &&
+          validDate(h.from) &&
+          validDate(h.to) &&
+          ['completed', 'reopened', 'postponed'].includes(h.action as string),
+      )
+    )
+      return false;
+  }
   if (
     !record(v) ||
     (v.theme !== undefined && !isTheme(v.theme)) ||

@@ -1,4 +1,5 @@
 import { blocksFor, shiftDate, type PlannerState, type Task } from './planner';
+import { recordTask } from './daily-pilot';
 
 export type CalendarView = 'week' | 'month';
 export function calendarDates(selected: string, view: CalendarView): string[] {
@@ -58,6 +59,15 @@ export function moveTaskToNextDay(
   id: string,
   today: string,
 ) {
+  const task = state.tasks.find((t) => t.id === id && !t.done);
+  if (task)
+    recordTask(
+      state,
+      task,
+      today,
+      'postponed',
+      shiftDate(task.due < today ? today : task.due, 1),
+    );
   state.tasks = state.tasks.map((t) =>
     t.id === id && !t.done
       ? { ...t, due: shiftDate(t.due < today ? today : t.due, 1) }

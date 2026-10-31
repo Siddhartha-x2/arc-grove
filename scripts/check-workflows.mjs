@@ -10,6 +10,7 @@ for (const name of [
   'academy',
   'theme',
   'planner',
+  'daily-pilot',
   'academy-validation',
   'validation',
   'agenda',

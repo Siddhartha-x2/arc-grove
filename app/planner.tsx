@@ -76,6 +76,8 @@ import {
 } from '@/components/ui/select';
 import ScheduleClock from './clock';
 import StudyHub from './study-hub';
+import DailyPilot from './daily-pilot';
+import { togglePilotTask } from '@/lib/daily-pilot';
 import {
   startTaskFocus,
   taskOrder,
@@ -106,7 +108,7 @@ import {
   type Timer,
 } from '@/lib/planner';
 
-type View = 'today' | 'tasks' | 'calendar' | 'insights' | 'hub';
+type View = 'today' | 'tasks' | 'calendar' | 'insights' | 'hub' | 'pilot';
 // Preview only: these blocks are never part of PlannerState until "Use this plan".
 const EXAMPLE_DAY: Block[] = [
   { id: 'example-sleep', title: 'Sleep', s: 0, e: 7, color: 0 },
@@ -117,6 +119,7 @@ const EXAMPLE_DAY: Block[] = [
   { id: 'example-evening', title: 'Evening Study', s: 19, e: 21, color: 9 },
 ];
 const NAV = [
+  { id: 'pilot', label: 'DailyPilot', icon: Sprout },
   { id: 'today', label: 'Today', icon: Sun },
   { id: 'tasks', label: 'My tasks', icon: CheckCheck },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
@@ -274,6 +277,8 @@ export default function Planner({
   }, []);
   useEffect(() => {
     queueMicrotask(() => {
+      if (new URLSearchParams(window.location.search).get('pilot') === '1')
+        setView('pilot');
       setNow(Date.now());
       setDate(dateIST());
       void load();
@@ -529,19 +534,7 @@ export default function Planner({
     if (okay) setTaskEditor(null);
   };
   const toggleTask = useCallback(
-    (id: string) =>
-      void save((s) => ({
-        ...s,
-        tasks: s.tasks.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                done: !t.done,
-                completedAt: !t.done ? dateIST() : undefined,
-              }
-            : t,
-        ),
-      })),
+    (id: string) => void save((s) => togglePilotTask(s, id, dateIST())),
     [save],
   );
   const toggleTimer = () => {
@@ -1519,6 +1512,29 @@ export default function Planner({
                     : 'Nothing on your list yet.',
               )}
             </section>
+          )}
+          {view === 'pilot' && ready && (
+            <DailyPilot
+              key={today}
+              state={state}
+              today={today}
+              disabled={busy}
+              save={save}
+              onFocus={beginTaskFocus}
+              onToggle={toggleTask}
+              onTasks={() => setView('tasks')}
+              onPostpone={postponeTask}
+              onTask={openTask}
+              onPlan={openPlan}
+              onHub={(section) =>
+                section === 'reports'
+                  ? setView('insights')
+                  : navigateHub(section)
+              }
+            />
+          )}
+          {view === 'pilot' && !ready && (
+            <output>Loading your DailyPilot briefing…</output>
           )}
           {(view === 'hub' || view === 'insights' || view === 'calendar') && (
             <StudyHub

@@ -1,5 +1,6 @@
 import { createAcademy, type Academy } from './academy';
 import type { Theme } from './theme';
+import type { PilotState } from './daily-pilot';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
   id: string;
@@ -40,6 +41,7 @@ export type Timer = {
   topicId?: string;
 };
 export type PlannerState = {
+  dailyPilot?: PilotState;
   theme?: Theme;
   routine: Routine;
   routines: Record<Routine, Block[]>;

@@ -54,3 +54,39 @@ again on the new address. The existing hosted database has not been modified.
 ## Checks
 
 `npm run build`, `npx tsc --noEmit`, and `node scripts/check-workflows.mjs`.
+
+## DailyPilot
+
+Open DailyPilot in the sidebar, or use `/?pilot=1` while signed in. The dashboard
+uses existing Grove tasks, academic events, syllabus topics, goals and sessions.
+Add coding practice and AI/ML roadmap milestones as tasks or Study hub goals;
+external accounts are not connected yet. Recommendations explain their rules
+and do not silently change the clock or create tasks. Review a suggestion before
+saving it through the existing task editor.
+
+Exam mode boosts relevant work for exams within 14 days. A low-energy check-in
+limits the shortlist to two priorities. Completion, reopening and postponement
+are recorded across Grove task controls; missed work is shown as overdue until
+completed or rescheduled. A rolling seven-day review uses actual completion
+dates and focus-session logs. Historical action logs begin with this upgrade.
+
+DailyPilot adds an optional `dailyPilot` field to the existing planner JSON in
+D1. No database migration, new binding, Worker, or account system is required.
+Existing revision conflict checks still protect concurrent saves. Saved changes
+load on other devices when Grove is opened or refreshed; this is not live push
+synchronization. Unsaved check-in drafts remain in the current tab only.
+
+On Windows desktops with speech synthesis support, Listen to briefing reads the
+current summary on demand. It never starts automatically and is hidden on mobile.
+Speech availability and audio output depend on the installed browser/OS voices.
+
+Optional Windows startup: `scripts/open-dailypilot.cmd` opens the existing Grove
+address. To launch it at sign-in, place a shortcut to that file in the Windows
+Startup folder (`Win+R`, `shell:startup`). Nothing installs itself; you can remove
+the shortcut at any time. If your Grove session has expired, sign in first and
+choose DailyPilot from the sidebar. The launcher does not store credentials or
+read briefings aloud automatically.
+
+Google Calendar, LeetCode, and external AI models are future integrations.
+Run `node scripts/check-daily-pilot.mjs` for compatibility and recommendation tests
+along with the existing workflow regression suite.
