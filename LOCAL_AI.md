@@ -1,10 +1,14 @@
 # Grove v1.2 — optional DailyPilot Local Coach
 
-Status: implemented and locally verified on 2026-11-01; **not published**.
+Status: approved, deployed and verified live on November 2, 2026.
+Worker `grove`: `3500f8bd-c305-49ed-ab02-583e3299164f` at 100% traffic.
+Application source: `2073489bb3af48e4dbcd6d6b75608c4ad50c3fd5`.
+Windows startup is **not installed**; see [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md).
 Baseline: production Worker `grove`, version `50b76a89-29d5-42f1-8e30-8e109029d808`
 at 100% traffic, application source `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 The existing Worker, D1 `grove-db`, authentication and optimistic revision API are unchanged.
-No dependencies, migrations, cloud resources, production data writes or secret changes.
+No dependencies, migrations, new cloud resources, existing-user data writes or secret changes.
+Intentional disposable production test records were created and removed.
 
 ## Verified connection
 
@@ -144,8 +148,25 @@ full offline synchronization queue. On phones, AI inference is intentionally una
 AI advice and temporary pairings do not synchronize; accepted normal task/timer saves do.
 Start Focus keeps the user's current timer duration, as disclosed in the panel.
 
-The candidate is ready for user review. Production publication requires separate
-approval and a fresh build/deployment check. Do not publish the temporary QA `.dev.vars`.
+The user approved publication. The initial attempt (`4176e7d6-8e37-4070-a8fc-45474dc6a47c`)
+was rolled back after Qwen repeatedly produced duplicate/over-budget actions. No
+unapproved save occurred. The generation-bound fix was reverified locally and then
+deployed as the active version above. Default live Qwen requests, explicit saves,
+refused-loopback-endpoint fallback, mobile fallback, API/authentication/persistence,
+and the complete desktop/mobile Grove regression suite passed. One concurrent browser
+run had a diagnostic screenshot timeout; its sequential rerun passed.
+
+All six original account/planner records retained their revision/size metadata; schema,
+D1 binding and secret bindings are unchanged. All 11 allocated fixture email addresses
+were checked absent after cleanup. Private planner contents were not read/copied.
+The original clock, themes, planner API and Wrangler config still match SHA-256 baselines.
+Rollback version `50b76a89-29d5-42f1-8e30-8e109029d808` remains available.
+Evidence: `work/v12-verification.json`, `work/v12-live-ai-review/results.json`,
+`work/v12-live-browser-verified.log`, `work/v12-live-api-final.log`.
+
+No Windows startup task, registry setting, firewall rule or LM Studio startup setting
+was installed/changed. See the optional manual setup guide. Future publications still
+require user approval. Do not publish temporary QA `.dev.vars`.
 
 Primary references: [LM Studio server options](https://lmstudio.ai/docs/cli/serve/server-start),
 [loaded model metadata](https://lmstudio.ai/docs/developer/rest/list),

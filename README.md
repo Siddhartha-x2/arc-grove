@@ -4,12 +4,14 @@ A personal study workspace with the original 24-hour Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-The Grove UX redesign was approved, deployed and verified on November 1, 2026.
+Grove × DailyPilot Local Coach was approved, deployed and verified on November 2, 2026.
 Live address: https://grove.studyhaven.workers.dev
-Production Worker version: `50b76a89-29d5-42f1-8e30-8e109029d808` (100% traffic).
-Application source commit: `1163e200643d957bab4336dd28ea7d6bbf5094df`.
-Previous verified version `1db71df1-473b-4c82-b399-920251b1596f` remains available for rollback.
-See [UX_REVIEW.md](UX_REVIEW.md) for implementation and verification evidence.
+Production Worker version: `3500f8bd-c305-49ed-ab02-583e3299164f` (100% traffic).
+Application source commit: `2073489bb3af48e4dbcd6d6b75608c4ad50c3fd5`.
+Rollback: previous verified UX version `50b76a89-29d5-42f1-8e30-8e109029d808`.
+See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
+[WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for optional sign-in startup (not installed),
+and [UX_REVIEW.md](UX_REVIEW.md) for the preserved UX redesign.
 
 ## Finding your way around
 

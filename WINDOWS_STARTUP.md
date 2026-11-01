@@ -30,6 +30,8 @@ You can load the model manually in LM Studio, or create this separate optional t
 1. In a normal terminal, run `lms ls` and `Get-Command lms` to identify the local
    Qwen3.5 9B Q4_K_M model key and the CLI's full executable path. If `lms` is not
    available, follow LM Studio's CLI setup instructions first; don't guess its path.
+   Verified on this laptop: `C:\Users\siddh\.lmstudio\bin\lms.exe`, model key
+   `qwen/qwen3.5-9b` (Q4_K_M).
 2. In **Task Scheduler → Create Task**, name it `Grove – load local Qwen`.
    Use your own Windows user, **Run only when user is logged on**, and leave
    **Run with highest privileges unchecked**.
@@ -55,7 +57,8 @@ llmster alongside an already working desktop setup just for Grove.
 ## 3. Start the Node companion at sign-in
 
 Requires Node **24**. Find its full executable path with `Get-Command node` and verify
-`node --version`. The actual companion entry point is:
+`node --version`. The verified installed executable is
+`C:\Program Files\nodejs\node.exe` (v24.20.0). The actual companion entry point is:
 
 ```text
 C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare\scripts\local-ai-companion.mjs
