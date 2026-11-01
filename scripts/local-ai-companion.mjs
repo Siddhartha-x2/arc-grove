@@ -19,6 +19,36 @@ const same = (a, b) =>
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
 class PublicError extends Error {}
 
+// Enforce simple-request cardinality and time limits during generation as well
+// as validating afterward. Do not rely on the model following prose limits.
+export function coachSchemaFor(request) {
+  const schema = structuredClone(coachResponseSchema);
+  const actions = schema.properties.actions;
+  const count =
+    request.intent === 'next' || request.intent === 'review'
+      ? 1
+      : Math.max(
+          1,
+          Math.min(
+            3,
+            Math.floor(
+              request.minutes / Math.min(120, request.context.focusMinutes),
+            ),
+          ),
+        );
+  actions.maxItems = count;
+  actions.items.properties.minutes.maximum = Math.min(
+    120,
+    Math.floor(request.minutes / count),
+  );
+  const ids = request.context.tasks.map((t) => t.id);
+  actions.items.properties.taskId = {
+    type: ['string', 'null'],
+    enum: request.intent === 'next' && ids.length ? ids : [...ids, null],
+  };
+  return schema;
+}
+
 export function createCompanion({
   port = PORT,
   lmPort = 1235,
@@ -329,7 +359,7 @@ export function createCompanion({
               json_schema: {
                 name: 'grove_coach',
                 strict: true,
-                schema: coachResponseSchema,
+                schema: coachSchemaFor(request),
               },
             },
             reasoning_effort: 'none',

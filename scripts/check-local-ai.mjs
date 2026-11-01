@@ -1,7 +1,7 @@
 // Deterministic security/transport tests. The upstream here is a fixture, NOT Qwen.
 import assert from 'node:assert/strict';
 import './check-weekly-planner.mjs';
-import { createCompanion } from './local-ai-companion.mjs';
+import { createCompanion, coachSchemaFor } from './local-ai-companion.mjs';
 import {
   validCoachRequest,
   validateCoachAdvice,
@@ -58,6 +58,25 @@ const advice = {
   ],
 };
 const checks = [];
+for (const intent of ['next', 'review', 'plan', 'breakdown']) {
+  for (const minutes of [5, 10, 25, 90, 240]) {
+    const schema = coachSchemaFor({ ...request, intent, minutes });
+    const actions = schema.properties.actions;
+    assert(
+      actions.maxItems * actions.items.properties.minutes.maximum <= minutes,
+    );
+    assert(actions.items.properties.taskId.enum.includes('java'));
+    if (intent === 'next' || intent === 'review')
+      assert.equal(actions.maxItems, 1);
+  }
+}
+assert.deepEqual(
+  coachSchemaFor(request).properties.actions.items.properties.taskId.enum,
+  ['java'],
+);
+checks.push(
+  'generation schema bounds action count, known IDs and total budget for every intent',
+);
 const { coachContext } = await import('../work/workflow-tests/local-ai.mjs');
 const { initialState } = await import('../work/workflow-tests/planner.mjs');
 const projectionState = initialState(true);

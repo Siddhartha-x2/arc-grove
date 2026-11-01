@@ -21,7 +21,11 @@ browser flags, public tunnels, LAN exposure or LM Studio CORS changes were used.
 
 Inference uses LM Studio's `/v1/chat/completions` with enforced JSON schema,
 `reasoning_effort: "none"`, `store: false`, streaming, no tools, a 1,000-token limit
-and a 90-second timeout. This exact model/server combination returned valid constrained
+and a 90-second timeout. Next-task and review requests are constrained to one action;
+task IDs are limited to the supplied records, and generation-time duration bounds
+ensure the total fits the chosen budget. Planning uses conservative session-sized
+allocations. These constraints supplement the independent final validation.
+This exact model/server combination returned valid constrained
 JSON with **zero reasoning tokens** in the separate real-model proof. The native chat
 API was tested but rejected for this integration because it occasionally omitted JSON
 delimiters. No syntax-repair heuristic remains in the implementation.
@@ -107,7 +111,7 @@ Grove's browser. If no LM Studio authentication is configured, no upstream key i
 
 - TypeScript, changed-file lint and production build passed. Full lint still has 20
   pre-existing errors in untouched shared UI, hooks/use-mobile.ts and check-daily-pilot.mjs.
-- `npm run test:local-ai`: 17 context/security checks plus existing workflow,
+- `npm run test:local-ai`: 18 context/security checks plus existing workflow,
   DailyPilot and weekly-planner unit regressions passed. This suite uses a fixture
   upstream; it is explicitly not proof of a real Qwen response.
 - `npm run test:local-ai:browser`: real public HTTPS-origin permission denial/grant,
