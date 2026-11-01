@@ -1,6 +1,8 @@
 # Grove UX redesign — approval review
 
-Status: implemented and verified locally; **not deployed**.
+Status: explicitly approved, deployed and verified live. Worker version
+`50b76a89-29d5-42f1-8e30-8e109029d808` serves 100% of traffic.
+Application source: `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 Date: November 1, 2026.
 
 ## Baseline and preservation
@@ -142,16 +144,31 @@ Synchronization retains existing open/refresh behavior rather than live push.
 The PWA remains online-only. Recommendations use the existing scheduling rules;
 no external AI or external-calendar integration was added.
 
-## Deployment readiness
+## Production deployment
 
-The candidate is ready for review. Production remains at the original v1.1
-version above. Obtain the user's approval before publishing; then recheck source
-and deployment metadata, retain the hosted signing secret, deploy the existing
-Worker, and verify the live version and workflows. **Do not run remote migrations.**
+The user explicitly approved publication after final review. The existing
+`grove` Worker was deployed at version `50b76a89-29d5-42f1-8e30-8e109029d808` using application
+source `1163e200643d957bab4336dd28ea7d6bbf5094df`. Cloudflare deployment metadata confirms 100%
+traffic and a source-commit annotation. No migrations, new resources or secret
+rotation were performed. Previous version `1db71df1-473b-4c82-b399-920251b1596f` is available
+for rollback; no rollback was necessary.
+
+Live desktop/mobile browser verification passed for login, all six destinations,
+Home task selection/actions and Undo, planning recommendations, calendar,
+focus sessions, exactly-once logging, five themes, clock repainting and persisted
+state across separate sessions. Live API checks passed for secure cookies,
+signup/signin/signout, persistence, revision conflicts and origin protection.
+All three synthetic production accounts were removed. Pre/post metadata checks
+confirm all six pre-existing accounts and planners retained their identifiers,
+revisions and sizes; schema and original D1/secret bindings are unchanged.
+No private planner contents were read or copied for this preservation check.
+
+Verification logs are retained locally in `work/publish-live-browser-results.log`,
+`work/publish-live-api-results.log`, and `work/publish-verification.json`.
 
 ## Final release review
 
-Completed the desktop/mobile review without production data writes or publication.
+The final pre-publication desktop/mobile review completed without production data writes.
 Improved mobile touch targets and form text, removed empty single-task and disabled
 completed-task controls, added calendar swipe guidance, and confirmed before
 resetting elapsed focus time. TypeScript, changed-file lint, production build,
@@ -160,4 +177,5 @@ repaints correctly as IST advances; clock/theme/API/config hashes are unchanged.
 All six navigation destinations, task actions/Undo, focus logging, calendar
 scrolling, and cross-session revision protection pass. Full lint retains 20
 pre-existing diagnostics. Live Worker/DB/public URL and the existing signing-secret
-binding were rechecked. No new resources or migrations. Approval remains pending.
+binding were rechecked. No new resources or migrations. The later approved
+production deployment is recorded above.

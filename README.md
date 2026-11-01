@@ -4,10 +4,12 @@ A personal study workspace with the original 24-hour Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-The current UX redesign is a **review candidate, not a published release**.
-See [UX_REVIEW.md](UX_REVIEW.md) for implementation, verification, and limitations.
-The last verified production version remains
-`1db71df1-473b-4c82-b399-920251b1596f` (application source `37e8b9c`).
+The Grove UX redesign was approved, deployed and verified on November 1, 2026.
+Live address: https://grove.studyhaven.workers.dev
+Production Worker version: `50b76a89-29d5-42f1-8e30-8e109029d808` (100% traffic).
+Application source commit: `1163e200643d957bab4336dd28ea7d6bbf5094df`.
+Previous verified version `1db71df1-473b-4c82-b399-920251b1596f` remains available for rollback.
+See [UX_REVIEW.md](UX_REVIEW.md) for implementation and verification evidence.
 
 ## Finding your way around
 
@@ -77,7 +79,7 @@ rejected. HTTPS production-bundle QA was also completed; see the review notes.
 Use only Worker **grove**, binding **DB**, database **grove-db**, and the existing
 address `https://grove.studyhaven.workers.dev`. Keep the hosted signing secret.
 No Worker, database, schema migration, secret rotation, or account/data transfer
-is needed for this redesign. **Obtain approval of this review before publishing.**
+is needed for this redesign. Future publications require the user’s explicit approval.
 
 After approval, recheck the candidate and live deployment metadata, then build
 and deploy using the existing configuration. Windows in this workspace requires
