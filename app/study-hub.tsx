@@ -86,6 +86,7 @@ type Props = {
   busy: boolean;
   today: string;
   onPlan: (date: string) => void;
+  embedded?: boolean;
   reportOnly?: boolean;
   calendarOnly?: boolean;
   initialSection?: string;
@@ -272,6 +273,7 @@ function StudyHub({
   busy,
   today: givenToday,
   onPlan,
+  embedded = false,
   reportOnly = false,
   calendarOnly = false,
   initialSection = 'subjects',
@@ -850,7 +852,8 @@ function StudyHub({
     </button>
   );
   const jump = (value: string) => {
-    if (reportOnly || calendarOnly || value === 'calendar') onNavigate(value);
+    if (embedded || reportOnly || calendarOnly || value === 'calendar')
+      onNavigate(value);
     else setSection(value);
     setSearch('');
   };
@@ -903,11 +906,11 @@ function StudyHub({
         <Stat
           label="Study time"
           value={minutesLabel(total)}
-          hint={`${sessions.length} recorded sessions`}
+          hint={`${sessions.length} recorded ${sessions.length === 1 ? 'session' : 'sessions'}`}
         />
         <Stat
           label="Study streak"
-          value={`${streak(state.sessions, today)} days`}
+          value={`${streak(state.sessions, today)} ${streak(state.sessions, today) === 1 ? 'day' : 'days'}`}
           hint="Across all subjects"
         />
         <Stat
@@ -1060,7 +1063,10 @@ function StudyHub({
           onValueChange={(v) => jump(String(v))}
           className="hub-tabs-root"
         >
-          <TabsList className="hub-nav" aria-label="Study hub sections">
+          <TabsList
+            className={embedded ? 'hub-nav ux-embedded-nav' : 'hub-nav'}
+            aria-label="Study hub sections"
+          >
             {SECTIONS.map(([id, label, Icon]) => (
               <TabsTrigger key={id} value={id}>
                 <Icon size={15} />

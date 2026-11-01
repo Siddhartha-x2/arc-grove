@@ -17,11 +17,13 @@ export default function AccountMenu({
   disabled,
   theme,
   onThemeChange,
+  triggerLabel,
 }: {
   name: string;
   email: string;
   disabled: boolean;
   theme: Theme;
+  triggerLabel?: string;
   onThemeChange: (theme: Theme) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(false),
@@ -78,7 +80,11 @@ export default function AccountMenu({
   return (
     <>
       <button
-        className="avatar small account-avatar"
+        className={
+          triggerLabel
+            ? 'secondary ux-account-trigger'
+            : 'avatar small account-avatar'
+        }
         title="Your account"
         aria-label={`Open account for ${name}`}
         disabled={disabled}
@@ -88,7 +94,7 @@ export default function AccountMenu({
           setMessage('');
         }}
       >
-        {initials || 'G'}
+        {triggerLabel || initials || 'G'}
       </button>
       <Dialog
         open={open}
@@ -105,14 +111,16 @@ export default function AccountMenu({
             <DialogDescription>Manage your Grove account.</DialogDescription>
           </DialogHeader>
           <div className="account-identity">
-            <span className="account-monogram">{initials || 'G'}</span>
+            <span className="account-monogram">
+              {triggerLabel || initials || 'G'}
+            </span>
             <div>
               <strong>{name}</strong>
               <p>{email}</p>
             </div>
           </div>
           <p className="account-help">
-            Change your greeting name in Study hub → Profile.
+            Change your greeting name in Settings → Profile.
           </p>
           <fieldset className="theme-picker" aria-disabled={disabled || busy}>
             <legend>Appearance</legend>

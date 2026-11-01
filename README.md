@@ -1,151 +1,108 @@
 # Grove
 
-An independent study planner with a 24-hour clock, task lists, focus sessions,
-calendar, study hub, and private email/password accounts.
+A personal study workspace with the original 24-hour Grove clock, private
+email/password accounts, unified tasks, an adaptive planner, focus sessions,
+and academic progress records.
 
-Appearance is available from the account avatar. Grove remains the default;
-Midnight, Forest, Lavender, and Minimal are saved with the account's planner.
-`app/themes.css` owns theme and clock colors. Existing style declarations keep
-their original Grove colors as fallbacks, while alternate themes use shared
-semantic tokens. The canvas resolves those same tokens when the theme changes.
-The 24-hour clock labels AM/PM, shows block details on hover/tap, and marks the
-current IST time. One-time example blocks stay frontend-only until adopted.
+The current UX redesign is a **review candidate, not a published release**.
+See [UX_REVIEW.md](UX_REVIEW.md) for implementation, verification, and limitations.
+The last verified production version remains
+`1db71df1-473b-4c82-b399-920251b1596f` (application source `37e8b9c`).
+
+## Finding your way around
+
+- **Home:** the original clock, DailyPilot priorities and briefing, quick task
+  entry, check-in, notes, study suggestions, and upcoming academic events. The
+  first task includes its recommendation reason, an existing-task chooser, and
+  one-click Start Focus, Complete and Postpone actions.
+- **Tasks:** the existing task list, search and due-date filters, editing,
+  completion, postponement, Undo, and one-click focus.
+- **Planner:** reviewed weekly recommendations, calendar, subjects, and goals.
+- **Focus:** the existing persistent timer, breaks, and distraction-free view.
+- **Progress:** reports, weekly task review, study history, attendance, exams,
+  marks, and wellbeing.
+- **Settings:** account/appearance, focus preferences, reminders, planning setup,
+  profile, and optional installation/startup help.
+
+Sign-in, the installed app, and the Windows launcher retain their existing
+`/?pilot=1` link, which now opens the unified Home briefing. The desktop sidebar
+and mobile bottom navigation expose the same six destinations. On smaller
+screens, a next-action strip puts Focus and Plan my day before the clock.
+
+## Appearance and clock
+
+Grove remains the original palette. Midnight, Forest, Lavender, and Minimal are
+saved through the existing account planner. `app/themes.css` and `lib/theme.ts`
+are unchanged. The canvas in `app/clock.tsx` is unchanged: its colours, shine,
+animations, hit testing, details, and time behavior remain intact. The day
+schedule provides a keyboard alternative for editing blocks. Frontend example
+blocks are saved only when a new user explicitly chooses Use this plan.
 
 ## Stack
 
-React, TypeScript, Vinext/Vite, Tailwind CSS and custom styles, shadcn/Base UI,
-Lucide icons, HTML Canvas, Better Auth, Drizzle, and Cloudflare D1.
+React, TypeScript, Vinext/Vite, Tailwind CSS/custom styles, shadcn/Base UI,
+Lucide, HTML Canvas, Better Auth, Drizzle, Cloudflare Workers and D1.
+This redesign adds no dependencies or external AI integration.
 
 ## Local development
 
 1. Run `npm ci`.
-2. Copy `.env.example` to `.env.local` and give `GROVE_AUTH_SECRET` a random value
-   of at least 32 characters. Never commit actual secrets.
-3. Run `npx wrangler d1 migrations apply DB --local`.
+2. Copy `.env.example` to `.env.local` and set a random `GROVE_AUTH_SECRET` of
+   at least 32 characters. Never commit actual secrets.
+3. Initialize local tables with `npx wrangler d1 migrations apply DB --local`.
 4. Run `npm run dev`.
 
-## Cloudflare deployment
+Local tables and accounts are separate from production. A local initialization
+is not a reason to run remote migrations for this update.
 
-This checkout is configured for `https://grove.studyhaven.workers.dev`
-and its `grove-db` database. The setup below is for a different Cloudflare account;
-normal updates to this deployment only need a build and deployment. No paid plan
-was enabled. Usage remains subject to Cloudflare's free-plan limits.
+## Verification
 
-1. Sign in with `npx wrangler login`.
-2. Create a D1 database with `npx wrangler d1 create grove-db`. Put the returned
-   database ID in `wrangler.jsonc` under the `DB` binding.
-3. Set `GROVE_PUBLIC_URL` in `wrangler.jsonc` to your exact HTTPS Worker address,
-   such as `https://grove.YOUR-SUBDOMAIN.workers.dev`.
-4. Apply migrations with `npm run db:migrate`.
-5. Set a fresh production secret with `npx wrangler secret put GROVE_AUTH_SECRET`.
-6. Run `npm run build`, then `npm run deploy`.
+- `npx tsc --noEmit`
+- `npm run lint` (20 existing diagnostics remain in untouched shared components,
+  a hook, and the older DailyPilot test; changed files pass targeted lint)
+- `node scripts/check-weekly-planner.mjs` (includes earlier workflow/DailyPilot
+  checks)
+- `npm run build`
+- `node scripts/check-ux-browser.mjs`
 
-The app uses its own Grove sessions. It does not trust forwarded identity headers
-or expose the old account-linking endpoint. Existing planner links can be retained
-when account records and complete planner data are migrated together.
+The browser suite requires Playwright and installed Chrome. Set
+`GROVE_PLAYWRIGHT_MODULE` to an existing Playwright module if it is not installed
+in the project. It creates and removes synthetic local accounts. The old
+`check-v11-browser.mjs` entry point invokes this expanded suite.
+`GROVE_TEST_ORIGIN` defaults to `http://localhost:3000`; non-local hosts are
+rejected. HTTPS production-bundle QA was also completed; see the review notes.
 
-## Data transfer
+## Existing production deployment
 
-Do not publish a migration over an incomplete export. Preserve existing user IDs,
-password hashes, planner links, planner contents, and revisions when importing
-existing accounts. Session cookies do not transfer between hostnames; sign in
-again on the new address. The existing hosted database has not been modified.
+Use only Worker **grove**, binding **DB**, database **grove-db**, and the existing
+address `https://grove.studyhaven.workers.dev`. Keep the hosted signing secret.
+No Worker, database, schema migration, secret rotation, or account/data transfer
+is needed for this redesign. **Obtain approval of this review before publishing.**
 
-## Checks
+After approval, recheck the candidate and live deployment metadata, then build
+and deploy using the existing configuration. Windows in this workspace requires
+the existing `../esbuild-local-fs.cjs` helper for Wrangler:
 
-`npm run build`, `npx tsc --noEmit`, and `node scripts/check-workflows.mjs`.
+```powershell
+npm run build
+node --require ../esbuild-local-fs.cjs node_modules/wrangler/bin/wrangler.js deploy --config dist/server/wrangler.json
+```
 
-## DailyPilot
+The reviewed candidate already passed a deployment dry run against this exact
+Worker/D1 configuration. Historical v1.1 release evidence is in `V1_1_REVIEW.md`.
 
-Open DailyPilot in the sidebar, or use `/?pilot=1` while signed in. The dashboard
-uses existing Grove tasks, academic events, syllabus topics, goals and sessions.
-Add coding practice and AI/ML roadmap milestones as tasks or Study hub goals;
-external accounts are not connected yet. Recommendations explain their rules
-and do not silently change the clock or create tasks. Review a suggestion before
-saving it through the existing task editor.
+## Planning, voice, and synchronization
 
-Exam mode boosts relevant work for exams within 14 days. A low-energy check-in
-limits the shortlist to two priorities. Completion, reopening and postponement
-are recorded across Grove task controls; missed work is shown as overdue until
-completed or rescheduled. A rolling seven-day review uses actual completion
-dates and focus-session logs. Historical action logs begin with this upgrade.
+Plan my day and Plan next 7 days propose sessions around actual tasks, clock
+blocks, academic events, exams, energy, and learning goals. Confirm availability
+and preferences in Planning setup. Select recommendations before saving;
+overdue deadlines move only with the separate explicit option. Focus sessions
+never automatically complete tasks.
 
-DailyPilot adds an optional `dailyPilot` field to the existing planner JSON in
-D1. No database migration, new binding, Worker, or account system is required.
-Existing revision conflict checks still protect concurrent saves. Saved changes
-load on other devices when Grove is opened or refreshed; this is not live push
-synchronization. Unsaved check-in drafts remain in the current tab only.
+DailyPilot voice remains a user-triggered Windows desktop feature and is hidden
+on mobile. Browser/OS voices determine audio availability. Optional installation
+and Windows startup instructions live in Settings; nothing installs itself.
 
-On Windows desktops with speech synthesis support, Listen to briefing reads the
-current summary on demand. It never starts automatically and is hidden on mobile.
-Speech availability and audio output depend on the installed browser/OS voices.
-
-Optional Windows startup: `scripts/open-dailypilot.cmd` opens the existing Grove
-address. To launch it at sign-in, place a shortcut to that file in the Windows
-Startup folder (`Win+R`, `shell:startup`). Nothing installs itself; you can remove
-the shortcut at any time. If your Grove session has expired, sign in first and
-choose DailyPilot from the sidebar. The launcher does not store credentials or
-read briefings aloud automatically.
-
-Google Calendar, LeetCode, and external AI models are future integrations.
-Run `node scripts/check-daily-pilot.mjs` for compatibility and recommendation tests
-along with the existing workflow regression suite.
-
-## v1.1 — briefing and adaptive weekly planning
-
-This upgrade was approved, deployed and verified on November 1, 2026.
-Application source: `37e8b9c`. Worker version:
-`1db71df1-473b-4c82-b399-920251b1596f`. See `V1_1_REVIEW.md` for release evidence.
-The existing `grove` Worker and `DB` binding remain the deployment targets.
-No schema migrations are needed for v1.1; do not run migrations for this upgrade.
-
-After signing in, Grove opens DailyPilot directly. The installed app and Windows
-launcher also open `/?pilot=1`. A morning/afternoon/evening briefing shows your
-deadlines, available focus capacity, priorities and first recommended action.
-Voice remains a Windows desktop button; it never plays automatically.
-
-Use **Planning setup** to confirm a study window for each weekday, session/break
-lengths and daily capacity. Optional starting goals cover Java, COA, DSGT, DBMS,
-DSA/competitive programming, Python/AI–ML, projects and internships. Edit, remove
-or add goals before saving. College subjects are created in Study hub only when
-you save setup; existing subjects and their progress remain intact. Edit academic
-events and deadlines through the existing Calendar.
-
-**Plan my day** and **Plan next 7 days** generate temporary recommendations. Review
-each day's expandable list, select the sessions you want, then save. Accepted
-sessions become ordinary clock blocks; learning-goal sessions also create ordinary
-Grove tasks. Nothing is marked complete. Existing deadlines stay unchanged unless
-you explicitly select the option to move overdue due dates. Preview generation
-does not write to D1. Changed plans or expired start times require a fresh preview.
-
-November prioritizes exam preparation by default. Choose balanced/always-exam
-priority or a post-exam start date in setup. Priority is evaluated for each date,
-including weeks crossing into November or beyond the post-exam date. Low-energy
-check-ins shorten that day's sessions to 15 minutes and cap it at 45 minutes or
-your lower chosen limit. Other days retain their own/default energy settings.
-
-Grove offers an install manifest, icons and browser install instructions, following
-[Microsoft Edge's PWA guidance](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps-chromium/get-started).
-Use Chrome/Edge's install menu if offered. Startup is manually opt-in; see
-“Keep Grove on your laptop” in DailyPilot. No service worker caches authenticated
-pages or planner responses, and this version requires an internet connection.
-
-Planning uses IST and one focus session per existing open task per preview horizon.
-Learning-goal frequency considers recent recorded sessions and planned sessions.
-It is a greedy planner, not an estimate that a whole task can be finished in one
-session. Existing clock blocks and timed events are busy; untimed classes/exams/
-events conservatively occupy the day. Task deadlines are dates, not timed deadline
-constraints. Accepted plans adapt only when you generate and approve another
-preview. Account changes load on refresh/open, not through real-time push.
-
-Checks: `node scripts/check-weekly-planner.mjs`, `npx tsc --noEmit`, changed-file
-Oxlint, and `npm run build`. Full-repository Oxlint has 20 pre-existing findings in
-unchanged UI/hooks and the original DailyPilot test; see `V1_1_REVIEW.md`.
-
-For reproducible browser checks, start `npm run dev` at localhost:3000. Provide an
-existing Playwright installation (`playwright` module or a file URL via
-`GROVE_PLAYWRIGHT_MODULE`) and installed Chrome, then run
-`node scripts/check-v11-browser.mjs`. This local-only script creates disposable
-accounts, checks desktop/mobile and sign-in/planner behavior, and removes its own
-fixtures with local Wrangler. Screenshots/results are in ignored `work/`. It does
-not target or alter production.
+Changes persist through the existing revision-protected planner API and load
+on other devices when opened or refreshed. This is not live push synchronization.
+The PWA needs an internet connection; offline mode is not introduced here.

@@ -9,7 +9,9 @@ import {
 import Link from 'next/link';
 import {
   Sprout,
-  Sun,
+  House,
+  Leaf,
+  Settings2,
   CheckCheck,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
@@ -21,7 +23,6 @@ import {
   Pause,
   RotateCcw,
   Timer as TimerIcon,
-  Leaf,
   CloudCheck,
   LoaderCircle,
   ChevronLeft,
@@ -33,21 +34,10 @@ import {
   Minimize2,
   Search,
   Flag,
-  BookOpen,
   Check,
-  NotebookPen,
   Target,
 } from 'lucide-react';
-import {
-  SidebarProvider,
-  Sidebar,
-  SidebarHeader,
-  SidebarContent,
-  SidebarFooter,
-  SidebarTrigger,
-  useSidebar,
-} from '@/components/ui/sidebar';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -76,14 +66,19 @@ import {
 } from '@/components/ui/select';
 import ScheduleClock from './clock';
 import StudyHub from './study-hub';
-import DailyPilot from './daily-pilot';
-import { togglePilotTask } from '@/lib/daily-pilot';
+import DailyPilot, {
+  HomeDetails,
+  WeeklyReview,
+  MobileNextAction,
+} from './daily-pilot';
+import WeeklyPlanner from './weekly-planner';
+import InstallGrove from './install-grove';
 import {
-  startTaskFocus,
-  taskOrder,
-  filterTasks,
-  moveTaskToNextDay,
-} from '@/lib/agenda';
+  togglePilotTask,
+  pilotState,
+  type PilotState,
+} from '@/lib/daily-pilot';
+import { startTaskFocus, filterTasks, moveTaskToNextDay } from '@/lib/agenda';
 import AccountMenu from './account-menu';
 import { applyTheme } from '@/lib/theme';
 import {
@@ -108,7 +103,31 @@ import {
   type Timer,
 } from '@/lib/planner';
 
-type View = 'today' | 'tasks' | 'calendar' | 'insights' | 'hub' | 'pilot';
+type View = 'today' | 'tasks' | 'pilot' | 'focus' | 'insights' | 'settings';
+const SECTIONS = {
+  pilot: [
+    ['week', 'Weekly plan'],
+    ['calendar', 'Calendar'],
+    ['subjects', 'Subjects'],
+    ['goals', 'Goals'],
+  ],
+  insights: [
+    ['reports', 'Overview'],
+    ['log', 'Study history'],
+    ['attendance', 'Attendance'],
+    ['exams', 'Exams & marks'],
+    ['wellbeing', 'Wellbeing'],
+  ],
+  settings: [
+    ['preferences', 'Preferences'],
+    ['profile', 'Profile'],
+  ],
+} as const;
+type TaskUndo = {
+  before: Task;
+  after: Task;
+  history: PilotState['history'][number] | undefined;
+};
 // Preview only: these blocks are never part of PlannerState until "Use this plan".
 const EXAMPLE_DAY: Block[] = [
   { id: 'example-sleep', title: 'Sleep', s: 0, e: 7, color: 0 },
@@ -119,12 +138,12 @@ const EXAMPLE_DAY: Block[] = [
   { id: 'example-evening', title: 'Evening Study', s: 19, e: 21, color: 9 },
 ];
 const NAV = [
-  { id: 'pilot', label: 'DailyPilot', icon: Sprout },
-  { id: 'today', label: 'Today', icon: Sun },
-  { id: 'tasks', label: 'My tasks', icon: CheckCheck },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'hub', label: 'Study hub', icon: BookOpen },
-  { id: 'insights', label: 'Insights', icon: ChartNoAxesColumnIncreasing },
+  { id: 'today', label: 'Home', icon: House },
+  { id: 'tasks', label: 'Tasks', icon: CheckCheck },
+  { id: 'pilot', label: 'Planner', icon: CalendarDays },
+  { id: 'focus', label: 'Focus', icon: TimerIcon },
+  { id: 'insights', label: 'Progress', icon: ChartNoAxesColumnIncreasing },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
 ] as const;
 function Pick({
   value,
@@ -162,20 +181,23 @@ function Pick({
 function Navigation({
   view,
   setView,
+  mobile = false,
 }: {
   view: View;
   setView: (v: View) => void;
+  mobile?: boolean;
 }) {
-  const { setOpenMobile } = useSidebar();
   return (
-    <nav className="main-nav">
+    <nav
+      className={mobile ? 'ux-mobile-nav' : 'main-nav'}
+      aria-label={mobile ? 'Mobile navigation' : 'Main navigation'}
+    >
       {NAV.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           className={view === id ? 'active' : ''}
           onClick={() => {
             setView(id);
-            setOpenMobile(false);
           }}
           aria-current={view === id ? 'page' : undefined}
         >
@@ -224,8 +246,17 @@ export default function Planner({
   const [filter, setFilter] = useState('open'),
     [query, setQuery] = useState(''),
     [subject, setSubject] = useState('all'),
-    [taskWhen, setTaskWhen] = useState('all'),
-    [hubSection, setHubSection] = useState('subjects');
+    [taskWhen, setTaskWhen] = useState('all');
+  const [plannerSection, setPlannerSection] = useState('week'),
+    [progressSection, setProgressSection] = useState('reports'),
+    [settingsSection, setSettingsSection] = useState('preferences');
+  const [planningRequest, setPlanningRequest] = useState<{
+    days?: 1 | 7;
+    setup?: boolean;
+    id: number;
+  } | null>(null);
+  const [undo, setUndo] = useState<TaskUndo | null>(null);
+  const [homeTaskId, setHomeTaskId] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
     [focusSubject, setFocusSubject] = useState(''),
@@ -277,8 +308,9 @@ export default function Planner({
   }, []);
   useEffect(() => {
     queueMicrotask(() => {
-      if (new URLSearchParams(window.location.search).get('pilot') === '1')
-        setView('pilot');
+      // Legacy ?pilot=1 sign-in/PWA links now open the unified Home.
+      const target = new URLSearchParams(window.location.search).get('view');
+      if (NAV.some((item) => item.id === target)) setView(target as View);
       setNow(Date.now());
       setDate(dateIST());
       void load();
@@ -295,13 +327,14 @@ export default function Planner({
   }, [load]);
   useEffect(() => {
     if (!message) return;
-    const id = setTimeout(() => setMessage(''), 6000);
+    const id = setTimeout(() => setMessage(''), 10000);
     return () => clearTimeout(id);
   }, [message]);
   const save = useCallback(
     async (update: (s: PlannerState) => PlannerState, success?: string) => {
       if (lock.current || !ready) return false;
       lock.current = true;
+      setUndo(null);
       setBusy(true);
       setError('');
       const before = stateRef.current;
@@ -435,7 +468,7 @@ export default function Planner({
       done: false,
     });
   }, []);
-  const newTask = () => newTaskForDate(selected);
+  const newTask = () => newTaskForDate(today);
   const openTask = useCallback((task: Task) => {
     setFormError('');
     setTaskEditor({ ...task });
@@ -538,10 +571,80 @@ export default function Planner({
     }, 'Task saved.');
     if (okay) setTaskEditor(null);
   };
-  const toggleTask = useCallback(
-    (id: string) => void save((s) => togglePilotTask(s, id, dateIST())),
+  const changeTask = useCallback(
+    async (id: string, postpone = false) => {
+      const before = stateRef.current.tasks.find((t) => t.id === id);
+      if (!before) return;
+      const snapshot = structuredClone(before);
+      const okay = await save(
+        (s) =>
+          postpone
+            ? moveTaskToNextDay(s, id, dateIST())
+            : togglePilotTask(s, id, dateIST()),
+        postpone
+          ? 'Task moved to the next day.'
+          : before.done
+            ? 'Task reopened.'
+            : 'Task completed.',
+      );
+      const after = stateRef.current.tasks.find((t) => t.id === id);
+      if (okay && after)
+        setUndo({
+          before: snapshot,
+          after: structuredClone(after),
+          history: structuredClone(pilotState(stateRef.current).history.at(-1)),
+        });
+    },
     [save],
   );
+  const toggleTask = useCallback(
+    (id: string) => {
+      void changeTask(id);
+    },
+    [changeTask],
+  );
+  const undoTask = async () => {
+    if (!undo) return;
+    const action = undo;
+    await save((s) => {
+      const index = s.tasks.findIndex((t) => t.id === action.after.id);
+      if (
+        index < 0 ||
+        JSON.stringify(s.tasks[index]) !== JSON.stringify(action.after)
+      )
+        throw new Error(
+          'This task changed. Open it to review the latest version.',
+        );
+      s.tasks[index] = structuredClone(action.before);
+      const pilot = pilotState(s);
+      const historyIndex = pilot.history.findLastIndex(
+        (h) => JSON.stringify(h) === JSON.stringify(action.history),
+      );
+      if (historyIndex >= 0) pilot.history.splice(historyIndex, 1);
+      return s;
+    }, 'Change undone.');
+  };
+  const quickAdd = async (title: string) => {
+    const clean = title.trim();
+    if (!clean || clean.length > 200) return false;
+    return save(
+      (s) => ({
+        ...s,
+        tasks: [
+          ...s.tasks,
+          {
+            id: crypto.randomUUID(),
+            title: clean,
+            subject: '',
+            due: dateIST(),
+            priority: 'medium',
+            done: false,
+          },
+        ],
+      }),
+      'Task added for today.',
+    );
+  };
   const toggleTimer = () => {
     completeLock.current = false;
     void save((s) => {
@@ -578,11 +681,21 @@ export default function Planner({
     });
   };
   const resetTimer = () => {
-    completeLock.current = false;
-    void save(
-      (s) => ({ ...s, timer: null }),
-      'Timer reset. Completed sessions are kept.',
-    );
+    const action = () => {
+      completeLock.current = false;
+      void save(
+        (s) => ({ ...s, timer: null }),
+        'Timer reset. Completed sessions are kept.',
+      );
+    };
+    if (timer && remaining < timer.duration)
+      setConfirmAction({
+        title: 'Reset this session?',
+        description:
+          'This session’s elapsed time will not be logged. Completed sessions are kept.',
+        action,
+      });
+    else action();
   };
   const chooseTimerMode = (next: Timer['mode']) => {
     const action = () => {
@@ -633,17 +746,14 @@ export default function Planner({
     setFocusTopicDraft(focusTopic);
     setSettings(true);
   };
-  const dayTasks = state.tasks
-      .filter((t) => t.due <= selected && !t.done)
-      .sort(taskOrder),
-    subjects = [
-      ...new Set(
-        [
-          ...state.tasks.map((t) => t.subject),
-          ...state.academy.subjects.map((s) => s.name),
-        ].filter(Boolean),
-      ),
-    ].sort();
+  const subjects = [
+    ...new Set(
+      [
+        ...state.tasks.map((t) => t.subject),
+        ...state.academy.subjects.map((s) => s.name),
+      ].filter(Boolean),
+    ),
+  ].sort();
   const visibleTasks = filterTasks(state.tasks, today, {
     status: filter,
     when: taskWhen,
@@ -655,15 +765,39 @@ export default function Planner({
     setView('today');
     setFullDay(true);
   }, []);
-  const navigateHub = useCallback((section: string) => {
-    if (section === 'calendar') setView('calendar');
-    else {
-      setHubSection(section);
-      setView('hub');
+  const navigateHub = useCallback((section: string, day?: string) => {
+    if (day) setDate(day);
+    if (
+      section === 'calendar' ||
+      section === 'subjects' ||
+      section === 'goals'
+    ) {
+      setPlannerSection(section);
+      setView('pilot');
+    } else if (section === 'profile') {
+      setSettingsSection('profile');
+      setView('settings');
+    } else {
+      setProgressSection(section === 'reports' ? 'reports' : section);
+      setView('insights');
     }
   }, []);
+  const navigate = (next: View) => {
+    setView(next);
+    if (next === 'today') setDate(dateIST());
+    if (next === 'pilot') setPlanningRequest(null);
+  };
+  const planDay = () => {
+    setPlannerSection('week');
+    setView('pilot');
+    setPlanningRequest({ days: 1, id: Date.now() });
+  };
   const beginTaskFocus = async (task: Task) => {
-    if (stateRef.current.timer || task.done || !ready || busy) return;
+    if (stateRef.current.timer) {
+      setView('focus');
+      return;
+    }
+    if (task.done || !ready || busy) return;
     completeLock.current = false;
     const ok = await save(
       (s) => startTaskFocus(s, task.id, Date.now(), crypto.randomUUID()),
@@ -677,15 +811,13 @@ export default function Planner({
       );
       setFocusTopic('');
       setDate(dateIST());
-      setView('today');
-      setZen(true);
+      setView('focus');
+      setZen(false);
     }
   };
-  const postponeTask = (task: Task) =>
-    void save(
-      (s) => moveTaskToNextDay(s, task.id, today),
-      'Task moved to the next day.',
-    );
+  const postponeTask = (task: Task) => {
+    void changeTask(task.id, true);
+  };
   const studyMinutes = realBlocks
     .filter((b) => b.color === 2 || b.color === 9)
     .reduce((a, b) => a + (b.e - b.s) * 60, 0);
@@ -725,14 +857,21 @@ export default function Planner({
               <Flag size={12} />
               <span>{t.priority}</span>
             </span>
-            <button
-              className="icon-button task-focus"
-              aria-label={`Focus on ${t.title}`}
-              disabled={!!timer || busy || !ready || t.done}
-              onClick={() => void beginTaskFocus(t)}
-            >
-              <Play size={14} />
-            </button>
+            {!t.done && (
+              <button
+                className="icon-button task-focus"
+                aria-label={
+                  timer
+                    ? `Continue focus before ${t.title}`
+                    : `Focus on ${t.title}`
+                }
+                disabled={busy || !ready}
+                onClick={() => void beginTaskFocus(t)}
+              >
+                <Play size={14} />
+                <span>{timer ? 'Continue' : 'Focus'}</span>
+              </button>
+            )}
             {!t.done && (
               <button
                 className="icon-button task-postpone"
@@ -742,6 +881,7 @@ export default function Planner({
                 onClick={() => postponeTask(t)}
               >
                 <CalendarDays size={14} />
+                <span>Postpone</span>
               </button>
             )}
           </div>
@@ -865,143 +1005,98 @@ export default function Planner({
       </div>
       {zen && (
         <button className="text-button exit-zen" onClick={() => setZen(false)}>
-          Back to my day <ArrowUpRight size={16} />
+          Back to focus <ArrowUpRight size={16} />
         </button>
       )}
     </section>
   );
+  const section =
+    view === 'pilot'
+      ? plannerSection
+      : view === 'insights'
+        ? progressSection
+        : settingsSection;
+  const subnav =
+    view === 'pilot' || view === 'insights' || view === 'settings'
+      ? SECTIONS[view]
+      : [];
+  const greeting =
+    h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   return (
-    <SidebarProvider
-      className="grove-shell"
-      style={{ '--sidebar-width': '112px' } as React.CSSProperties}
-    >
+    <div className="grove-shell grove-redesign">
       <a className="skip-link" href="#main-content">
-        Skip to planner
+        Skip to content
       </a>
-      <Sidebar className="grove-sidebar">
-        <SidebarHeader>
-          <Link className="brand" href="/">
-            <span className="brand-icon">
-              <Sprout size={23} />
-            </span>
-            <span className="brand-word">
-              grove<span className="brand-period">.</span>
-            </span>
-          </Link>
-          <p className="brand-caption">A little structure. More space.</p>
-        </SidebarHeader>
-        <SidebarContent>
-          <div className="nav-label">YOUR SPACE</div>
-          <Navigation
-            view={view}
-            setView={(next) => {
-              setView(next);
-              if (next === 'today') setDate(dateIST());
-            }}
-          />
-          <div className="side-note">
-            <Leaf size={20} />
-            <p>
-              Progress has a pace.
-              <br />
-              Find yours.
-            </p>
-            <span>Make room for breaks, too.</span>
-          </div>
-        </SidebarContent>
-        <SidebarFooter>
-          <div className="profile">
-            <div className="avatar">
-              <BookOpen size={16} />
-            </div>
-            <div>
-              <strong>My study space</strong>
-              <span>Just for you</span>
-            </div>
-            <CloudCheck size={16} />
-          </div>
-        </SidebarFooter>
-      </Sidebar>
+      <aside className="ux-sidebar">
+        <Link className="brand" href="/" aria-label="Grove home">
+          <span className="brand-icon">
+            <Sprout size={24} />
+          </span>
+          <span className="brand-word">
+            grove<span className="brand-period">.</span>
+          </span>
+        </Link>
+        <p className="brand-caption">Make space for your day.</p>
+        <span className="nav-label">YOUR WORKSPACE</span>
+        <Navigation view={view} setView={navigate} />
+        <div className="ux-sidebar-bottom">
+          <span className="ux-sidebar-leaf">
+            <Sprout size={20} />
+          </span>
+          <p>
+            Small steps.
+            <br />
+            <em>Meaningful progress.</em>
+          </p>
+          <span className="ux-account-status">
+            <CloudCheck size={13} /> Your personal workspace
+          </span>
+        </div>
+      </aside>
       <main
-        className={`workspace ${view === 'today' ? 'today-workspace' : view === 'hub' || view === 'insights' || view === 'calendar' ? 'hub-workspace' : ''}`}
+        className={`workspace ux-workspace ${view === 'today' ? 'home-workspace' : ''}`}
         id="main-content"
+        tabIndex={-1}
       >
         <header className="topbar">
-          <div className="breadcrumb">
-            <SidebarTrigger />
-            {view === 'today' ||
-            view === 'hub' ||
-            view === 'insights' ||
-            view === 'calendar' ? (
-              view === 'today' ? (
-                <div className="personal-greeting">
-                  <h1
-                    className="workspace-title"
-                    title={`Hello, ${displayName}`}
-                  >
-                    Hello, <em>{firstName}</em>
-                    <span>.</span>
-                  </h1>
-                </div>
-              ) : (
-                <h1 className="workspace-title">
-                  {view === 'hub'
-                    ? 'Study hub'
-                    : view === 'calendar'
-                      ? 'Calendar'
-                      : 'Insights'}
-                  <span>.</span>
-                </h1>
-              )
-            ) : (
-              <>
-                <span>My space</span>
-                <span>/</span>
-                <strong>{NAV.find((n) => n.id === view)?.label}</strong>
-              </>
-            )}
+          <div className="ux-location">
+            <span>YOUR SPACE</span>
+            <strong>{NAV.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
-            <span className="save-status">
+            <output className="save-status">
               {busy ? (
                 <>
-                  <LoaderCircle size={13} className="spinning" />
-                  Saving…
+                  <LoaderCircle size={13} className="spinning" /> Saving…
                 </>
               ) : error ? (
-                <>Not saved</>
+                'Not saved'
               ) : ready ? (
                 <>
-                  <CloudCheck size={14} />
-                  Saved
+                  <CloudCheck size={14} /> Saved
                 </>
               ) : (
-                <>Connecting…</>
+                'Connecting…'
               )}
-            </span>
-            {view === 'today' && (
+            </output>
+            {timer && (
               <button
-                className="primary topbar-add"
-                onClick={newTask}
-                disabled={!ready || busy}
+                className="ux-live-timer"
+                onClick={() => setView('focus')}
+                aria-label="Continue focus session"
               >
-                <Plus size={16} />
-                Add task
+                <TimerIcon size={14} />
+                {String(Math.floor(remaining / 60)).padStart(2, '0')}:
+                {String(remaining % 60).padStart(2, '0')}
               </button>
             )}
             <button
-              className={`icon-button ${alerts ? 'alerts-on' : ''}`}
-              aria-label={
-                alerts
-                  ? 'Turn off reminders'
-                  : 'Enable reminders while Grove is open'
-              }
-              title={
-                alerts ? 'Reminders on while Grove is open' : 'Enable reminders'
-              }
-              onClick={enableAlerts}
+              className="primary topbar-add"
+              onClick={newTask}
+              disabled={!ready || busy}
             >
-              {alerts ? <BellRing size={18} /> : <Bell size={18} />}
+              <Plus size={16} />
+              <span>Add task</span>
             </button>
             <AccountMenu
               name={displayName}
@@ -1013,30 +1108,100 @@ export default function Planner({
           </div>
         </header>
         <div className="page-content">
-          {view === 'tasks' && (
-            <div className="page-heading">
-              <div>
-                <p className="eyebrow">
-                  {selected ? formatDate(selected) : 'YOUR DAY, AT YOUR PACE'}
-                </p>
-                <h1>
-                  Your tasks
-                  <span>.</span>
-                </h1>
-                <p>
-                  Pick a task, start a focus session, or move it to a better
-                  day.
-                </p>
-              </div>
-              <button
-                className="primary"
-                onClick={newTask}
-                disabled={!ready || busy}
-              >
-                <Plus size={18} />
-                Add task
-              </button>
+          <div className="ux-page-heading">
+            <div>
+              <p className="eyebrow">
+                {view === 'today'
+                  ? today
+                    ? formatDate(today, {
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'long',
+                      }) + ' · IST'
+                    : 'YOUR DAY'
+                  : view === 'pilot'
+                    ? 'A LITTLE STRUCTURE, MORE SPACE'
+                    : view === 'focus'
+                      ? 'ONE THING AT A TIME'
+                      : view === 'insights'
+                        ? 'YOUR EFFORT, OVER TIME'
+                        : view === 'settings'
+                          ? 'MAKE GROVE YOURS'
+                          : 'LESS TO REMEMBER, MORE ROOM TO THINK'}
+              </p>
+              <h1>
+                {view === 'today' ? (
+                  <>
+                    {greeting}, <em>{firstName}</em>
+                    <span>.</span>
+                  </>
+                ) : view === 'tasks' ? (
+                  <>
+                    Your tasks<span>.</span>
+                  </>
+                ) : view === 'pilot' ? (
+                  <>
+                    A week that works for you<span>.</span>
+                  </>
+                ) : view === 'focus' ? (
+                  <>
+                    Make room to focus<span>.</span>
+                  </>
+                ) : view === 'insights' ? (
+                  <>
+                    See how far you’ve come<span>.</span>
+                  </>
+                ) : (
+                  <>
+                    Your space, your way<span>.</span>
+                  </>
+                )}
+              </h1>
+              <p>
+                {view === 'today'
+                  ? 'Your day at a glance. Your next step, made clear.'
+                  : view === 'tasks'
+                    ? 'Capture it, give it a day, then take it one step at a time.'
+                    : view === 'pilot'
+                      ? 'Plan around your real life. Review every recommendation before saving.'
+                      : view === 'focus'
+                        ? 'Choose a task and settle in. Your timer stays with you across Grove.'
+                        : view === 'insights'
+                          ? 'Real study sessions, completed work, and the habits you’re building.'
+                          : 'A few thoughtful preferences. Everything in its place.'}
+              </p>
             </div>
+            {view === 'today' && (
+              <button
+                className="secondary ux-plan-day"
+                disabled={!ready || busy}
+                onClick={planDay}
+              >
+                <CalendarDays size={16} /> Plan my day{' '}
+                <ArrowUpRight size={14} />
+              </button>
+            )}
+          </div>
+          {subnav.length > 0 && (
+            <nav
+              className="ux-subnav"
+              aria-label={`${NAV.find((n) => n.id === view)?.label} sections`}
+            >
+              {subnav.map(([id, label]) => (
+                <button
+                  key={id}
+                  aria-current={section === id ? 'page' : undefined}
+                  className={section === id ? 'active' : ''}
+                  onClick={() => {
+                    if (view === 'pilot') setPlannerSection(id);
+                    else if (view === 'insights') setProgressSection(id);
+                    else setSettingsSection(id);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
           )}
           {error && (
             <div className="error-banner" role="alert">
@@ -1054,6 +1219,20 @@ export default function Planner({
           )}
           {view === 'today' && (
             <>
+              {ready && (
+                <MobileNextAction
+                  state={state}
+                  today={today}
+                  disabled={busy}
+                  onFocus={beginTaskFocus}
+                  onContinue={() => setView('focus')}
+                  onPlan={planDay}
+                  onToggle={toggleTask}
+                  onPostpone={postponeTask}
+                  selectedTaskId={homeTaskId}
+                  onChooseTask={setHomeTaskId}
+                />
+              )}
               <div className="date-toolbar">
                 <div className="date-control">
                   <button
@@ -1104,336 +1283,347 @@ export default function Planner({
                   )}
                 </span>
               </div>
-              <div className="study-desktop">
-                <section className="panel clock-panel">
-                  <div className="clock-controls">
-                    <div className="panel-heading">
-                      <div>
-                        <h2>Your 24 hours</h2>
-                      </div>
-                      <span className="pill live">
-                        <span />
-                        {live ? 'Live clock' : 'Day preview'}
-                      </span>
-                    </div>
-                    {!showExample && (
-                      <Tabs
-                        className="routine-control"
-                        value={state.routine}
-                        onValueChange={(v) =>
-                          void save((s) => ({ ...s, routine: v as Routine }))
-                        }
-                      >
-                        <TabsList className="routine-tabs">
-                          <TabsTrigger
-                            value="recovery"
-                            disabled={!ready || busy}
-                          >
-                            <Leaf size={15} />
-                            Rest & recharge
-                          </TabsTrigger>
-                          <TabsTrigger value="exam" disabled={!ready || busy}>
-                            <Sprout size={15} />
-                            Exam prep
-                          </TabsTrigger>
-                        </TabsList>
-                      </Tabs>
-                    )}
-                  </div>
-                  {showExample && (
-                    <div className="example-day-notice">
-                      <div>
-                        <strong>Example day — make it yours</strong>
-                        <span>
-                          Not saved. Use it, or add your own first block.
+
+              <div className="ux-home-grid">
+                <div className="ux-clock-column">
+                  <section className="panel clock-panel">
+                    <div className="clock-controls">
+                      <div className="panel-heading">
+                        <div>
+                          <h2>Your 24 hours</h2>
+                        </div>
+                        <span className="pill live">
+                          <span />
+                          {live ? 'Live clock' : 'Day preview'}
                         </span>
                       </div>
-                      <div className="example-day-actions">
-                        <button
-                          className="primary"
-                          disabled={busy}
-                          onClick={() => void adoptExample()}
+                      {!showExample && (
+                        <Tabs
+                          className="routine-control"
+                          value={state.routine}
+                          onValueChange={(v) =>
+                            void save((s) => ({ ...s, routine: v as Routine }))
+                          }
                         >
-                          Use this plan
-                        </button>
-                        <button
-                          className="text-button"
-                          disabled={busy}
-                          onClick={() => setExampleDate(null)}
-                        >
-                          Start empty
-                        </button>
-                      </div>
+                          <TabsList className="routine-tabs">
+                            <TabsTrigger
+                              value="recovery"
+                              disabled={!ready || busy}
+                            >
+                              <Leaf size={15} />
+                              Rest & recharge
+                            </TabsTrigger>
+                            <TabsTrigger value="exam" disabled={!ready || busy}>
+                              <Sprout size={15} />
+                              Exam prep
+                            </TabsTrigger>
+                          </TabsList>
+                        </Tabs>
+                      )}
                     </div>
-                  )}
-                  {!showExample && state.days[selected] && (
-                    <p className="custom-plan-note">
-                      <button
-                        onClick={() =>
-                          setConfirmAction({
-                            title: 'Use the daily routine?',
-                            description:
-                              'This date’s custom blocks will be replaced by the selected routine.',
-                            action: () => {
-                              void save((s) => {
-                                delete s.days[selected];
-                                return s;
-                              }, 'Daily routine restored for this date.');
-                            },
-                          })
-                        }
-                      >
-                        Switch to daily routine
-                      </button>
-                    </p>
-                  )}
-                  <div className="clock-status">
-                    <div className="sr-only">
-                      {now
-                        ? new Date(now).toLocaleTimeString('en-US', {
-                            timeZone: 'Asia/Kolkata',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })
-                        : '--:--'}{' '}
-                      IST
-                    </div>
-                    {!showExample && (
-                      <output className="clock-activity">
-                        <span aria-hidden="true" />
-                        <strong>
-                          {live ? current?.title || 'Free time' : 'Day preview'}
-                        </strong>
-                        <small>
-                          {live
-                            ? current
-                              ? `until ${clockTimeLabel(current.e)}`
-                              : 'Room to breathe'
-                            : formatDate(selected, {
-                                month: 'short',
-                                day: 'numeric',
-                              })}
-                        </small>
-                      </output>
-                    )}
-                  </div>
-                  <div className="clock-stage">
-                    <ScheduleClock
-                      blocks={blocks}
-                      live={live}
-                      example={showExample}
-                      theme={state.theme || 'grove'}
-                      onSelect={(b) =>
-                        ready && !busy && !showExample && editBlock(b)
-                      }
-                    />
-                  </div>
-                  <div className="clock-legend">
-                    {COLORS.map(
-                      (color, index) =>
-                        blocks.some((block) => block.color === index) && (
-                          <span key={color.name}>
-                            <i style={{ background: color.text }} />
-                            {color.name}
+                    {showExample && (
+                      <div className="example-day-notice">
+                        <div>
+                          <strong>Example day — make it yours</strong>
+                          <span>
+                            Not saved. Use it, or add your own first block.
                           </span>
-                        ),
+                        </div>
+                        <div className="example-day-actions">
+                          <button
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => void adoptExample()}
+                          >
+                            Use this plan
+                          </button>
+                          <button
+                            className="text-button"
+                            disabled={busy}
+                            onClick={() => setExampleDate(null)}
+                          >
+                            Start empty
+                          </button>
+                        </div>
+                      </div>
                     )}
-                  </div>
-                  <p className="clock-guide">
-                    24 hours, clockwise <span aria-hidden="true">·</span> Tap a
-                    block for details
-                  </p>
-                </section>
-                <div className="study-companion">
-                  {!zen && focusPanel}
-                  <Tabs defaultValue="plan" className="companion-planner">
-                    <TabsList
-                      className="companion-tabs"
-                      aria-label="Daily planner"
+                    <div className="clock-status">
+                      <div className="sr-only">
+                        {now
+                          ? new Date(now).toLocaleTimeString('en-US', {
+                              timeZone: 'Asia/Kolkata',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })
+                          : '--:--'}{' '}
+                        IST
+                      </div>
+                      {!showExample && (
+                        <output className="clock-activity">
+                          <span aria-hidden="true" />
+                          <strong>
+                            {live
+                              ? current?.title || 'Free time'
+                              : 'Day preview'}
+                          </strong>
+                          <small>
+                            {live
+                              ? current
+                                ? `until ${clockTimeLabel(current.e)}`
+                                : 'Room to breathe'
+                              : formatDate(selected, {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                          </small>
+                        </output>
+                      )}
+                    </div>
+                    <div className="clock-stage">
+                      <ScheduleClock
+                        blocks={blocks}
+                        live={live}
+                        example={showExample}
+                        theme={state.theme || 'grove'}
+                        onSelect={(b) =>
+                          ready && !busy && !showExample && editBlock(b)
+                        }
+                      />
+                    </div>
+                    <div className="clock-legend">
+                      {COLORS.map(
+                        (color, index) =>
+                          blocks.some((block) => block.color === index) && (
+                            <span key={color.name}>
+                              <i style={{ background: color.text }} />
+                              {color.name}
+                            </span>
+                          ),
+                      )}
+                    </div>
+                    <p className="clock-guide">
+                      24 hours, clockwise <span aria-hidden="true">·</span> Tap
+                      a block for details
+                    </p>
+                  </section>
+
+                  <details className="ux-day-details">
+                    <summary>
+                      <span>
+                        <CalendarDays size={15} /> Day schedule{' '}
+                        <small>{blocks.length} blocks</small>
+                      </span>
+                      <ChevronRight size={15} />
+                    </summary>
+                    <div className="panel-heading">
+                      <h2>
+                        {showExample
+                          ? 'Example blocks'
+                          : fullDay
+                            ? 'The whole day'
+                            : 'Current & upcoming'}
+                      </h2>
+                      <button
+                        className="text-button"
+                        onClick={newBlock}
+                        disabled={!ready || busy}
+                      >
+                        <Plus size={15} /> Add block
+                      </button>
+                    </div>
+                    {!showExample && state.days[selected] && (
+                      <p className="custom-plan-note">
+                        <button
+                          onClick={() =>
+                            setConfirmAction({
+                              title: 'Use the daily routine?',
+                              description:
+                                'This date’s custom blocks will be replaced by the selected routine.',
+                              action: () => {
+                                void save((s) => {
+                                  delete s.days[selected];
+                                  return s;
+                                }, 'Daily routine restored for this date.');
+                              },
+                            })
+                          }
+                        >
+                          Switch to daily routine
+                        </button>
+                      </p>
+                    )}
+                    <div
+                      className={`timeline ${fullDay || showExample ? 'expanded' : ''} ${showExample ? 'example-timeline' : ''}`}
                     >
-                      <TabsTrigger value="plan">
-                        <CalendarDays size={15} />
-                        Day plan
-                      </TabsTrigger>
-                      <TabsTrigger value="tasks">
-                        <CheckCheck size={15} />
-                        Tasks
-                        <span className="count">
-                          {dayTasks.filter((t) => !t.done).length}
-                        </span>
-                      </TabsTrigger>
-                      <TabsTrigger value="notes">
-                        <NotebookPen size={15} />
-                        Notes
+                      {(fullDay || showExample
+                        ? blocks
+                        : [
+                            ...blocks.filter((b) => b.e > (live ? h : 8)),
+                            ...blocks.filter((b) => b.e <= (live ? h : 8)),
+                          ].slice(0, 4)
+                      ).map((b) => (
+                        <button
+                          className={`timeline-row ${live && current?.id === b.id ? 'is-current' : ''}`}
+                          key={b.id}
+                          onClick={() => editBlock(b)}
+                          disabled={!ready || busy || showExample}
+                        >
+                          <span className="timeline-time">
+                            {clockTimeLabel(b.s)}
+                          </span>
+                          <span
+                            className="timeline-dot"
+                            style={{ background: COLORS[b.color].text }}
+                          />
+                          <span className="timeline-copy">
+                            <strong>
+                              {b.title}
+                              {live && current?.id === b.id && (
+                                <span className="now-tag">NOW</span>
+                              )}
+                            </strong>
+                            <small>
+                              {clockTimeLabel(b.s)} — {clockTimeLabel(b.e)}{' '}
+                              <span>· {minutesLabel((b.e - b.s) * 60)}</span>
+                            </small>
+                          </span>
+                          {!showExample && <Pencil size={14} />}
+                        </button>
+                      ))}
+                      {!blocks.length && (
+                        <p className="empty-text">
+                          A blank canvas. Add your first time block.
+                        </p>
+                      )}
+                    </div>
+                    {!showExample && blocks.length > 0 && (
+                      <button
+                        className="text-button plan-link"
+                        onClick={() => setFullDay(!fullDay)}
+                      >
+                        {fullDay ? 'Show upcoming' : 'View full day'}{' '}
+                        <ArrowUpRight size={16} />
+                      </button>
+                    )}
+                  </details>
+                </div>
+                <aside
+                  className="ux-home-assistant"
+                  aria-label="Your next steps"
+                >
+                  {ready ? (
+                    <DailyPilot
+                      key={today}
+                      state={state}
+                      today={today}
+                      now={now}
+                      name={displayName}
+                      disabled={busy}
+                      save={save}
+                      onFocus={beginTaskFocus}
+                      onToggle={toggleTask}
+                      onPostpone={postponeTask}
+                      onTask={openTask}
+                      onTasks={(when) => {
+                        setTaskWhen(when || 'all');
+                        setFilter('open');
+                        setQuery('');
+                        setSubject('all');
+                        setView('tasks');
+                      }}
+                      onPlan={planDay}
+                      onContinue={() => setView('focus')}
+                      onQuickAdd={quickAdd}
+                      selectedTaskId={homeTaskId}
+                      onChooseTask={setHomeTaskId}
+                    />
+                  ) : (
+                    <output className="ux-loading">
+                      <LoaderCircle size={20} className="spinning" /> Bringing
+                      your day together…
+                    </output>
+                  )}
+                  <section
+                    className="daily-progress"
+                    aria-label="Today's progress"
+                  >
+                    <Target size={17} />
+                    <div className="daily-progress-goal">
+                      <span>
+                        Today’s focus{' '}
+                        <strong>
+                          {minutesLabel(totalMinutes)}{' '}
+                          <span>/ {minutesLabel(state.goal)}</span>
+                        </strong>
+                      </span>
+                      <Progress
+                        value={Math.min((totalMinutes / state.goal) * 100, 100)}
+                        aria-label="Daily focus goal"
+                      />
+                    </div>
+                    <span className="daily-progress-tasks">
+                      <CheckCheck size={15} />
+                      {
+                        state.tasks.filter(
+                          (t) => t.done && t.completedAt === today,
+                        ).length
+                      }{' '}
+                      tasks done
+                    </span>
+                    <button
+                      className="icon-button"
+                      aria-label="Edit daily goal"
+                      onClick={openSettings}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  </section>
+                  <details className="ux-notes">
+                    <summary>
+                      <span>
+                        Quick notes
                         {notes !== state.notes && (
                           <span
                             className="unsaved-dot"
-                            aria-label="Unsaved changes"
+                            aria-label="Unsaved note"
                           />
                         )}
-                      </TabsTrigger>
-                    </TabsList>
-                    <TabsContent
-                      value="plan"
-                      className="companion-content day-panel"
-                    >
-                      <div className="panel-heading">
-                        <h2>
-                          {showExample
-                            ? 'Example blocks'
-                            : fullDay
-                              ? 'The whole day'
-                              : 'Current & upcoming'}
-                        </h2>
-                        <button
-                          className="text-button"
-                          onClick={newBlock}
-                          disabled={!ready || busy}
-                        >
-                          <Plus size={16} />
-                          Add block
-                        </button>
-                      </div>
-                      <div
-                        className={`timeline ${fullDay || showExample ? 'expanded' : ''} ${showExample ? 'example-timeline' : ''}`}
-                      >
-                        {(fullDay || showExample
-                          ? blocks
-                          : [
-                              ...blocks.filter((b) => b.e > (live ? h : 8)),
-                              ...blocks.filter((b) => b.e <= (live ? h : 8)),
-                            ].slice(0, 4)
-                        ).map((b) => (
-                          <button
-                            className={`timeline-row ${live && current?.id === b.id ? 'is-current' : ''}`}
-                            key={b.id}
-                            onClick={() => editBlock(b)}
-                            disabled={!ready || busy || showExample}
-                          >
-                            <span className="timeline-time">
-                              {clockTimeLabel(b.s)}
-                            </span>
-                            <span
-                              className="timeline-dot"
-                              style={{ background: COLORS[b.color].text }}
-                            />
-                            <span className="timeline-copy">
-                              <strong>
-                                {b.title}
-                                {live && current?.id === b.id && (
-                                  <span className="now-tag">NOW</span>
-                                )}
-                              </strong>
-                              <small>
-                                {clockTimeLabel(b.s)} — {clockTimeLabel(b.e)}{' '}
-                                <span>· {minutesLabel((b.e - b.s) * 60)}</span>
-                              </small>
-                            </span>
-                            {!showExample && <Pencil size={14} />}
-                          </button>
-                        ))}
-                        {!blocks.length && (
-                          <p className="empty-text">
-                            A blank canvas. Add your first time block.
-                          </p>
-                        )}
-                      </div>
-                      {!showExample && blocks.length > 0 && (
-                        <button
-                          className="text-button plan-link"
-                          onClick={() => setFullDay(!fullDay)}
-                        >
-                          {fullDay ? 'Show upcoming' : 'View full day'}{' '}
-                          <ArrowUpRight size={16} />
-                        </button>
-                      )}
-                    </TabsContent>
-                    <TabsContent
-                      value="tasks"
-                      className="companion-content tasks-panel"
-                    >
-                      <div className="panel-heading">
-                        <h2>
-                          Your priorities{' '}
-                          <span className="count">{dayTasks.length}</span>
-                        </h2>
-                      </div>
-                      {taskList(dayTasks, 'A fresh start for your day.')}
-                      <button
-                        className="text-button plan-link"
-                        onClick={() => setView('tasks')}
-                      >
-                        All tasks <ArrowUpRight size={15} />
-                      </button>
-                    </TabsContent>
-                    <TabsContent
-                      value="notes"
-                      className="companion-content notes-panel"
-                    >
-                      <div className="panel-heading">
-                        <h2>A little space to think</h2>
-                        <button
-                          className="text-button"
-                          disabled={!ready || busy || notes === state.notes}
-                          onClick={() =>
-                            void save((s) => ({ ...s, notes }), 'Note saved.')
-                          }
-                        >
-                          <Check size={15} />
-                          Save note
-                        </button>
-                      </div>
-                      <textarea
-                        aria-label="Study notes"
-                        maxLength={10000}
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="A question to revisit, something you learned, or a reminder to yourself…"
-                      />
-                      <span className="note-status">
-                        {notes !== state.notes
-                          ? 'Unsaved note'
-                          : 'Saved notes stay here across your days.'}
                       </span>
-                    </TabsContent>
-                  </Tabs>
-                </div>
-                <section
-                  className="daily-progress"
-                  aria-label="Today's progress"
-                >
-                  <Target size={17} />
-                  <div className="daily-progress-goal">
-                    <span>
-                      Today’s focus{' '}
-                      <strong>
-                        {minutesLabel(totalMinutes)}{' '}
-                        <span>/ {minutesLabel(state.goal)}</span>
-                      </strong>
-                    </span>
-                    <Progress
-                      value={Math.min((totalMinutes / state.goal) * 100, 100)}
-                      aria-label="Daily focus goal"
+                      <Plus size={14} />
+                    </summary>
+                    <textarea
+                      aria-label="Study notes"
+                      maxLength={10000}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="A thought to come back to…"
                     />
-                  </div>
-                  <span className="daily-progress-tasks">
-                    <CheckCheck size={15} />
-                    {
-                      state.tasks.filter(
-                        (t) => t.done && t.completedAt === today,
-                      ).length
-                    }{' '}
-                    tasks done
-                  </span>
-                  <button
-                    className="icon-button"
-                    aria-label="Edit daily goal"
-                    onClick={openSettings}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </section>
+                    <button
+                      className="text-button"
+                      disabled={!ready || busy || notes === state.notes}
+                      onClick={() =>
+                        void save((s) => ({ ...s, notes }), 'Note saved.')
+                      }
+                    >
+                      <Check size={14} /> Save note
+                    </button>
+                    <small>
+                      {notes !== state.notes
+                        ? 'Unsaved note'
+                        : 'Saved across your days.'}
+                    </small>
+                  </details>
+                </aside>
               </div>
+              {ready && (
+                <HomeDetails
+                  state={state}
+                  today={today}
+                  disabled={busy}
+                  onTask={openTask}
+                  onHub={navigateHub}
+                />
+              )}
             </>
           )}
           {view === 'tasks' && (
@@ -1518,43 +1708,127 @@ export default function Planner({
               )}
             </section>
           )}
-          {view === 'pilot' && ready && (
-            <DailyPilot
-              key={today}
-              name={displayName}
-              now={now}
+          {view === 'pilot' && plannerSection === 'week' && ready && (
+            <WeeklyPlanner
+              key={planningRequest?.id || 'weekly'}
+              initialDays={planningRequest?.days}
+              initialSetup={planningRequest?.setup}
               state={state}
-              today={today}
               disabled={busy}
               save={save}
-              onFocus={beginTaskFocus}
-              onToggle={toggleTask}
-              onTasks={() => setView('tasks')}
-              onPostpone={postponeTask}
-              onTask={openTask}
-              onPlan={openPlan}
-              onHub={(section) =>
-                section === 'reports'
-                  ? setView('insights')
-                  : navigateHub(section)
-              }
+              onHub={navigateHub}
             />
           )}
-          {view === 'pilot' && !ready && (
-            <output>Loading your DailyPilot briefing…</output>
+          {view === 'pilot' && !ready && <output>Loading your planner…</output>}
+          {view === 'focus' && (
+            <div className="ux-focus-layout">
+              {!zen && focusPanel}
+              <aside className="ux-focus-help">
+                <span className="eyebrow">A LITTLE AT A TIME</span>
+                <h2>One session is a start.</h2>
+                <p>
+                  Pick a task above, or start a session with no task attached.
+                  Completed focus time is recorded in Progress.
+                </p>
+                <button
+                  className="text-button"
+                  onClick={() => setView('tasks')}
+                >
+                  Choose from my tasks <ArrowUpRight size={14} />
+                </button>
+                <button
+                  className="text-button"
+                  onClick={() => navigateHub('log')}
+                >
+                  View study history <ArrowUpRight size={14} />
+                </button>
+              </aside>
+            </div>
           )}
-          {(view === 'hub' || view === 'insights' || view === 'calendar') && (
+          {view === 'settings' && settingsSection === 'preferences' && (
+            <div className="ux-settings-grid">
+              <section className="ux-setting">
+                <div>
+                  <span className="eyebrow">LOOK & FEEL</span>
+                  <h2>Comfortably yours.</h2>
+                  <p>Your theme, account, and sign-in settings.</p>
+                </div>
+                <AccountMenu
+                  name={displayName}
+                  email={account.email}
+                  disabled={!ready || busy}
+                  theme={state.theme || 'grove'}
+                  onThemeChange={(theme) => save((s) => ({ ...s, theme }))}
+                  triggerLabel="Account & appearance"
+                />
+              </section>
+              <section className="ux-setting">
+                <div>
+                  <span className="eyebrow">YOUR STUDY RHYTHM</span>
+                  <h2>Focus & reminders</h2>
+                  <p>
+                    {state.focusMinutes}-minute focus sessions ·{' '}
+                    {minutesLabel(state.goal)} daily goal
+                  </p>
+                </div>
+                <div className="ux-setting-actions">
+                  <button
+                    className="secondary"
+                    onClick={openSettings}
+                    disabled={!ready || busy}
+                  >
+                    <TimerIcon size={15} /> Focus preferences
+                  </button>
+                  <button className="text-button" onClick={enableAlerts}>
+                    {alerts ? <BellRing size={15} /> : <Bell size={15} />}{' '}
+                    {alerts ? 'Turn off reminders' : 'Enable reminders'}
+                  </button>
+                  <small>
+                    Reminders work on this device while Grove is open.
+                  </small>
+                </div>
+              </section>
+              <section className="ux-setting">
+                <div>
+                  <span className="eyebrow">A WEEK THAT FITS</span>
+                  <h2>Availability & learning priorities</h2>
+                  <p>
+                    Study windows, exam mode, session length, and the goals that
+                    guide your recommendations.
+                  </p>
+                </div>
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    setPlannerSection('week');
+                    setPlanningRequest({ setup: true, id: Date.now() });
+                    setView('pilot');
+                  }}
+                >
+                  Open planning setup <ArrowUpRight size={14} />
+                </button>
+              </section>
+              <InstallGrove />
+            </div>
+          )}
+          {view === 'insights' && progressSection === 'reports' && ready && (
+            <WeeklyReview state={state} today={today} />
+          )}
+          {((view === 'pilot' && plannerSection !== 'week') ||
+            view === 'insights' ||
+            (view === 'settings' && settingsSection === 'profile')) && (
             <StudyHub
-              key={`${view}:${hubSection}`}
+              key={`${view}:${section}`}
               state={state}
               save={save}
               ready={ready}
               busy={busy}
               today={today}
               onPlan={openPlan}
-              reportOnly={view === 'insights'}
-              calendarOnly={view === 'calendar'}
-              initialSection={hubSection}
+              reportOnly={view === 'insights' && progressSection === 'reports'}
+              calendarOnly={view === 'pilot' && plannerSection === 'calendar'}
+              embedded
+              initialSection={section}
               onNavigate={navigateHub}
               date={selected}
               onDate={setDate}
@@ -1569,10 +1843,20 @@ export default function Planner({
           </footer>
         </div>
       </main>
+      <Navigation mobile view={view} setView={navigate} />
       {message && (
         <output className="toast-message">
           <Check size={17} />
           <span>{message}</span>
+          {undo && (
+            <button
+              className="text-button ux-undo"
+              disabled={busy}
+              onClick={() => void undoTask()}
+            >
+              Undo
+            </button>
+          )}
           <button
             className="icon-button"
             aria-label="Dismiss message"
@@ -1629,6 +1913,7 @@ export default function Planner({
                     setTaskEditor({ ...taskEditor, subject: e.target.value })
                   }
                   placeholder="e.g. Data structures"
+                  aria-label="Subject"
                   list="subjects"
                 />
                 <datalist id="subjects">
@@ -1958,7 +2243,7 @@ export default function Planner({
               </div>
             )}
             <p className="field-hint">
-              Completed focus sessions appear in Study hub → Study log. A
+              Completed focus sessions appear in Progress → Study history. A
               running session keeps its subject.
             </p>
             <p className="field-hint">
@@ -2026,6 +2311,6 @@ export default function Planner({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </SidebarProvider>
+    </div>
   );
 }

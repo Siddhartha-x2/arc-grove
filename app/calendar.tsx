@@ -118,6 +118,7 @@ export default function Calendar({
           Today
         </button>
       </div>
+      <p className="calendar-scroll-hint">Swipe sideways to see every day.</p>
       <div className={`calendar-layout calendar-${view}`}>
         <div className="calendar-board">
           <div className="calendar-weekdays" aria-hidden="true">

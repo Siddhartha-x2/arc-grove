@@ -72,19 +72,36 @@ const presets = (): LearningGoal[] => [
 type Props = {
   state: PlannerState;
   disabled: boolean;
+  initialDays?: 1 | 7;
+  initialSetup?: boolean;
   save: (
     update: (s: PlannerState) => PlannerState,
     message?: string,
   ) => Promise<boolean>;
   onHub: (section: string) => void;
 };
-export default function WeeklyPlanner({ state, disabled, save, onHub }: Props) {
+export default function WeeklyPlanner({
+  state,
+  disabled,
+  save,
+  onHub,
+  initialDays,
+  initialSetup,
+}: Props) {
   const [settings, setSettings] = useState<PlanningPreferences>(() =>
     structuredClone(preferencesFor(state)),
   );
-  const [setup, setSetup] = useState(!pilotState(state).preferences);
-  const [preview, setPreview] = useState<WeekProposal | null>(null),
-    [selected, setSelected] = useState<string[]>([]),
+  const [setup, setSetup] = useState(
+    initialSetup || !pilotState(state).preferences,
+  );
+  const [preview, setPreview] = useState<WeekProposal | null>(() =>
+      initialDays && pilotState(state).preferences
+        ? generateWeek(state, Date.now(), initialDays)
+        : null,
+    ),
+    [selected, setSelected] = useState<string[]>(
+      () => preview?.blocks.map((b) => b.id) || [],
+    ),
     [move, setMove] = useState(false),
     [error, setError] = useState('');
   const preference = <K extends keyof PlanningPreferences>(
@@ -353,7 +370,7 @@ export default function WeeklyPlanner({ state, disabled, save, onHub }: Props) {
           <p className="pilot-muted">
             These are weekly planning goals, not a second task list. Accepted
             recommendations become ordinary Grove tasks. College subjects are
-            added to Study hub when you save setup.
+            added to Planner → Subjects when you save setup.
           </p>
           {!settings.goals.length && (
             <button

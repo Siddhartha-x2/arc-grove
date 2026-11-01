@@ -30,7 +30,7 @@ export default function InstallGrove() {
       <p className="pilot-muted">
         In Chrome or Edge, use the address bar’s install icon or browser menu →
         install this site as an app. Availability depends on your browser. Grove
-        opens DailyPilot after sign-in.
+        opens your Home briefing after sign-in.
       </p>
       {install && (
         <button
@@ -62,8 +62,8 @@ export default function InstallGrove() {
       </p>
       <p className="pilot-muted">
         Browser alternative: create a shortcut to{' '}
-        <Link href="/?pilot=1">DailyPilot</Link> and place it in that folder.
-        Grove needs an internet connection and a valid account session. It never
+        <Link href="/">Grove Home</Link> and place it in that folder. Grove
+        needs an internet connection and a valid account session. It never
         installs startup entries or reads a briefing aloud automatically.
       </p>
     </details>
