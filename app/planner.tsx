@@ -321,6 +321,11 @@ export default function Planner({
         };
         if (!response.ok) throw new Error(data.error);
         revision.current = data.revision;
+        if (
+          Object.values(next.days).some((blocks) => blocks.length > 0) ||
+          Object.values(next.routines).some((blocks) => blocks.length > 0)
+        )
+          setExampleDate(null);
         if (success) tell(success);
         return true;
       } catch (e) {
@@ -343,7 +348,7 @@ export default function Planner({
   const today = now ? dateIST(now) : '',
     selected = date || today,
     realBlocks = blocksFor(state, selected),
-    showExample = ready && exampleDate === selected,
+    showExample = ready && exampleDate === selected && realBlocks.length === 0,
     blocks = showExample ? EXAMPLE_DAY : realBlocks,
     h = hourIST(now),
     live = selected === today;
@@ -1516,6 +1521,8 @@ export default function Planner({
           {view === 'pilot' && ready && (
             <DailyPilot
               key={today}
+              name={displayName}
+              now={now}
               state={state}
               today={today}
               disabled={busy}

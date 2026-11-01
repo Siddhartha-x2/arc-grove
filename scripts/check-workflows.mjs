@@ -11,6 +11,7 @@ for (const name of [
   'theme',
   'planner',
   'daily-pilot',
+  'weekly-planner',
   'academy-validation',
   'validation',
   'agenda',

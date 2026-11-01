@@ -222,6 +222,169 @@
   color: var(--text-secondary);
   margin: 20px 4px;
 }
+.pilot-morning {
+  padding: 18px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pilot-morning strong {
+  font-weight: 500;
+  color: var(--primary);
+}
+.pilot-week {
+  margin: 0 0 20px;
+}
+.pilot-setup,
+.pilot-plan-preview {
+  border-top: 1px solid var(--border);
+  margin-top: 22px;
+  padding-top: 22px;
+}
+.pilot h3 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 20px 0 12px;
+}
+.pilot h4 {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 0 0 12px;
+}
+.pilot-availability {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+}
+.pilot-availability > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.pilot-availability label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 102px;
+}
+.pilot-availability input:not([type='checkbox']) {
+  width: 94px;
+  min-width: 0;
+  padding: 8px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+}
+.pilot-setting-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+.pilot .pilot-field input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--text-primary);
+  font: inherit;
+}
+.pilot-learning-goals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.pilot-learning-goals fieldset {
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.pilot-learning-goals legend {
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 0 5px;
+}
+.pilot-preview-day {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pilot-proposed-block {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pilot-proposed-block input {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.pilot-proposed-block strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pilot-proposed-block small {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.pilot-proposed-block .pilot-late {
+  color: var(--primary);
+}
+.pilot-move {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pilot-install {
+  margin-top: 20px;
+}
+.pilot-install summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.pilot-install code {
+  font-size: 12px;
+}
+@media (max-width: 1050px) {
+  .pilot-availability {
+    grid-template-columns: 1fr;
+  }
+  .pilot-setting-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .pilot-setting-grid,
+  .pilot-learning-goals {
+    grid-template-columns: 1fr;
+  }
+  .pilot-availability label {
+    min-width: 90px;
+  }
+  .pilot-availability {
+    gap: 10px;
+  }
+  .pilot-availability input:not([type='checkbox']) {
+    width: 82px;
+  }
+  .pilot-week > .pilot-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
 .pilot button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -255,4 +418,21 @@
   .pilot-voice {
     display: none !important;
   }
+}
+
+.pilot-preview-day summary {
+  display: list-item;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.8;
+}
+.pilot-preview-day summary small {
+  float: right;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.pilot-hero h1 {
+  overflow-wrap: anywhere;
 }

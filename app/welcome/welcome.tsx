@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -24,6 +24,10 @@ export default function Welcome({
   const [error, setError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [linkPlanner, setLinkPlanner] = useState(canLinkPlanner);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => setHydrated(true));
+  }, []);
   const signup = mode === 'signup';
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -51,7 +55,7 @@ export default function Welcome({
               'Your account is ready, but your existing planner could not be linked.',
           );
       }
-      window.location.assign('/');
+      window.location.assign('/?pilot=1');
     } catch (e) {
       setError(
         e instanceof Error
@@ -137,7 +141,12 @@ export default function Welcome({
               Create account
             </button>
           </fieldset>
-          <form className="account-form" onSubmit={submit} key={mode}>
+          <form
+            method="post"
+            className="account-form"
+            onSubmit={submit}
+            key={mode}
+          >
             {signup && (
               <label>
                 What should we call you?
@@ -219,7 +228,11 @@ export default function Welcome({
                 <ArrowUpRight size={18} />
               </button>
             ) : (
-              <button className="account-submit" type="submit" disabled={busy}>
+              <button
+                className="account-submit"
+                type="submit"
+                disabled={busy || !hydrated}
+              >
                 {busy ? (
                   <>
                     <LoaderCircle size={18} className="spinning" />

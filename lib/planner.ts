@@ -3,6 +3,7 @@ import type { Theme } from './theme';
 import type { PilotState } from './daily-pilot';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
+  taskId?: string;
   id: string;
   s: number;
   e: number;

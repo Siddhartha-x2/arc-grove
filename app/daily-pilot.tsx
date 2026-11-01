@@ -1,12 +1,16 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { Compass, Play, Check, ArrowRight, Volume2, Plus } from 'lucide-react';
-import { dailyBrief, pilotState } from '@/lib/daily-pilot';
+import { dailyBrief, pilotState, examPriorityActive } from '@/lib/daily-pilot';
+import { generateWeek, preferencesFor } from '@/lib/weekly-planner';
+import WeeklyPlanner from './weekly-planner';
+import InstallGrove from './install-grove';
 import {
   type PlannerState,
   type Task,
   formatDate,
   minutesLabel,
+  hourIST,
 } from '@/lib/planner';
 
 export default function DailyPilot({
@@ -21,6 +25,8 @@ export default function DailyPilot({
   onPlan,
   onHub,
   onTasks,
+  name,
+  now,
 }: {
   state: PlannerState;
   today: string;
@@ -36,9 +42,20 @@ export default function DailyPilot({
   onPlan: (date: string) => void;
   onHub: (section: string) => void;
   onTasks: () => void;
+  name: string;
+  now: number;
 }) {
   const brief = useMemo(() => dailyBrief(state, today), [state, today]),
     pilot = pilotState(state);
+  const minute = Math.floor(now / 60000);
+  const dayPlan = useMemo(
+    () => generateWeek(state, minute * 60000, 1),
+    [state, minute],
+  );
+  const hour = hourIST(now);
+  const greeting =
+    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const activeExam = examPriorityActive(state, today);
   const checkin = pilot.checkins.find((c) => c.date === today);
   const [energy, setEnergy] = useState<'low' | 'steady' | 'high'>(
     checkin?.energy ?? 'steady',
@@ -68,7 +85,7 @@ export default function DailyPilot({
     }
     setVoiceError('');
     const speech = new SpeechSynthesisUtterance(
-      `Your Grove briefing. ${brief.dueToday} tasks due today. ${brief.overdue} overdue. ${brief.priorities.map((p, i) => `${i + 1}. ${p.task.title}. ${p.reason}.`).join(' ')} ${brief.suggestions[0] ? `Study suggestion: ${brief.suggestions[0].title}.` : ''}`,
+      `${greeting}, ${name}. Your Grove briefing. ${pilot.preferences ? `${dayPlan.availableToday} minutes available for focus today.` : 'Set your availability to estimate focus time.'} ${brief.dueToday} ${brief.dueToday === 1 ? 'task' : 'tasks'} due today. ${brief.overdue} overdue. ${brief.priorities.map((p, i) => `${i + 1}. ${p.task.title}. ${p.reason}.`).join(' ')} ${dayPlan.blocks[0] ? `First recommended action: ${dayPlan.blocks[0].block.title}. Review Plan my day before saving a time.` : 'Review your availability to find a suitable session.'}`,
     );
     speech.rate = 0.95;
     speech.onend = () => setSpeaking(false);
@@ -88,7 +105,7 @@ export default function DailyPilot({
             <Compass size={14} /> GROVE / DAILYPILOT
           </p>
           <h1>
-            A little direction.
+            {greeting}, {name.split(/\s+/)[0]}.
             <br />
             <em>A day that feels yours.</em>
           </h1>
@@ -114,6 +131,38 @@ export default function DailyPilot({
           {voiceError && <output>{voiceError}</output>}
         </div>
       </header>
+      <section className="pilot-morning" aria-label="Personal briefing">
+        <p>
+          <strong>
+            {pilot.preferences
+              ? minutesLabel(dayPlan.availableToday)
+              : 'Set availability'}
+          </strong>{' '}
+          {pilot.preferences
+            ? 'available for focus today'
+            : 'to estimate focus time'}{' '}
+          · {brief.dueToday} {brief.dueToday === 1 ? 'task' : 'tasks'} due ·{' '}
+          {brief.overdue} overdue
+        </p>
+        <p className="pilot-muted">
+          {!pilot.preferences
+            ? 'Start with Planning setup to confirm your availability.'
+            : dayPlan.blocks[0]
+              ? `First recommended action: ${dayPlan.blocks[0].block.title}. Review Plan my day before saving a time.`
+              : 'No extra focus session fits today. Review your deadlines or adjust availability.'}
+        </p>
+        {brief.events
+          .filter(
+            (e) =>
+              e.date === today && (e.kind === 'deadline' || e.kind === 'exam'),
+          )
+          .map((e) => (
+            <p className="pilot-muted" key={e.id}>
+              Today: {e.title}
+              {e.time ? ` · ${e.time} IST` : ''}
+            </p>
+          ))}
+      </section>
       <div className="pilot-summary" aria-label="Daily summary">
         <span>
           <strong>{brief.dueToday}</strong> due today
@@ -128,19 +177,38 @@ export default function DailyPilot({
         <label>
           <input
             type="checkbox"
-            checked={pilot.examMode}
+            checked={activeExam}
             disabled={disabled}
             onChange={(e) => {
               const examMode = e.target.checked;
               void save((s) => ({
                 ...s,
-                dailyPilot: { ...pilotState(s), examMode },
+                dailyPilot: {
+                  ...pilotState(s),
+                  examMode,
+                  examOverride: examMode,
+                  preferences: pilotState(s).preferences
+                    ? {
+                        ...preferencesFor(s),
+                        examPriority: examMode ? 'always' : 'off',
+                        postExamDate: examMode
+                          ? ''
+                          : preferencesFor(s).postExamDate,
+                      }
+                    : undefined,
+                },
               }));
             }}
           />{' '}
           Exam mode
         </label>
       </div>
+      <WeeklyPlanner
+        state={state}
+        disabled={disabled}
+        save={save}
+        onHub={onHub}
+      />
       <div className="pilot-grid">
         <section className="pilot-card pilot-priorities">
           <div className="pilot-heading">
@@ -168,7 +236,7 @@ export default function DailyPilot({
           <p className="pilot-muted">
             {brief.energy === 'low'
               ? 'Keep it light: two priorities, one small step at a time.'
-              : pilot.examMode
+              : activeExam
                 ? 'Exam preparation gets extra weight alongside your deadlines.'
                 : 'Deadlines, priorities, and postponed work shape this shortlist.'}
           </p>
@@ -208,7 +276,7 @@ export default function DailyPilot({
                       disabled={disabled}
                       onClick={() => onPostpone(task)}
                     >
-                    Postpone
+                      Postpone
                     </button>
                   </div>
                 </div>
@@ -252,7 +320,7 @@ export default function DailyPilot({
                     title: s.title,
                     subject: s.subject,
                     due: s.due,
-                    priority: pilot.examMode ? 'high' : 'medium',
+                    priority: activeExam ? 'high' : 'medium',
                     done: false,
                   })
                 }
@@ -389,6 +457,7 @@ export default function DailyPilot({
             ))}
         </details>
       )}
+      <InstallGrove />
       <footer className="pilot-foot">
         Suggestions use your saved Grove data and transparent planning rules.
         Google Calendar, LeetCode, and external AI connections are planned, not

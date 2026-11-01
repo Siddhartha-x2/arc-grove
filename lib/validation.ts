@@ -20,6 +20,7 @@ function validBlocks(v: unknown): boolean {
       record(x) &&
       str(x.id, 80) &&
       str(x.title, 100) &&
+      (x.taskId === undefined || str(x.taskId, 80)) &&
       !!x.title &&
       num(x.s, 0, 24) &&
       num(x.e, 0, 24) &&
@@ -28,12 +29,79 @@ function validBlocks(v: unknown): boolean {
       !blockError(x as Block, v as Block[]),
   );
 }
+export function validPlanningPreferences(v: unknown): boolean {
+  if (
+    !record(v) ||
+    !Array.isArray(v.availability) ||
+    v.availability.length > 7 ||
+    !Array.isArray(v.goals) ||
+    v.goals.length > 30
+  )
+    return false;
+  if (
+    !v.availability.every(
+      (a) =>
+        record(a) &&
+        Number.isInteger(a.weekday) &&
+        num(a.weekday, 0, 6) &&
+        Number.isInteger(a.start) &&
+        num(a.start, 0, 1439) &&
+        Number.isInteger(a.end) &&
+        num(a.end, 1, 1440) &&
+        (a.end as number) > (a.start as number),
+    ) ||
+    new Set(v.availability.map((a) => a.weekday)).size !== v.availability.length
+  )
+    return false;
+  if (
+    !num(v.sessionMinutes, 15, 120) ||
+    !Number.isInteger(v.sessionMinutes) ||
+    !num(v.breakMinutes, 0, 30) ||
+    !Number.isInteger(v.breakMinutes) ||
+    !num(v.dailyLimitMinutes, 15, 480) ||
+    !Number.isInteger(v.dailyLimitMinutes) ||
+    !['november', 'always', 'off'].includes(v.examPriority as string) ||
+    (v.postExamDate !== '' && !validDate(v.postExamDate))
+  )
+    return false;
+  if (
+    !v.goals.every(
+      (g) =>
+        record(g) &&
+        str(g.id, 40) &&
+        !!g.id &&
+        str(g.title, 100) &&
+        !!(g.title as string).trim() &&
+        str(g.subject, 60) &&
+        ['college', 'dsa', 'ai', 'projects'].includes(g.category as string) &&
+        Number.isInteger(g.weeklySessions) &&
+        num(g.weeklySessions, 1, 7),
+    )
+  )
+    return false;
+  return (
+    new Set(v.goals.map((g) => g.id)).size === v.goals.length &&
+    new Set(
+      v.goals.map(
+        (g) =>
+          `${g.title.trim().toLowerCase()}:${g.subject.trim().toLowerCase()}`,
+      ),
+    ).size === v.goals.length
+  );
+}
 export function validState(v: unknown): v is PlannerState {
   if (record(v) && v.dailyPilot !== undefined) {
     const p = v.dailyPilot;
     if (
+      record(p) &&
+      p.preferences !== undefined &&
+      !validPlanningPreferences(p.preferences)
+    )
+      return false;
+    if (
       !record(p) ||
       typeof p.examMode !== 'boolean' ||
+      (p.examOverride !== undefined && typeof p.examOverride !== 'boolean') ||
       !Array.isArray(p.checkins) ||
       p.checkins.length > 730 ||
       !Array.isArray(p.history) ||

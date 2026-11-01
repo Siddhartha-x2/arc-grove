@@ -21,6 +21,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: 'Grove — Your study space',
+  manifest: '/manifest.webmanifest',
   icons: { icon: '/favicon.svg' },
   description:
     'Plan your study day with a live 24-hour clock, tasks, focus sessions, and room to recharge.',

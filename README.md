@@ -90,3 +90,60 @@ read briefings aloud automatically.
 Google Calendar, LeetCode, and external AI models are future integrations.
 Run `node scripts/check-daily-pilot.mjs` for compatibility and recommendation tests
 along with the existing workflow regression suite.
+
+## v1.1 — briefing and adaptive weekly planning
+
+This upgrade is prepared for review; publish only after the owner's approval.
+The existing `grove` Worker and `DB` binding remain the deployment targets.
+No schema migrations are needed for v1.1; do not run migrations for this upgrade.
+
+After signing in, Grove opens DailyPilot directly. The installed app and Windows
+launcher also open `/?pilot=1`. A morning/afternoon/evening briefing shows your
+deadlines, available focus capacity, priorities and first recommended action.
+Voice remains a Windows desktop button; it never plays automatically.
+
+Use **Planning setup** to confirm a study window for each weekday, session/break
+lengths and daily capacity. Optional starting goals cover Java, COA, DSGT, DBMS,
+DSA/competitive programming, Python/AI–ML, projects and internships. Edit, remove
+or add goals before saving. College subjects are created in Study hub only when
+you save setup; existing subjects and their progress remain intact. Edit academic
+events and deadlines through the existing Calendar.
+
+**Plan my day** and **Plan next 7 days** generate temporary recommendations. Review
+each day's expandable list, select the sessions you want, then save. Accepted
+sessions become ordinary clock blocks; learning-goal sessions also create ordinary
+Grove tasks. Nothing is marked complete. Existing deadlines stay unchanged unless
+you explicitly select the option to move overdue due dates. Preview generation
+does not write to D1. Changed plans or expired start times require a fresh preview.
+
+November prioritizes exam preparation by default. Choose balanced/always-exam
+priority or a post-exam start date in setup. Priority is evaluated for each date,
+including weeks crossing into November or beyond the post-exam date. Low-energy
+check-ins shorten that day's sessions to 15 minutes and cap it at 45 minutes or
+your lower chosen limit. Other days retain their own/default energy settings.
+
+Grove offers an install manifest, icons and browser install instructions, following
+[Microsoft Edge's PWA guidance](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps-chromium/get-started).
+Use Chrome/Edge's install menu if offered. Startup is manually opt-in; see
+“Keep Grove on your laptop” in DailyPilot. No service worker caches authenticated
+pages or planner responses, and this version requires an internet connection.
+
+Planning uses IST and one focus session per existing open task per preview horizon.
+Learning-goal frequency considers recent recorded sessions and planned sessions.
+It is a greedy planner, not an estimate that a whole task can be finished in one
+session. Existing clock blocks and timed events are busy; untimed classes/exams/
+events conservatively occupy the day. Task deadlines are dates, not timed deadline
+constraints. Accepted plans adapt only when you generate and approve another
+preview. Account changes load on refresh/open, not through real-time push.
+
+Checks: `node scripts/check-weekly-planner.mjs`, `npx tsc --noEmit`, changed-file
+Oxlint, and `npm run build`. Full-repository Oxlint has 20 pre-existing findings in
+unchanged UI/hooks and the original DailyPilot test; see `V1_1_REVIEW.md`.
+
+For reproducible browser checks, start `npm run dev` at localhost:3000. Provide an
+existing Playwright installation (`playwright` module or a file URL via
+`GROVE_PLAYWRIGHT_MODULE`) and installed Chrome, then run
+`node scripts/check-v11-browser.mjs`. This local-only script creates disposable
+accounts, checks desktop/mobile and sign-in/planner behavior, and removes its own
+fixtures with local Wrangler. Screenshots/results are in ignored `work/`. It does
+not target or alter production.

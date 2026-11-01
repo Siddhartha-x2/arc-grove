@@ -1,6 +1,9 @@
 import { type PlannerState, type Task, shiftDate } from './planner';
+import type { PlanningPreferences } from './weekly-planner';
 
 export type PilotState = {
+  examOverride?: boolean;
+  preferences?: PlanningPreferences;
   examMode: boolean;
   checkins: { date: string; energy: 'low' | 'steady' | 'high'; note: string }[];
   history: {
@@ -44,6 +47,15 @@ export function togglePilotTask(
 }
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+export function examPriorityActive(state: PlannerState, date: string) {
+  const p = pilotState(state),
+    settings = p.preferences;
+  if (settings?.postExamDate && date >= settings.postExamDate) return false;
+  if (settings?.examPriority === 'off') return false;
+  if (settings?.examPriority === 'always') return true;
+  if (p.examOverride !== undefined) return p.examOverride;
+  return p.examMode || date.slice(5, 7) === '11';
+}
 export function dailyBrief(state: PlannerState, today: string) {
   const pilot = pilotState(state),
     weekStart = shiftDate(today, -6);
@@ -71,7 +83,9 @@ export function dailyBrief(state: PlannerState, today: string) {
             ?.name.toLowerCase() === task.subject.toLowerCase(),
       );
       const examBoost =
-        pilot.examMode && exam && exam.date <= shiftDate(today, 14);
+        examPriorityActive(state, today) &&
+        exam &&
+        exam.date <= shiftDate(today, 14);
       const reason =
         days < 0
           ? `${-days} day${days === -1 ? '' : 's'} overdue — choose a smaller next step`
