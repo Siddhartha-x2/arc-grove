@@ -13,6 +13,10 @@
     "start": "wrangler dev --config dist/server/wrangler.json",
     "lint": "oxlint",
     "format": "oxfmt",
+    "ai:companion": "node scripts/local-ai-companion.mjs",
+    "test:local-ai": "node scripts/check-local-ai.mjs",
+    "test:local-ai:browser": "node scripts/check-local-ai-browser.mjs",
+    "test:local-ai:ui": "node scripts/check-local-coach-ui.mjs",
     "db:generate": "drizzle-kit generate",
     "deploy": "wrangler deploy --config dist/server/wrangler.json",
     "db:migrate": "wrangler d1 migrations apply DB --remote"

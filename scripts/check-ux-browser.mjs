@@ -249,6 +249,12 @@ try {
   await page.waitForFunction(
     () => document.querySelector('canvas.schedule-clock')?.width > 0,
   );
+  // Fast production loads can paint once with fallback fonts. Let the original
+  // once-per-second canvas draw use loaded fonts before comparing exact pixels.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+  });
   const clockBefore = await clockCanvas.evaluate((c) => c.toDataURL());
   await page.clock.setFixedTime(new Date(now.getTime() + 60000));
   await page.waitForFunction(

@@ -8,6 +8,7 @@ import './calendar.css';
 import './themes.css';
 import './daily-pilot.css';
 import './grove-ux.css';
+import './local-coach.css';
 import { themeScript } from '@/lib/theme';
 
 const geistSans = Geist({

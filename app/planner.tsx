@@ -73,6 +73,7 @@ import DailyPilot, {
 } from './daily-pilot';
 import WeeklyPlanner from './weekly-planner';
 import InstallGrove from './install-grove';
+import LocalCoach from './local-coach';
 import {
   togglePilotTask,
   pilotState,
@@ -1064,6 +1065,18 @@ export default function Planner({
             <strong>{NAV.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
+            <LocalCoach
+              state={state}
+              now={now}
+              disabled={!ready || busy}
+              onChoose={(id) => {
+                setHomeTaskId(id);
+                setView('today');
+              }}
+              onFocus={beginTaskFocus}
+              onEdit={openTask}
+              onPlan={planDay}
+            />
             <output className="save-status">
               {busy ? (
                 <>

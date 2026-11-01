@@ -15,6 +15,8 @@ for (const name of [
   'academy-validation',
   'validation',
   'agenda',
+  'local-ai-contract',
+  'local-ai',
 ]) {
   const source = fs.readFileSync(`lib/${name}.ts`, 'utf8');
   const code = ts
