@@ -1,6 +1,8 @@
 # Grove v1.1 production review
 
-Prepared November 1, 2026. **Not published. Owner approval is required.**
+Prepared November 1, 2026; subsequently **approved, deployed and verified live**
+on November 1. Application source commit: `37e8b9c`. Active Worker version:
+`1db71df1-473b-4c82-b399-920251b1596f` at 100% traffic.
 
 Baseline inspected before changes and rechecked during verification:
 - Worker `grove`, version `5888f988-4397-4710-848d-b45ccc187785`, 100% traffic.
@@ -83,4 +85,11 @@ LeetCode and external model connections are still outside this release.
 5. Update live deployment records only after verification. Roll back to the
    baseline version above if critical live checks fail.
 
-Until step 1, production remains on the baseline version.
+The owner approved publication, and all steps above were completed. The release
+uses the existing Worker and D1 binding, with no migration or secret rotation.
+Live auth/API and full v1.1 desktop/mobile browser checks passed, including the
+new-account example-day regression. All three disposable verification accounts
+were removed. Existing user/planner counts match the pre-deployment snapshot.
+Cloudflare's active-version API reports the version above at 100%, and served
+planner JS/CSS hashes match the approved build. Native OS installation and speaker
+output remain untested as documented above. The 20 baseline lint errors remain.

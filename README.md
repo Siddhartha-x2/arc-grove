@@ -93,7 +93,9 @@ along with the existing workflow regression suite.
 
 ## v1.1 — briefing and adaptive weekly planning
 
-This upgrade is prepared for review; publish only after the owner's approval.
+This upgrade was approved, deployed and verified on November 1, 2026.
+Application source: `37e8b9c`. Worker version:
+`1db71df1-473b-4c82-b399-920251b1596f`. See `V1_1_REVIEW.md` for release evidence.
 The existing `grove` Worker and `DB` binding remain the deployment targets.
 No schema migrations are needed for v1.1; do not run migrations for this upgrade.
 
