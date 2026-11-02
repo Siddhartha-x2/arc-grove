@@ -36,6 +36,8 @@ import {
   Flag,
   Check,
   Target,
+  Clock3,
+  Sparkles,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
@@ -258,6 +260,7 @@ export default function Planner({
   } | null>(null);
   const [undo, setUndo] = useState<TaskUndo | null>(null);
   const [homeTaskId, setHomeTaskId] = useState('');
+  const [coachOpen, setCoachOpen] = useState(false);
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
     [focusSubject, setFocusSubject] = useState(''),
@@ -1024,7 +1027,7 @@ export default function Planner({
   const greeting =
     h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   return (
-    <div className="grove-shell grove-redesign">
+    <div className="grove-shell grove-redesign time-first">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -1037,7 +1040,7 @@ export default function Planner({
             grove<span className="brand-period">.</span>
           </span>
         </Link>
-        <p className="brand-caption">Make space for your day.</p>
+        <p className="brand-caption">YOUR DAILY SYSTEM</p>
         <span className="nav-label">YOUR WORKSPACE</span>
         <Navigation view={view} setView={navigate} />
         <div className="ux-sidebar-bottom">
@@ -1050,7 +1053,7 @@ export default function Planner({
             <em>Meaningful progress.</em>
           </p>
           <span className="ux-account-status">
-            <CloudCheck size={13} /> Your personal workspace
+            <CloudCheck size={13} /> {displayName}
           </span>
         </div>
       </aside>
@@ -1061,11 +1064,13 @@ export default function Planner({
       >
         <header className="topbar">
           <div className="ux-location">
-            <span>YOUR SPACE</span>
+            <span>GROVE /</span>
             <strong>{NAV.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
             <LocalCoach
+              open={coachOpen}
+              onOpenChange={setCoachOpen}
               state={state}
               now={now}
               disabled={!ready || busy}
@@ -1145,8 +1150,7 @@ export default function Planner({
               <h1>
                 {view === 'today' ? (
                   <>
-                    {greeting}, <em>{firstName}</em>
-                    <span>.</span>
+                    Let <em>your day take shape.</em>
                   </>
                 ) : view === 'tasks' ? (
                   <>
@@ -1172,7 +1176,7 @@ export default function Planner({
               </h1>
               <p>
                 {view === 'today'
-                  ? 'Your day at a glance. Your next step, made clear.'
+                  ? 'Make time for what matters. Your next step is always close.'
                   : view === 'tasks'
                     ? 'Capture it, give it a day, then take it one step at a time.'
                     : view === 'pilot'
@@ -1185,14 +1189,20 @@ export default function Planner({
               </p>
             </div>
             {view === 'today' && (
-              <button
-                className="secondary ux-plan-day"
-                disabled={!ready || busy}
-                onClick={planDay}
-              >
-                <CalendarDays size={16} /> Plan my day{' '}
-                <ArrowUpRight size={14} />
-              </button>
+              <div className="tf-greeting">
+                <strong>
+                  {greeting}, {firstName}.
+                </strong>
+                <span>A little structure. A little more space.</span>{' '}
+                <button
+                  className="secondary ux-plan-day"
+                  disabled={!ready || busy}
+                  onClick={planDay}
+                >
+                  <CalendarDays size={16} /> Plan my day{' '}
+                  <ArrowUpRight size={14} />
+                </button>
+              </div>
             )}
           </div>
           {subnav.length > 0 && (
@@ -1232,107 +1242,76 @@ export default function Planner({
           )}
           {view === 'today' && (
             <>
-              {ready && (
-                <MobileNextAction
-                  state={state}
-                  today={today}
-                  disabled={busy}
-                  onFocus={beginTaskFocus}
-                  onContinue={() => setView('focus')}
-                  onPlan={planDay}
-                  onToggle={toggleTask}
-                  onPostpone={postponeTask}
-                  selectedTaskId={homeTaskId}
-                  onChooseTask={setHomeTaskId}
-                />
-              )}
-              <div className="date-toolbar">
-                <div className="date-control">
-                  <button
-                    className="icon-button"
-                    aria-label="Previous day"
-                    onClick={() => setDate(shiftDate(selected, -1))}
-                  >
-                    <ChevronLeft size={17} />
-                  </button>
-                  <label className="date-label">
-                    <CalendarDays size={15} />
-                    <input
-                      type="date"
-                      value={selected}
-                      aria-label="Planning date"
-                      onChange={(e) =>
-                        e.target.value && setDate(e.target.value)
-                      }
-                    />
-                  </label>
-                  <button
-                    className="icon-button"
-                    aria-label="Next day"
-                    onClick={() => setDate(shiftDate(selected, 1))}
-                  >
-                    <ChevronRight size={17} />
-                  </button>
-                  {!live && (
-                    <button
-                      className="text-button"
-                      onClick={() => setDate(today)}
-                    >
-                      Today
-                    </button>
-                  )}
-                </div>
-                <span>
-                  {showExample ? (
-                    'Preview only · nothing scheduled yet'
-                  ) : (
-                    <>
-                      {minutesLabel(studyMinutes)} of planned study{' '}
-                      <span className="separator-dot">·</span>{' '}
-                      {state.days[selected]
-                        ? 'Custom day plan'
-                        : 'Daily routine'}
-                    </>
-                  )}
-                </span>
-              </div>
-
               <div className="ux-home-grid">
                 <div className="ux-clock-column">
                   <section className="panel clock-panel">
                     <div className="clock-controls">
                       <div className="panel-heading">
                         <div>
-                          <h2>Your 24 hours</h2>
+                          <h2>
+                            <Clock3 size={16} /> Your day
+                          </h2>
+                          <small className="tf-clock-meta">
+                            {live
+                              ? 'LIVE · ASIA / KOLKATA'
+                              : 'DAY PREVIEW · IST'}
+                          </small>
                         </div>
                         <span className="pill live">
                           <span />
                           {live ? 'Live clock' : 'Day preview'}
                         </span>
                       </div>
-                      {!showExample && (
-                        <Tabs
-                          className="routine-control"
-                          value={state.routine}
-                          onValueChange={(v) =>
-                            void save((s) => ({ ...s, routine: v as Routine }))
-                          }
-                        >
-                          <TabsList className="routine-tabs">
-                            <TabsTrigger
-                              value="recovery"
-                              disabled={!ready || busy}
+                      <div className="date-toolbar">
+                        <div className="date-control">
+                          <button
+                            className="icon-button"
+                            aria-label="Previous day"
+                            onClick={() => setDate(shiftDate(selected, -1))}
+                          >
+                            <ChevronLeft size={17} />
+                          </button>
+                          <label className="date-label">
+                            <CalendarDays size={15} />
+                            <input
+                              type="date"
+                              value={selected}
+                              aria-label="Planning date"
+                              onChange={(e) =>
+                                e.target.value && setDate(e.target.value)
+                              }
+                            />
+                          </label>
+                          <button
+                            className="icon-button"
+                            aria-label="Next day"
+                            onClick={() => setDate(shiftDate(selected, 1))}
+                          >
+                            <ChevronRight size={17} />
+                          </button>
+                          {!live && (
+                            <button
+                              className="text-button"
+                              onClick={() => setDate(today)}
                             >
-                              <Leaf size={15} />
-                              Rest & recharge
-                            </TabsTrigger>
-                            <TabsTrigger value="exam" disabled={!ready || busy}>
-                              <Sprout size={15} />
-                              Exam prep
-                            </TabsTrigger>
-                          </TabsList>
-                        </Tabs>
-                      )}
+                              Today
+                            </button>
+                          )}
+                        </div>
+                        <span>
+                          {showExample ? (
+                            'Preview only · nothing scheduled yet'
+                          ) : (
+                            <>
+                              {minutesLabel(studyMinutes)} of planned study{' '}
+                              <span className="separator-dot">·</span>{' '}
+                              {state.days[selected]
+                                ? 'Custom day plan'
+                                : 'Daily routine'}
+                            </>
+                          )}
+                        </span>
+                      </div>
                     </div>
                     {showExample && (
                       <div className="example-day-notice">
@@ -1360,38 +1339,6 @@ export default function Planner({
                         </div>
                       </div>
                     )}
-                    <div className="clock-status">
-                      <div className="sr-only">
-                        {now
-                          ? new Date(now).toLocaleTimeString('en-US', {
-                              timeZone: 'Asia/Kolkata',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            })
-                          : '--:--'}{' '}
-                        IST
-                      </div>
-                      {!showExample && (
-                        <output className="clock-activity">
-                          <span aria-hidden="true" />
-                          <strong>
-                            {live
-                              ? current?.title || 'Free time'
-                              : 'Day preview'}
-                          </strong>
-                          <small>
-                            {live
-                              ? current
-                                ? `until ${clockTimeLabel(current.e)}`
-                                : 'Room to breathe'
-                              : formatDate(selected, {
-                                  month: 'short',
-                                  day: 'numeric',
-                                })}
-                          </small>
-                        </output>
-                      )}
-                    </div>
                     <div className="clock-stage">
                       <ScheduleClock
                         blocks={blocks}
@@ -1415,9 +1362,51 @@ export default function Planner({
                       )}
                     </div>
                     <p className="clock-guide">
-                      24 hours, clockwise <span aria-hidden="true">·</span> Tap
-                      a block for details
+                      Your time, at a glance <span aria-hidden="true">·</span>{' '}
+                      Select a block to edit
                     </p>
+                    <div className="tf-clock-footer">
+                      {' '}
+                      <div className="clock-status">
+                        <div className="sr-only">
+                          {now
+                            ? new Date(now).toLocaleTimeString('en-US', {
+                                timeZone: 'Asia/Kolkata',
+                                hour: 'numeric',
+                                minute: '2-digit',
+                              })
+                            : '--:--'}{' '}
+                          IST
+                        </div>
+                        {!showExample && (
+                          <output className="clock-activity">
+                            <span aria-hidden="true" />
+                            <strong>
+                              {live
+                                ? current?.title || 'Free time'
+                                : 'Day preview'}
+                            </strong>
+                            <small>
+                              {live
+                                ? current
+                                  ? `until ${clockTimeLabel(current.e)}`
+                                  : 'Room to breathe'
+                                : formatDate(selected, {
+                                    month: 'short',
+                                    day: 'numeric',
+                                  })}
+                            </small>
+                          </output>
+                        )}
+                      </div>
+                      <button
+                        className="text-button"
+                        onClick={newBlock}
+                        disabled={!ready || busy}
+                      >
+                        <Plus size={14} /> Add time
+                      </button>
+                    </div>
                   </section>
 
                   <details className="ux-day-details">
@@ -1428,6 +1417,32 @@ export default function Planner({
                       </span>
                       <ChevronRight size={15} />
                     </summary>
+                    <div className="tf-routine-settings">
+                      {' '}
+                      {!showExample && (
+                        <Tabs
+                          className="routine-control"
+                          value={state.routine}
+                          onValueChange={(v) =>
+                            void save((s) => ({ ...s, routine: v as Routine }))
+                          }
+                        >
+                          <TabsList className="routine-tabs">
+                            <TabsTrigger
+                              value="recovery"
+                              disabled={!ready || busy}
+                            >
+                              <Leaf size={15} />
+                              Rest & recharge
+                            </TabsTrigger>
+                            <TabsTrigger value="exam" disabled={!ready || busy}>
+                              <Sprout size={15} />
+                              Exam prep
+                            </TabsTrigger>
+                          </TabsList>
+                        </Tabs>
+                      )}
+                    </div>
                     <div className="panel-heading">
                       <h2>
                         {showExample
@@ -1524,6 +1539,21 @@ export default function Planner({
                   className="ux-home-assistant"
                   aria-label="Your next steps"
                 >
+                  {ready && (
+                    <MobileNextAction
+                      state={state}
+                      today={today}
+                      disabled={busy}
+                      onFocus={beginTaskFocus}
+                      onContinue={() => setView('focus')}
+                      onPlan={planDay}
+                      onToggle={toggleTask}
+                      onPostpone={postponeTask}
+                      selectedTaskId={homeTaskId}
+                      onChooseTask={setHomeTaskId}
+                    />
+                  )}
+
                   {ready ? (
                     <DailyPilot
                       key={today}
@@ -1556,6 +1586,30 @@ export default function Planner({
                       your day together…
                     </output>
                   )}
+                  <section
+                    className="tf-coach-card"
+                    aria-label="Local Coach introduction"
+                  >
+                    <span className="eyebrow">
+                      <Sparkles size={14} /> A LITTLE PERSPECTIVE
+                    </span>
+                    <h2>
+                      Less planning.
+                      <br />
+                      <em>More doing.</em>
+                    </h2>
+                    <p>
+                      Think through your next step with your laptop’s Local
+                      Coach. Your usual DailyPilot is always here.
+                    </p>
+                    <button
+                      className="text-button"
+                      disabled={!ready || busy}
+                      onClick={() => setCoachOpen(true)}
+                    >
+                      Open Local Coach <ArrowUpRight size={14} />
+                    </button>
+                  </section>
                   <section
                     className="daily-progress"
                     aria-label="Today's progress"
@@ -1740,7 +1794,7 @@ export default function Planner({
                 <span className="eyebrow">A LITTLE AT A TIME</span>
                 <h2>One session is a start.</h2>
                 <p>
-                  Pick a task above, or start a session with no task attached.
+                  Choose a task, or start a session with no task attached.
                   Completed focus time is recorded in Progress.
                 </p>
                 <button
@@ -2022,7 +2076,7 @@ export default function Planner({
           <DialogHeader>
             <DialogTitle>Make room in your day</DialogTitle>
             <DialogDescription>
-              Time blocks shape your 24-hour clock. All times are IST.
+              Time blocks give your day shape. All times are IST.
             </DialogDescription>
           </DialogHeader>
           {blockEditor && (

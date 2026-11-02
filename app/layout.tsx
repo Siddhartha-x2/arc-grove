@@ -9,6 +9,7 @@ import './themes.css';
 import './daily-pilot.css';
 import './grove-ux.css';
 import './local-coach.css';
+import './time-first.css';
 import { themeScript } from '@/lib/theme';
 
 const geistSans = Geist({
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: { icon: '/favicon.svg' },
   description:
-    'Plan your study day with a live 24-hour clock, tasks, focus sessions, and room to recharge.',
+    'Plan your study day with your live clock, tasks, focus sessions, and room to recharge.',
 };
 
 export default function RootLayout({

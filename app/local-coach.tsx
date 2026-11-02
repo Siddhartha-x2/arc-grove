@@ -28,6 +28,8 @@ const statusMessage = {
     'LM Studio returned an unsupported response. Check its version and server.',
 };
 export default function LocalCoach({
+  open,
+  onOpenChange: setOpen,
   state,
   now,
   disabled,
@@ -36,6 +38,8 @@ export default function LocalCoach({
   onEdit,
   onPlan,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   state: PlannerState;
   now: number;
   disabled: boolean;
@@ -44,8 +48,7 @@ export default function LocalCoach({
   onEdit: (task: Task) => void;
   onPlan: () => void;
 }) {
-  const [open, setOpen] = useState(false),
-    [paired, setPaired] = useState(false),
+  const [paired, setPaired] = useState(false),
     [mobile, setMobile] = useState(false),
     [code, setCode] = useState('');
   const [status, setStatus] = useState<LocalAIStatus | null>(null),

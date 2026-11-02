@@ -139,7 +139,9 @@ try {
   await page
     .getByRole('button', { name: 'Local Coach', exact: true })
     .waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Open Local Coach', exact: true })
+    .click();
   const dialog = page.getByRole('dialog');
   await dialog
     .getByText('Local AI is not connected', { exact: true })

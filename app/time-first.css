@@ -1,0 +1,833 @@
+/* Concept 01: layout and typography only. Existing theme tokens and Canvas stay intact. */
+.grove-redesign.time-first {
+  --ux-rail: 224px;
+}
+.time-first .ux-sidebar {
+  padding: 30px 17px 22px;
+}
+.time-first .brand-word {
+  font-size: 29px;
+  letter-spacing: -1.6px;
+}
+.time-first .brand-icon {
+  width: 30px;
+}
+.time-first .brand-caption {
+  margin: 9px 10px 35px;
+  font-size: 8px;
+  letter-spacing: 0.24em;
+  font-weight: 650;
+}
+.time-first .main-nav {
+  counter-reset: orbit-nav;
+}
+.time-first .ux-sidebar .main-nav button {
+  min-height: 47px;
+  border-radius: 11px;
+  font-size: 13px;
+  padding-inline: 13px;
+}
+.time-first .ux-sidebar .main-nav button::after {
+  counter-increment: orbit-nav;
+  content: counter(orbit-nav, decimal-leading-zero);
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--muted-foreground);
+}
+.time-first .main-nav button.active {
+  box-shadow: inset 2px 0 var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+.time-first .ux-sidebar-bottom > p {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--card);
+  padding: 16px;
+  font-size: 12px;
+}
+.time-first .ux-sidebar-leaf {
+  margin-bottom: 12px;
+}
+.time-first .ux-account-status {
+  line-height: 1.6;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.time-first .ux-workspace {
+  position: relative;
+  isolation: isolate;
+}
+.time-first .ux-workspace::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--border) 18%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--border) 18%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 94px 94px;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 35%,
+    #000 75%,
+    transparent
+  );
+}
+.time-first .topbar {
+  height: 76px;
+  padding-inline: clamp(22px, 3.1vw, 48px);
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+}
+.time-first .ux-location {
+  font-size: 10px;
+  gap: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.time-first .ux-location > span {
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font-weight: 700;
+}
+.time-first .ux-location > strong {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  letter-spacing: 0.08em;
+}
+.time-first .topbar-right {
+  gap: 11px;
+}
+.time-first .save-status {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 99px;
+  padding: 9px 12px;
+  font-size: 10px;
+}
+.time-first .topbar-add {
+  border-radius: 10px;
+  min-height: 38px;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.time-first .page-content {
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 34px clamp(22px, 3.1vw, 48px) 45px;
+}
+.time-first .ux-page-heading {
+  align-items: end;
+  gap: 24px;
+  margin-bottom: 30px;
+}
+.time-first .ux-page-heading > div:first-child {
+  min-width: 0;
+}
+.time-first .ux-page-heading .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--primary);
+  font-size: 9px;
+  letter-spacing: 0.17em;
+  font-weight: 650;
+}
+.time-first .ux-page-heading .eyebrow::before {
+  content: '';
+  height: 1px;
+  width: 18px;
+  background: var(--primary);
+}
+.time-first .ux-page-heading h1 {
+  font:
+    400 clamp(40px, 4.7vw, 70px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.055em;
+  margin: 12px 0;
+}
+.time-first .ux-page-heading h1 em {
+  color: var(--primary);
+}
+.time-first .ux-page-heading > div > p:last-child {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.time-first .tf-greeting {
+  flex-shrink: 0;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 6px;
+  padding-bottom: 3px;
+  max-width: 225px;
+}
+.tf-greeting strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.tf-greeting > span {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.time-first .tf-greeting .ux-plan-day {
+  padding: 4px 0;
+  font-size: 11px;
+  border: 0;
+  color: var(--primary);
+  margin: 0;
+}
+.time-first .ux-home-grid {
+  grid-template-columns: minmax(0, 1.48fr) minmax(310px, 0.85fr);
+  align-items: start;
+  gap: 24px;
+}
+.time-first .ux-home-assistant {
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.time-first .ux-clock-column .clock-panel {
+  padding: 22px 20px 18px;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border));
+  border-radius: 19px;
+  background: radial-gradient(
+    ellipse at 48% 45%,
+    color-mix(in srgb, var(--primary) 5%, var(--card)),
+    var(--card) 70%
+  );
+  overflow: hidden;
+}
+.time-first .clock-controls {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+}
+.time-first .ux-clock-column .clock-controls .panel-heading {
+  display: flex;
+  margin: 0;
+  min-width: 100px;
+}
+.time-first .ux-clock-column .clock-controls h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.tf-clock-meta {
+  display: block;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--muted-foreground);
+  margin-top: 6px;
+}
+.time-first .clock-controls .pill.live {
+  display: none;
+}
+.time-first .clock-controls .date-toolbar {
+  margin: 0;
+  min-height: 36px;
+  padding: 0;
+  flex: 0 1 auto;
+}
+.time-first .date-toolbar > span {
+  display: none;
+}
+.time-first .date-control {
+  gap: 4px;
+}
+.time-first .date-control .icon-button {
+  width: 32px;
+  height: 34px;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  border-radius: 8px;
+}
+.time-first .date-label {
+  border: 1px solid var(--border);
+  background: var(--background);
+  padding: 7px;
+  border-radius: 8px;
+  gap: 6px;
+}
+.time-first .date-label input {
+  font-size: 10px;
+  width: 94px;
+}
+.time-first .clock-stage {
+  padding-top: 12px;
+}
+.time-first .ux-clock-column .clock-stage .schedule-clock {
+  width: min(100%, 650px);
+  max-width: none;
+  height: auto;
+}
+.time-first .ux-clock-column .clock-legend {
+  margin-block: 0 7px;
+  font-size: 9px;
+}
+.time-first .clock-guide {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  margin: 8px 0 14px;
+  text-align: center;
+}
+.tf-clock-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.time-first .tf-clock-footer .clock-status {
+  min-height: auto;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: start;
+}
+.time-first .clock-activity {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  flex-wrap: wrap;
+  justify-content: start;
+  text-align: left;
+}
+.time-first .clock-activity strong {
+  font-size: 11px;
+}
+.time-first .clock-activity small {
+  font-size: 10px;
+}
+.time-first .tf-clock-footer .text-button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 11px;
+  min-height: 34px;
+}
+.time-first .ux-day-details {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin-top: 18px;
+  padding: 0 20px 8px;
+}
+.time-first .ux-day-details > summary {
+  padding-block: 18px;
+}
+.tf-routine-settings {
+  margin: 0 0 20px;
+}
+.tf-routine-settings:empty {
+  display: none;
+}
+.tf-routine-settings .routine-control {
+  width: fit-content;
+}
+.time-first .ux-briefing {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 23px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.time-first .ux-briefing::before {
+  content: '';
+  width: 70px;
+  height: 2px;
+  background: var(--primary);
+  position: absolute;
+  top: 0;
+  left: 23px;
+}
+.time-first .ux-briefing-header {
+  order: 0;
+  margin-bottom: 15px;
+}
+.time-first .ux-briefing > .ux-section-title {
+  order: 1;
+}
+.time-first .ux-briefing > .ux-section-title h2 {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--primary);
+}
+.time-first .ux-briefing > .ux-context {
+  order: 2;
+  font-size: 11px;
+  margin-bottom: 13px;
+}
+.time-first .ux-briefing > .ux-task-chooser {
+  order: 3;
+}
+.time-first .ux-briefing > .ux-priorities,
+.time-first .ux-briefing > .ux-calm-empty {
+  order: 4;
+}
+.time-first .ux-briefing > .ux-quick-add {
+  order: 5;
+  margin-top: 18px;
+}
+.time-first .ux-briefing > .ux-brief-summary {
+  order: 6;
+  margin: 18px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 0;
+}
+.time-first .ux-brief-summary strong {
+  font-size: 21px;
+}
+.time-first .ux-briefing > .ux-checkin {
+  order: 7;
+  margin-top: 15px;
+}
+.time-first .ux-continue-focus {
+  order: -1;
+  margin-bottom: 16px;
+}
+.time-first .ux-priorities > li.ux-lead-priority {
+  padding: 12px 0 22px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  margin: 0;
+}
+.time-first .ux-priority-number {
+  display: none;
+}
+.time-first .ux-lead-priority .ux-task-title {
+  font-size: clamp(26px, 2.6vw, 38px);
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+}
+.time-first .ux-lead-label {
+  margin-bottom: 12px;
+}
+.time-first .ux-lead-priority .ux-priority-body > p {
+  font-size: 12px;
+  margin: 12px 0 17px;
+}
+.time-first .ux-lead-priority .ux-priority-body > small {
+  font-size: 11px;
+  margin-top: 9px;
+}
+.time-first .ux-task-actions {
+  gap: 10px;
+}
+.time-first .ux-task-actions .primary {
+  border-radius: 9px;
+  min-height: 40px;
+  padding: 10px 12px;
+  font-size: 11px;
+}
+.time-first .ux-priorities > li:not(:first-child) .ux-priority-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  align-items: center;
+}
+.time-first .ux-priorities > li:not(:first-child) .ux-task-title {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.time-first .ux-priorities > li:not(:first-child) .ux-priority-body > small {
+  grid-column: 1;
+  margin: 0;
+}
+.time-first .ux-priorities > li:not(:first-child) .ux-priority-body > p {
+  display: none;
+}
+.time-first .ux-priorities > li:not(:first-child) .ux-task-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.time-first
+  .ux-priorities
+  > li:not(:first-child)
+  .ux-task-actions
+  > button:nth-child(n + 2) {
+  display: none;
+}
+.time-first .ux-quick-add {
+  background: var(--background);
+  border-radius: 10px;
+}
+.time-first .ux-task-chooser {
+  margin: 0 0 12px;
+}
+.time-first .ux-task-chooser select {
+  background: var(--background);
+  border-radius: 8px;
+}
+.tf-coach-card {
+  padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--primary) 6%, var(--card)),
+    var(--card) 55%
+  );
+  position: relative;
+  overflow: hidden;
+}
+.tf-coach-card::after {
+  content: '';
+  position: absolute;
+  right: -65px;
+  bottom: -95px;
+  width: 220px;
+  height: 180px;
+  border: 1px solid color-mix(in srgb, var(--primary) 13%, transparent);
+  border-radius: 50%;
+  transform: rotate(-25deg);
+  pointer-events: none;
+}
+.tf-coach-card .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  color: var(--primary);
+}
+.tf-coach-card h2 {
+  font:
+    400 25px/1.25 Georgia,
+    serif;
+  margin-block: 14px;
+  letter-spacing: -0.025em;
+}
+.tf-coach-card h2 em {
+  color: var(--primary);
+}
+.tf-coach-card p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+  margin-bottom: 16px;
+}
+.tf-coach-card button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+}
+.time-first .ux-home-assistant .daily-progress {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 19px;
+  margin: 0;
+}
+.time-first .daily-progress strong {
+  font-family: Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+}
+.time-first .ux-notes {
+  padding-inline: 4px;
+}
+.time-first .ux-home-extras {
+  gap: 24px;
+  margin-top: 24px;
+}
+.time-first .ux-home-extras > :is(details, section) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px 23px;
+}
+.time-first :is(.all-tasks, .pilot-week, .ux-setting, .ux-focus-help) {
+  border-radius: 18px;
+  background: var(--card);
+}
+.time-first
+  :is(
+    .ux-home-grid,
+    .all-tasks,
+    .ux-focus-layout,
+    .ux-settings-grid,
+    .study-hub,
+    .pilot-week
+  ) {
+  animation: time-first-enter 0.3s ease-out both;
+}
+@keyframes time-first-enter {
+  from {
+    opacity: 0.65;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (max-width: 1180px) {
+  .grove-redesign.time-first {
+    --ux-rail: 184px;
+  }
+  .time-first .ux-home-grid {
+    grid-template-columns: minmax(0, 1.18fr) minmax(295px, 0.85fr);
+    gap: 18px;
+  }
+  .time-first .ux-sidebar {
+    padding-inline: 12px;
+  }
+  .time-first .tf-greeting {
+    max-width: 175px;
+  }
+  .time-first .ux-page-heading h1 {
+    font-size: clamp(42px, 4.8vw, 62px);
+  }
+  .time-first .ux-clock-column .clock-panel {
+    padding: 18px 15px;
+  }
+  .time-first .ux-briefing {
+    padding: 20px;
+  }
+}
+@media (min-width: 769px) and (max-width: 960px) {
+  .time-first .ux-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .time-first .ux-home-assistant {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .time-first .ux-mobile-next {
+    display: none;
+  }
+  .time-first .ux-briefing {
+    grid-row: span 3;
+  }
+  .time-first .ux-briefing .ux-lead-priority {
+    display: flex;
+  }
+  .time-first .ux-briefing > .ux-task-chooser {
+    display: flex;
+  }
+  .time-first .ux-large-screen {
+    display: inline;
+  }
+  .time-first .ux-small-screen {
+    display: none;
+  }
+}
+@media (max-width: 768px) {
+  .grove-redesign.time-first {
+    --ux-rail: 0px;
+  }
+  .time-first .topbar {
+    height: 66px;
+    padding: 0 16px;
+  }
+  .time-first .topbar-right {
+    gap: 8px;
+  }
+  .time-first .save-status {
+    display: none;
+  }
+  .time-first .page-content {
+    padding: 25px 15px 28px;
+  }
+  .time-first .ux-page-heading {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .time-first .tf-greeting {
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+  .time-first .tf-greeting > span {
+    display: none;
+  }
+  .time-first .tf-greeting .ux-plan-day {
+    display: inline-flex;
+  }
+  .time-first .ux-page-heading h1 {
+    font-size: clamp(40px, 11.5vw, 62px);
+    line-height: 1.08;
+    margin-block: 14px;
+  }
+  .time-first .ux-page-heading > div > p:last-child {
+    font-size: 12px;
+  }
+  .time-first .ux-home-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .time-first .ux-clock-column,
+  .time-first .ux-home-assistant {
+    width: 100%;
+  }
+  .time-first .ux-home-assistant {
+    gap: 16px;
+  }
+  .time-first .ux-clock-column .clock-panel {
+    padding: 17px 12px 14px;
+    border-radius: 18px;
+  }
+  .time-first .clock-controls {
+    gap: 10px;
+  }
+  .time-first .clock-controls .date-toolbar {
+    display: flex;
+    width: auto;
+  }
+  .time-first .date-control .icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .time-first .date-label {
+    padding: 11px 6px;
+  }
+  .time-first .date-label > svg {
+    display: none;
+  }
+  .time-first .date-label input {
+    font-size: 12px;
+    width: 104px;
+  }
+  .time-first .tf-clock-footer .text-button {
+    min-height: 44px;
+  }
+  .time-first .clock-guide {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .time-first .ux-clock-column .clock-stage .schedule-clock {
+    width: 100%;
+    max-width: 600px;
+  }
+  .time-first .ux-mobile-next {
+    margin: 0;
+    padding: 22px;
+    border-radius: 18px;
+    background: var(--card);
+    border-color: color-mix(in srgb, var(--primary) 26%, var(--border));
+  }
+  .time-first .ux-mobile-next strong {
+    display: block;
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 550;
+    letter-spacing: -0.035em;
+    margin-block: 15px 10px;
+  }
+  .time-first .ux-mobile-next .ux-next-reason {
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  .time-first .ux-mobile-next .ux-task-chooser {
+    margin-top: 16px;
+  }
+  .time-first .ux-mobile-next .ux-task-chooser select {
+    font-size: 16px;
+  }
+  .time-first .ux-mobile-next-actions {
+    margin-top: 17px;
+    gap: 9px;
+  }
+  .time-first .ux-mobile-next-actions button {
+    min-height: 44px;
+    border-radius: 9px;
+  }
+  .time-first .ux-briefing {
+    padding: 21px;
+  }
+  .time-first .ux-briefing .ux-lead-priority {
+    display: none;
+  }
+  .time-first .ux-briefing > .ux-task-chooser {
+    display: none;
+  }
+  .time-first .ux-briefing.ux-single-priority .ux-section-title,
+  .time-first .ux-briefing.ux-single-priority > .ux-context {
+    display: none;
+  }
+  .time-first .ux-priorities > li:not(:first-child) .ux-task-actions button {
+    min-height: 44px;
+  }
+  .time-first .ux-quick-add input {
+    font-size: 16px;
+  }
+  .time-first .ux-home-extras {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .time-first .ux-home-extras .ux-next-deadline {
+    grid-column: auto;
+  }
+  .time-first .tf-coach-card button {
+    min-height: 44px;
+  }
+  .time-first .topbar :is(.coach-trigger, .account-avatar) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 370px) {
+  .time-first .clock-controls .date-toolbar {
+    width: 100%;
+    justify-content: center;
+  }
+  .time-first .ux-clock-column .clock-controls .panel-heading {
+    width: 100%;
+  }
+  .time-first .topbar-right {
+    gap: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .time-first *,
+  .time-first *::before,
+  .time-first *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

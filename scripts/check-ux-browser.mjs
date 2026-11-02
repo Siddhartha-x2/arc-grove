@@ -231,7 +231,9 @@ try {
   await page.getByLabel('Password', { exact: true }).fill(credentials.password);
   await page.getByRole('button', { name: 'Step into your space' }).click();
   await page.waitForURL('**/?pilot=1');
-  await page.getByRole('heading', { name: 'Good morning, Alex.' }).waitFor();
+  await page
+    .getByRole('heading', { name: 'Let your day take shape.' })
+    .waitFor();
   await page.locator('canvas.schedule-clock').waitFor();
   await page
     .getByRole('button', { name: 'Add quick task', exact: true })
@@ -245,6 +247,14 @@ try {
   );
   assert.equal(await page.locator('.ux-priorities > li').count(), 3);
   assert.equal(await page.locator('.ux-mobile-next').isVisible(), false);
+  assert.equal(
+    await page.locator('.tf-greeting strong').innerText(),
+    'Good morning, Alex.',
+  );
+  assert.equal(
+    await page.getByRole('heading', { name: 'Your day', exact: true }).count(),
+    1,
+  );
   const clockCanvas = page.locator('canvas.schedule-clock');
   await page.waitForFunction(
     () => document.querySelector('canvas.schedule-clock')?.width > 0,
@@ -729,6 +739,17 @@ try {
       page.getByRole('radio', { name: new RegExp('^' + theme) }).check(),
     );
     assert.equal((await read(desktop)).state.theme, theme.toLowerCase());
+    await page.keyboard.press('Escape');
+    await navigate(page, 'Home');
+    await capture(page, `time-first-${theme.toLowerCase()}`, false);
+    await navigate(page, 'Settings');
+    await page
+      .getByRole('button', {
+        name: 'Open account for Alex Morgan',
+        exact: true,
+      })
+      .last()
+      .click();
   }
   await page.keyboard.press('Escape');
   await page
@@ -762,7 +783,9 @@ try {
   phone.on('pageerror', (e) => errors.push(e.message));
   await phone.clock.setFixedTime(now);
   await phone.goto(origin + '/?pilot=1');
-  await phone.getByRole('heading', { name: 'Good morning, Alex.' }).waitFor();
+  await phone
+    .getByRole('heading', { name: 'Let your day take shape.' })
+    .waitFor();
   await phone
     .getByRole('button', { name: 'Add quick task', exact: true })
     .waitFor();
@@ -803,6 +826,22 @@ try {
   await capture(phone, 'mobile-home');
   await capture(phone, 'mobile-home-viewport', false);
   const mobileLead = phone.locator('.ux-mobile-next');
+  await phone.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(
+    await phone
+      .locator('.ux-home-grid')
+      .evaluate((e) => getComputedStyle(e).animationName),
+    'none',
+  );
+  await phone.emulateMedia({ reducedMotion: 'no-preference' });
+  const mobileClock = await phone
+    .locator('canvas.schedule-clock')
+    .boundingBox();
+  const mobilePriority = await mobileLead.boundingBox();
+  assert(
+    mobileClock.y < mobilePriority.y,
+    'Time-first mobile must show the actual clock before priorities',
+  );
   const mobileChoice = mobileLead.getByRole('combobox', {
     name: 'Choose a different task',
   });
@@ -933,7 +972,9 @@ try {
     await noOverflow(phone);
   }
   await page.reload();
-  await page.getByRole('heading', { name: 'Good morning, Alex.' }).waitFor();
+  await page
+    .getByRole('heading', { name: 'Let your day take shape.' })
+    .waitFor();
   assert(
     (await read(desktop)).state.tasks.find(
       (t) => t.title === 'Mobile task, synced to laptop',
