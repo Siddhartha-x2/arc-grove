@@ -1,6 +1,9 @@
 # Grove v1.2 — optional DailyPilot Local Coach
 
-Status: approved, deployed and verified live on November 2, 2026.
+Historical v1.2 release, verified live on November 2, 2026.
+The current Time-first release preserves this integration and reverified real
+Qwen, approval-only saves and unavailable-model/mobile fallbacks. See [README.md](README.md)
+for the active Worker version, application source and rollback target.
 Worker `grove`: `3500f8bd-c305-49ed-ab02-583e3299164f` at 100% traffic.
 Application source: `2073489bb3af48e4dbcd6d6b75608c4ad50c3fd5`.
 Windows startup is **not installed**; see [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md).

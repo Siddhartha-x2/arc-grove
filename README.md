@@ -1,17 +1,17 @@
 # Grove
 
-A personal study workspace with the original 24-hour Grove clock, private
+A personal study workspace with the original Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-Grove × DailyPilot Local Coach was approved, deployed and verified on November 2, 2026.
+Grove Time-first was approved, deployed and verified on November 2, 2026.
 Live address: https://grove.studyhaven.workers.dev
-Production Worker version: `3500f8bd-c305-49ed-ab02-583e3299164f` (100% traffic).
-Application source commit: `2073489bb3af48e4dbcd6d6b75608c4ad50c3fd5`.
-Rollback: previous verified UX version `50b76a89-29d5-42f1-8e30-8e109029d808`.
+Production Worker version: `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c` (100% traffic).
+Application source commit: `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
+Rollback: previous verified Local Coach version `3500f8bd-c305-49ed-ab02-583e3299164f`.
 See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
 [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for optional sign-in startup (not installed),
-and [UX_REVIEW.md](UX_REVIEW.md) for the preserved UX redesign.
+and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
 ## Finding your way around
 
@@ -30,8 +30,10 @@ and [UX_REVIEW.md](UX_REVIEW.md) for the preserved UX redesign.
 
 Sign-in, the installed app, and the Windows launcher retain their existing
 `/?pilot=1` link, which now opens the unified Home briefing. The desktop sidebar
-and mobile bottom navigation expose the same six destinations. On smaller
-screens, a next-action strip puts Focus and Plan my day before the clock.
+and mobile bottom navigation expose the same six destinations. The Time-first
+Home presents the framed clock beside a compact actionable priority column on
+desktop. On mobile the clock comes first, with task actions below it and Plan
+my day near the greeting.
 
 ## Appearance and clock
 
@@ -41,12 +43,16 @@ are unchanged. The canvas in `app/clock.tsx` is unchanged: its colours, shine,
 animations, hit testing, details, and time behavior remain intact. The day
 schedule provides a keyboard alternative for editing blocks. Frontend example
 blocks are saved only when a new user explicitly chooses Use this plan.
+The supplied Time-first HTML guided typography, spacing, framing and navigation;
+its demo data, timer and local storage logic are not used. All styling uses the
+existing theme variables, with reduced-motion support and mobile tap targets.
+The existing optional Local Coach opens from the toolbar or its Home card.
 
 ## Stack
 
 React, TypeScript, Vinext/Vite, Tailwind CSS/custom styles, shadcn/Base UI,
 Lucide, HTML Canvas, Better Auth, Drizzle, Cloudflare Workers and D1.
-This redesign adds no dependencies or external AI integration.
+This redesign adds no dependencies and preserves the optional local AI integration.
 
 ## Local development
 
@@ -68,6 +74,8 @@ is not a reason to run remote migrations for this update.
   checks)
 - `npm run build`
 - `node scripts/check-ux-browser.mjs`
+- `npm run test:local-ai` (18 contract/security checks plus planner regression checks)
+- `npm run test:local-ai:ui` (requires the local Qwen model on port 1235)
 
 The browser suite requires Playwright and installed Chrome. Set
 `GROVE_PLAYWRIGHT_MODULE` to an existing Playwright module if it is not installed
@@ -75,6 +83,16 @@ in the project. It creates and removes synthetic local accounts. The old
 `check-v11-browser.mjs` entry point invokes this expanded suite.
 `GROVE_TEST_ORIGIN` defaults to `http://localhost:3000`; non-local hosts are
 rejected. HTTPS production-bundle QA was also completed; see the review notes.
+
+The Time-first release passed these checks and separate live desktop/mobile
+workflows, including real Qwen advice, unavailable-model fallback, consent-only
+saves and cross-session persistence. There were no uncaught browser errors.
+All six existing accounts and planners retained their original timestamp,
+revision and size metadata; schema and secret bindings remained unchanged.
+All four disposable production test accounts were removed. No private planner
+contents were copied. Mobile testing used Chrome device emulation, not physical
+phones. Ignored `work/time-first-*` artifacts contain screenshots and verification
+results; browser test scripts remain restricted to local origins.
 
 ## Existing production deployment
 

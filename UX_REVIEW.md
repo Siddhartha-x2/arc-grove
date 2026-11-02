@@ -1,8 +1,9 @@
 # Grove UX redesign — approval review
 
 Historical UX release: explicitly approved, deployed and verified at Worker version
-`50b76a89-29d5-42f1-8e30-8e109029d808`. It remains the rollback target.
-The current Local Coach release preserves this UX; see LOCAL_AI.md for the active version.
+`50b76a89-29d5-42f1-8e30-8e109029d808`. This document records that historical release.
+The current Time-first release preserves its functionality and original clock/themes;
+see README.md for the active version, application source and rollback target.
 Application source: `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 Date: November 1, 2026.
 
