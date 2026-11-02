@@ -4,18 +4,19 @@ A personal study workspace with the original Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-Grove startup assistant was approved, deployed and verified on November 2, 2026.
+Grove Voice Assistant was approved, deployed and verified on November 3, 2026.
 Live address: https://grove.studyhaven.workers.dev
-Production Worker version: `aca0269d-9320-47c6-932e-f874f46b6cc9` (100% traffic).
-Application source commit: `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
-Rollback: previous verified Time-first version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`.
+Production Worker version: `88d5b79d-41c1-4deb-8583-2d9f47c5f88b` (100% traffic).
+Application source commit: `55e1fe48ca6b64b8c975455655e917913e076bfa`.
+Rollback: previous verified startup-assistant version `aca0269d-9320-47c6-932e-f874f46b6cc9`.
 See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
 [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for the enabled controlled sign-in trial,
 and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
-The Voice Assistant v1.0 candidate is **local and undeployed**. See
+The Voice Assistant v1.0 is **published**; physical microphone/speaker acceptance is pending. See
 [VOICE_ASSISTANT.md](VOICE_ASSISTANT.md) for use, CPU speech setup, privacy,
 verification scope, browser results and remaining hardware checks.
+See [VOICE_RELEASE.md](VOICE_RELEASE.md) for production verification and the diagnosed startup issue.
 
 ## Startup assistant — controlled Windows trial enabled
 

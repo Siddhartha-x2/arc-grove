@@ -1,8 +1,9 @@
-# Grove Voice Assistant v1.0 — local review candidate
+# Grove Voice Assistant v1.0
 
 This extends the existing Time-first workspace and Local Coach. It does not
 create a task store, Worker, database, migration, Windows service or startup entry.
-**Not deployed.** Production accounts/data were not used for this feature's tests.
+**Published:** Worker `88d5b79d-41c1-4deb-8583-2d9f47c5f88b`, source `55e1fe4`.
+Production verification used one isolated QA account, removed afterward. All six original account/planner hashes were unchanged.
 The enabled startup configuration is unchanged.
 
 ## Use
@@ -153,5 +154,4 @@ Per the user's choice, physical microphone, Indian-accent accuracy, audibility
 through laptop speakers and a real spoken human conversation are **not verified**.
 Native browser playback events and generated recordings are reported separately.
 Live production and real phone hardware tests require a later approved trial.
-Review the candidate before any deployment; recheck production version/config and
-preserve the existing D1 binding/authentication secrets when that is approved.
+The approved release is live at 100% traffic. Authentication/D1 bindings and original data were preserved. Physical audio acceptance remains pending; see VOICE_RELEASE.md.

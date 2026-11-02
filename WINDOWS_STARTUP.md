@@ -1,3 +1,24 @@
+# Startup failure diagnosed — correction awaiting approval
+
+Windows launched the shortcut at 23:01:55 on November 2, but exited with
+**Run Prepare or Enable first.** Read-only handle inspection confirmed that the
+settings were created under Codex's redirected AppData cache, invisible to normal
+startup PowerShell. The shortcut and script paths are valid and not disabled.
+A second issue affects cold model loading: this LM Studio backend rejects the
+helper's `--no-engine-config-file` flag. Manual loading without it succeeded.
+
+No startup settings, registration or helper code have been changed in this diagnosis.
+The proposed correction is to copy the existing settings unchanged into real Windows
+AppData from an unpackaged process, keep private ACLs, and remove only the unsupported
+model-load flag after approval. Retain the same single shortcut; do not re-enable or
+reinstall it blindly. Until corrected, use `npm run ai:companion` manually for voice.
+The real sign-in trial must follow the approved repair; it has not succeeded yet.
+
+Website: Worker `88d5b79d-41c1-4deb-8583-2d9f47c5f88b`, application source `55e1fe4`.
+The following sections retain the original activation/trial record.
+
+---
+
 # Grove startup assistant — controlled trial enabled
 
 The website remains published at Worker `aca0269d-9320-47c6-932e-f874f46b6cc9`,
