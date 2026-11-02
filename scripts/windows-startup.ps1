@@ -6,6 +6,7 @@ param(
   [switch]$StartModel,
   [string]$LmsPath=(Join-Path $env:USERPROFILE '.lmstudio\bin\lms.exe'),
   [switch]$NoOpen,
+  [ValidateSet('default','brave','opera')][string]$Browser='default',
   [string]$SandboxRoot=''
 )
 Set-StrictMode -Version Latest
@@ -69,11 +70,13 @@ switch ($Action) {
     if ($StartModel -and -not (Test-Path -LiteralPath $LmsPath -PathType Leaf)) { throw 'Supply a valid -LmsPath to lms.exe, or omit -StartModel.' }
     Set-PrivateDirectory
     $config=@{ version=1; autoConnect=[bool]$AutoConnect; startModel=[bool]$StartModel; lmsPath=[IO.Path]::GetFullPath($LmsPath) }
+    $config.browser=$Browser.ToLowerInvariant()
     if (Test-Path -LiteralPath $settings) {
       $previous=Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json
       if (-not $PSBoundParameters.ContainsKey('AutoConnect')) { $config.autoConnect=[bool]$previous.autoConnect }
       if (-not $PSBoundParameters.ContainsKey('StartModel')) { $config.startModel=[bool]$previous.startModel }
       if (-not $PSBoundParameters.ContainsKey('LmsPath')) { $config.lmsPath=$previous.lmsPath }
+      if (-not $PSBoundParameters.ContainsKey('Browser') -and $previous.PSObject.Properties.Name -contains 'browser') { $config.browser=$previous.browser }
     }
     [IO.File]::WriteAllText($settings,($config | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
     if ($Action -eq 'Enable') {

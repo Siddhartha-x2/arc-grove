@@ -38,6 +38,7 @@ import {
   Target,
   Clock3,
   Sparkles,
+  Mic,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
@@ -76,6 +77,11 @@ import DailyPilot, {
 import WeeklyPlanner from './weekly-planner';
 import InstallGrove from './install-grove';
 import LocalCoach from './local-coach';
+import {
+  applyVoiceProposal,
+  undoVoiceState,
+  type VoiceProposal,
+} from '@/lib/voice-commands';
 import {
   togglePilotTask,
   pilotState,
@@ -261,6 +267,8 @@ export default function Planner({
   const [undo, setUndo] = useState<TaskUndo | null>(null);
   const [homeTaskId, setHomeTaskId] = useState('');
   const [coachOpen, setCoachOpen] = useState(false);
+  const [voiceRevision, setVoiceRevision] = useState(0);
+  const [coachMode, setCoachMode] = useState<'advice' | 'talk'>('advice');
   const [coachStatus, setCoachStatus] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
@@ -295,6 +303,7 @@ export default function Planner({
       setExampleDate(data.showExample ? dateIST() : null);
       if (data.showExample) setFullDay(true);
       revision.current = data.revision;
+      setVoiceRevision(data.revision);
       setNotes(data.state.notes);
       setTimerMode(data.state.timer?.mode || 'focus');
       setFocusTask(data.state.timer?.task || '');
@@ -359,6 +368,7 @@ export default function Planner({
         };
         if (!response.ok) throw new Error(data.error);
         revision.current = data.revision;
+        setVoiceRevision(data.revision);
         if (
           Object.values(next.days).some((blocks) => blocks.length > 0) ||
           Object.values(next.routines).some((blocks) => blocks.length > 0)
@@ -822,6 +832,36 @@ export default function Planner({
       setZen(false);
     }
   };
+  const commitVoice = async (proposal: VoiceProposal) => {
+    const before = structuredClone(stateRef.current);
+    const appliedAt = Date.now();
+    if (proposal.kind === 'focus') completeLock.current = false;
+    const okay = await save(
+      (s) => applyVoiceProposal(s, proposal, revision.current, Date.now()),
+      'Your confirmed change was saved.',
+    );
+    if (!okay) return false as const;
+    const savedRevision = revision.current;
+    if (proposal.kind === 'focus') {
+      setTimerMode('focus');
+      setFocusTask(proposal.title);
+      setFocusSubject(stateRef.current.timer?.subjectId || '');
+      setFocusTopic('');
+      setDate(dateIST());
+      setView('focus');
+      setZen(false);
+    }
+    return {
+      undo: async () => {
+        if (revision.current !== savedRevision) return false;
+        return save(
+          (s) =>
+            undoVoiceState(before, s, proposal.kind, appliedAt, Date.now()),
+          'Voice change undone.',
+        );
+      },
+    };
+  };
   const postponeTask = (task: Task) => {
     void changeTask(task.id, true);
   };
@@ -1072,6 +1112,22 @@ export default function Planner({
           </div>
           <div className="topbar-right">
             <LocalCoach
+              mode={coachMode}
+              onModeChange={setCoachMode}
+              revision={voiceRevision}
+              onVoiceCommit={commitVoice}
+              onVoiceNavigate={(view, section) => {
+                navigate(view);
+                if (view === 'pilot' && section && section !== 'log')
+                  setPlannerSection(section);
+                if (view === 'insights' && section === 'log')
+                  setProgressSection('log');
+              }}
+              onVoicePlan={(days) => {
+                setPlannerSection('week');
+                setView('pilot');
+                setPlanningRequest({ days, id: Date.now() });
+              }}
               open={coachOpen}
               onOpenChange={setCoachOpen}
               onConnectionStatus={setCoachStatus}
@@ -1198,6 +1254,16 @@ export default function Planner({
                   {greeting}, {firstName}.
                 </strong>
                 <span>A little structure. A little more space.</span>{' '}
+                <button
+                  className="text-button voice-home-trigger"
+                  disabled={!ready || busy}
+                  onClick={() => {
+                    setCoachMode('talk');
+                    setCoachOpen(true);
+                  }}
+                >
+                  <Mic size={16} /> Talk to Grove
+                </button>
                 <button
                   className="secondary ux-plan-day"
                   disabled={!ready || busy}

@@ -116,13 +116,21 @@ export function coachContext(state: PlannerState, now: number): CoachContext {
 const endpoint = 'http://127.0.0.1:43177';
 type LoopbackInit = RequestInit & { targetAddressSpace: 'loopback' };
 export async function localRequest(
-  path: '/pair' | '/status' | '/recommend' | '/disconnect',
+  path:
+    | '/pair'
+    | '/status'
+    | '/recommend'
+    | '/disconnect'
+    | '/voice/status'
+    | '/voice/transcribe'
+    | '/voice/lease',
   init: RequestInit,
 ) {
   const r = await fetch(endpoint + path, {
     ...init,
     credentials: 'omit',
     mode: 'cors',
+    redirect: 'error',
     targetAddressSpace: 'loopback',
     signal: init.signal ?? AbortSignal.timeout(8000),
   } as LoopbackInit);

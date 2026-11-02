@@ -8,6 +8,36 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createCompanion } from './local-ai-companion.mjs';
 
 export const GROVE_ORIGIN = 'https://grove.studyhaven.workers.dev';
+export function browserExecutable(browser = 'default', env = process.env) {
+  if (typeof browser !== 'string')
+    throw new Error('Choose default, Brave or Opera.');
+  browser = browser.toLowerCase();
+  if (!['default', 'brave', 'opera'].includes(browser))
+    throw new Error('Choose default, Brave or Opera.');
+  if (browser === 'default') return null;
+  const candidates =
+    browser === 'brave'
+      ? [
+          env.LOCALAPPDATA &&
+            path.join(
+              env.LOCALAPPDATA,
+              'BraveSoftware/Brave-Browser/Application/brave.exe',
+            ),
+          env.ProgramFiles &&
+            path.join(
+              env.ProgramFiles,
+              'BraveSoftware/Brave-Browser/Application/brave.exe',
+            ),
+        ]
+      : [
+          env.LOCALAPPDATA &&
+            path.join(env.LOCALAPPDATA, 'Programs/Opera/opera.exe'),
+        ];
+  const executable = candidates.find((file) => file && fs.existsSync(file));
+  if (!executable)
+    throw new Error(`Install ${browser} or choose your default browser.`);
+  return executable;
+}
 const endpoint = 'http://127.0.0.1:43177';
 export function startupUrl(pair, now = Date.now()) {
   const hash = new URLSearchParams({
@@ -151,6 +181,7 @@ export async function runStartup({
   const open = async () => {
     await openBrowser(
       startupUrl(settings.autoConnect ? companion.startupPairing() : null),
+      settings.browser ?? 'default',
     );
     log('home_open_requested');
   };
@@ -227,9 +258,24 @@ if (
         dataDir,
         noOpen: process.argv.includes('--no-open'),
         noModelStart: process.argv.includes('--no-model-start'),
-        openBrowser: (url) => {
+        openBrowser: (url, browser) => {
           if (process.platform !== 'win32')
             throw new Error('Windows launcher required');
+          const executable = browserExecutable(browser);
+          if (executable)
+            return new Promise((resolve, reject) => {
+              const child = spawn(executable, [url], {
+                windowsHide: true,
+                shell: false,
+                detached: true,
+                stdio: 'ignore',
+              });
+              child.once('error', reject);
+              child.once('spawn', () => {
+                child.unref();
+                resolve();
+              });
+            });
           const env = { ...process.env, GROVE_STARTUP_URL: url };
           delete env.GROVE_LM_API_KEY;
           return new Promise((resolve, reject) => {

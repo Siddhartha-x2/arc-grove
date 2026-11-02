@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
+import { playSpeech } from '@/lib/voice-audio';
 import { readStartup, windowsLaptop } from '@/lib/startup';
-type Preferences = { enabled: boolean; automatic: boolean };
+type Preferences = { enabled: boolean; automatic: boolean; volume?: number };
 const defaults: Preferences = { enabled: false, automatic: false };
 function usePreferences(scope: string) {
   const key = `grove.voice.v1.${scope}`;
@@ -63,6 +64,20 @@ export function BriefingPreferences({ scope }: { scope: string }) {
         />{' '}
         Try reading once per day when the Windows launcher opens Grove
       </label>
+      <label>
+        Briefing volume{' '}
+        <input
+          type="range"
+          aria-label="Briefing volume"
+          min="0"
+          max="1"
+          step="0.1"
+          value={preferences.volume ?? 0.8}
+          onChange={(e) =>
+            update({ ...preferences, volume: Number(e.target.value) })
+          }
+        />
+      </label>
       <small>
         Windows only. The browser may require Replay first. Nothing speaks on
         mobile. Mute stops speech immediately.
@@ -85,23 +100,15 @@ export default function BriefingVoice({
       'idle' | 'starting' | 'speaking' | 'ended' | 'error'
     >('idle'),
     [error, setError] = useState('');
-  const current = useRef<SpeechSynthesisUtterance | null>(null),
-    timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const current = useRef<(() => void) | null>(null);
   const attempt = useRef(false),
     latest = useRef(text);
   useEffect(() => {
     latest.current = text;
   }, [text]);
   const stop = () => {
-    if (timer.current) clearTimeout(timer.current);
-    const speech = current.current;
-    if (speech) {
-      speech.onstart = null;
-      speech.onend = null;
-      speech.onerror = null;
-    }
+    current.current?.();
     current.current = null;
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   };
   useEffect(() => {
     queueMicrotask(() =>
@@ -116,45 +123,14 @@ export default function BriefingVoice({
   function speak() {
     stop();
     setError('');
-    setPhase('starting');
-    let started = false;
-    const failed = (message: string) => {
-      stop();
-      setPhase('error');
-      setError(message);
-    };
-    try {
-      const speech = new SpeechSynthesisUtterance(latest.current);
-      speech.rate = 0.95;
-      current.current = speech;
-      speech.onstart = () => {
-        started = true;
-        if (timer.current) clearTimeout(timer.current);
-        setPhase('speaking');
-      };
-      speech.onend = () => {
-        if (!started) {
-          failed('Audio did not start. Select Replay to try again.');
-          return;
-        }
-        stop();
-        setPhase('ended');
-      };
-      speech.onerror = () =>
-        failed(
-          'Voice did not play. Your browser or system may block audio. Select Replay, or read your briefing.',
-        );
-      timer.current = setTimeout(
-        () =>
-          failed(
-            'Voice did not start. Select Replay when your laptop is ready.',
-          ),
-        8000,
-      );
-      window.speechSynthesis.speak(speech);
-    } catch {
-      failed('Voice is unavailable. Your briefing is still on Home.');
-    }
+    current.current = playSpeech(
+      latest.current,
+      preferences.volume ?? 0.8,
+      (phase, message) => {
+        setPhase(phase);
+        if (message) setError(message);
+      },
+    );
   }
   const speakAtStartup = useEffectEvent(speak);
   useEffect(() => {

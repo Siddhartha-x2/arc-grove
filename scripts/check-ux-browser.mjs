@@ -213,10 +213,14 @@ try {
   page.setDefaultTimeout(15000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(now);
-  await page.addInitScript(() =>
+  await page.addInitScript(() => {
+    const native = window.speechSynthesis;
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
         cancel() {},
+        getVoices: () => native.getVoices(),
+        addEventListener: native.addEventListener.bind(native),
+        removeEventListener: native.removeEventListener.bind(native),
         speak(u) {
           window.__spoken = u.text;
           queueMicrotask(() => {
@@ -225,8 +229,8 @@ try {
           });
         },
       },
-    }),
-  );
+    });
+  });
   await page.goto(origin + '/welcome', { timeout: 90000 });
   await page
     .getByRole('textbox', { name: 'Email address' })
@@ -291,6 +295,7 @@ try {
   await capture(page, 'desktop-home');
   await capture(page, 'desktop-home-viewport', false);
   await page.getByRole('button', { name: 'Listen', exact: true }).click();
+  await page.waitForFunction(() => typeof window.__spoken === 'string');
   assert(
     (await page.evaluate(() => window.__spoken)).includes(
       'Good morning, Alex Morgan',

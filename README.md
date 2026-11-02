@@ -13,6 +13,10 @@ See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
 [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for the enabled controlled sign-in trial,
 and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
+The Voice Assistant v1.0 candidate is **local and undeployed**. See
+[VOICE_ASSISTANT.md](VOICE_ASSISTANT.md) for use, CPU speech setup, privacy,
+verification scope, browser results and remaining hardware checks.
+
 ## Startup assistant — controlled Windows trial enabled
 
 The approved phase is deployed and verified. This laptop now has one explicitly

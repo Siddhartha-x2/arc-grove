@@ -10,6 +10,7 @@ import './daily-pilot.css';
 import './grove-ux.css';
 import './local-coach.css';
 import './time-first.css';
+import './voice-assistant.css';
 import { themeScript } from '@/lib/theme';
 import { startupScript } from '@/lib/startup';
 import StartupBridge from './startup-bridge';

@@ -2,6 +2,7 @@
 import http from 'node:http';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { createSpeechEngine, voiceRoutes } from './local-speech.mjs';
 import {
   validCoachRequest,
   validateCoachAdvice,
@@ -59,6 +60,8 @@ export function createCompanion({
   timeoutMs = 90_000,
   startupControl,
 } = {}) {
+  const speech = createSpeechEngine();
+  const voiceRoute = voiceRoutes(speech);
   if (
     startupControl &&
     (!/^[\w-]{43}$/.test(startupControl.key || '') ||
@@ -262,16 +265,19 @@ export function createCompanion({
       for (const [key, session] of sessions)
         if (session.expires < Date.now()) {
           session.abort?.abort();
+          voiceRoute.revoke(key);
           sessions.delete(key);
         }
       if (sessions.size >= 4) {
         // A reload intentionally loses its memory-only token. Reclaim an idle
         // pairing instead of making the user wait for that abandoned token.
         const idle = [...sessions]
-          .filter(([, s]) => !s.abort)
+          .filter(([token, s]) => !s.abort && !voiceRoute.active(token))
           .sort((a, b) => a[1].expires - b[1].expires)[0];
-        if (idle) sessions.delete(idle[0]);
-        else {
+        if (idle) {
+          voiceRoute.revoke(idle[0]);
+          sessions.delete(idle[0]);
+        } else {
           json(429, {
             error:
               'Four local requests are active. Finish or cancel one before pairing.',
@@ -299,6 +305,7 @@ export function createCompanion({
       session.expires <= Date.now()
     ) {
       session?.abort?.abort();
+      voiceRoute.revoke(token);
       sessions.delete(token);
       json(401, {
         error: 'Connect Local AI again. Your temporary session expired.',
@@ -306,8 +313,10 @@ export function createCompanion({
       return;
     }
     session.expires = Date.now() + expiresIn;
+    if (await voiceRoute(req, res, token, json, session)) return;
     if (req.url === '/disconnect' && req.method === 'DELETE') {
       session.abort?.abort();
+      voiceRoute.revoke(token);
       sessions.delete(token);
       json(200, { disconnected: true });
       return;
@@ -489,6 +498,7 @@ export function createCompanion({
   server.headersTimeout = 10_000;
   server.maxConnections = 16;
   server.on('close', () => {
+    speech.close();
     for (const s of sessions.values()) s.abort?.abort();
     sessions.clear();
   });

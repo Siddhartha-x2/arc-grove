@@ -19,6 +19,9 @@ for (const name of [
   'local-ai',
   'startup',
   'briefing',
+  'voice-commands',
+  'voice-audio',
+  'local-connection',
 ]) {
   const source = fs.readFileSync(`lib/${name}.ts`, 'utf8');
   const code = ts

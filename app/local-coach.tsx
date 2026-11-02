@@ -17,6 +17,9 @@ import {
 } from '@/components/ui/dialog';
 import { type PlannerState, type Task } from '@/lib/planner';
 import { coachContext, localRequest, askCoach } from '@/lib/local-ai';
+import { setLocalToken } from '@/lib/local-connection';
+import VoiceAssistant, { type VoiceCommit } from './voice-assistant';
+import type { VoiceResult } from '@/lib/voice-commands';
 import { readStartup, consumeStartupCode, windowsLaptop } from '@/lib/startup';
 import type {
   CoachAdvice,
@@ -46,6 +49,12 @@ export default function LocalCoach({
   onEdit,
   onPlan,
   onConnectionStatus,
+  mode,
+  onModeChange,
+  revision,
+  onVoiceCommit,
+  onVoiceNavigate,
+  onVoicePlan,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -57,6 +66,15 @@ export default function LocalCoach({
   onEdit: (task: Task) => void;
   onPlan: () => void;
   onConnectionStatus: (message: string) => void;
+  mode: 'advice' | 'talk';
+  onModeChange: (mode: 'advice' | 'talk') => void;
+  revision: number;
+  onVoiceCommit: VoiceCommit;
+  onVoiceNavigate: (
+    view: NonNullable<VoiceResult['navigate']>,
+    section?: VoiceResult['section'],
+  ) => void;
+  onVoicePlan: (days: 1 | 7) => void;
 }) {
   const [paired, setPaired] = useState(false),
     [mobile, setMobile] = useState(false),
@@ -90,6 +108,7 @@ export default function LocalCoach({
       abort.current?.abort();
       autoAbort.current?.abort();
       token.current = '';
+      setLocalToken('');
     };
   }, []);
   const cancel = () => {
@@ -156,6 +175,7 @@ export default function LocalCoach({
           return;
         }
         token.current = pair.token;
+        setLocalToken(pair.token);
         setPaired(true);
         consumeStartupCode();
         setCode('');
@@ -167,6 +187,7 @@ export default function LocalCoach({
         setStatus(null);
         if (e instanceof Error && /expired/.test(e.message)) {
           token.current = '';
+          setLocalToken('');
           setPaired(false);
         }
       }
@@ -235,6 +256,7 @@ export default function LocalCoach({
     cancel();
     const previous = token.current;
     token.current = '';
+    setLocalToken('');
     setPaired(false);
     setStatus(null);
     setAdvice(null);
@@ -289,6 +311,7 @@ export default function LocalCoach({
           setStatus(null);
           if (/expired/.test(e.message)) {
             token.current = '';
+            setLocalToken('');
             setPaired(false);
           }
         }
@@ -350,7 +373,10 @@ export default function LocalCoach({
         className="text-button coach-trigger"
         aria-label="Local Coach"
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          onModeChange('advice');
+          setOpen(true);
+        }}
       >
         <Sparkles size={15} /> <span>Local Coach</span>
       </button>
@@ -358,337 +384,380 @@ export default function LocalCoach({
         <DialogContent className="editor-dialog coach-dialog">
           {context && (
             <>
-              <DialogHeader>
+              <DialogHeader className={mode === 'talk' ? 'sr-only' : undefined}>
                 <p className="eyebrow">DAILYPILOT · OPTIONAL LOCAL AI</p>
-                <DialogTitle>A little clarity for your next step.</DialogTitle>
+                <DialogTitle>
+                  {mode === 'talk'
+                    ? 'Talk to Grove.'
+                    : 'A little clarity for your next step.'}
+                </DialogTitle>
                 <DialogDescription>
                   Advice from your laptop. Your tasks stay in your hands.
                 </DialogDescription>
               </DialogHeader>
-              <div className="coach-status" aria-live="polite">
-                <span
-                  className={
-                    status?.state === 'ready'
-                      ? 'coach-dot connected'
-                      : 'coach-dot'
-                  }
+              <fieldset className="voice-tabs" aria-label="Coach mode">
+                <button
+                  className="text-button"
+                  aria-pressed={mode === 'advice'}
+                  onClick={() => onModeChange('advice')}
+                >
+                  Advice & connection
+                </button>
+                <button
+                  className="text-button"
+                  aria-pressed={mode === 'talk'}
+                  onClick={() => onModeChange('talk')}
+                >
+                  Talk to Grove
+                </button>
+              </fieldset>
+              {mode === 'talk' && (
+                <VoiceAssistant
+                  state={state}
+                  revision={revision}
+                  now={now}
+                  disabled={disabled}
+                  mobile={mobile}
+                  onCommit={onVoiceCommit}
+                  onNavigate={(view, section) => {
+                    changeOpen(false);
+                    onVoiceNavigate(view, section);
+                  }}
+                  onPlan={(days) => {
+                    changeOpen(false);
+                    onVoicePlan(days);
+                  }}
                 />
-                <div>
-                  <strong>
-                    {status?.state === 'ready'
-                      ? `${status.model!.name} · ${status.model!.quantization}`
-                      : 'Local AI is not connected'}
-                  </strong>
-                  <small>
-                    {status
-                      ? `${statusMessage[status.state]} · checked ${new Date(status.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                      : 'DailyPilot’s usual recommendations are always available.'}
-                  </small>
-                </div>
-                {paired && (
-                  <button className="text-button" onClick={disconnect}>
-                    Disconnect
-                  </button>
-                )}
-              </div>
-              {mobile ? (
-                <div className="coach-fallback">
-                  <h3>Your laptop’s Coach, when you need it.</h3>
-                  <p>
-                    Local AI connects to LM Studio on your Windows laptop. On
-                    your phone, use DailyPilot and your reviewed weekly plan as
-                    usual.
-                  </p>
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      changeOpen(false);
-                      onPlan();
-                    }}
-                  >
-                    Plan with DailyPilot <ArrowRight size={14} />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {status?.state !== 'ready' && (
-                    <section className="coach-connect">
-                      <details>
-                        <summary>Set up the laptop connection</summary>
-                        <ol>
-                          <li>
-                            Load Qwen3.5 9B in LM Studio. Start its server on
-                            port 1235 with network serving off.
-                          </li>
-                          <li>
-                            From the Grove project terminal, run{' '}
-                            <code>npm run ai:companion</code> using Node 24.
-                          </li>
-                          <li>
-                            Enter the one-time code shown there. Allow loopback
-                            access only when you choose Connect.
-                          </li>
-                        </ol>
-                        <p>
-                          No LM Studio CORS change or public tunnel is needed.
-                        </p>
-                      </details>
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void connect();
-                        }}
-                      >
-                        {!paired && (
-                          <label>
-                            Pairing code
-                            <input
-                              aria-label="Local AI pairing code"
-                              inputMode="numeric"
-                              autoComplete="off"
-                              maxLength={8}
-                              value={code}
-                              onChange={(e) =>
-                                setCode(e.target.value.replace(/\D/g, ''))
-                              }
-                              placeholder="8-digit code"
-                            />
-                          </label>
-                        )}
-                        <button
-                          className="secondary"
-                          disabled={
-                            connecting || (!paired && code.length !== 8)
-                          }
-                        >
-                          <Plug size={15} />
-                          {connecting
-                            ? 'Connecting…'
-                            : paired
-                              ? 'Check connection'
-                              : 'Connect Local AI'}
-                        </button>
-                      </form>
-                    </section>
+              )}
+              <div hidden={mode === 'talk'}>
+                <div className="coach-status" aria-live="polite">
+                  <span
+                    className={
+                      status?.state === 'ready'
+                        ? 'coach-dot connected'
+                        : 'coach-dot'
+                    }
+                  />
+                  <div>
+                    <strong>
+                      {status?.state === 'ready'
+                        ? `${status.model!.name} · ${status.model!.quantization}`
+                        : 'Local AI is not connected'}
+                    </strong>
+                    <small>
+                      {status
+                        ? `${statusMessage[status.state]} · checked ${new Date(status.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : 'DailyPilot’s usual recommendations are always available.'}
+                    </small>
+                  </div>
+                  {paired && (
+                    <button className="text-button" onClick={disconnect}>
+                      Disconnect
+                    </button>
                   )}
-                  {status?.state === 'ready' && (
-                    <>
-                      <form
-                        className="coach-request"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          void recommend();
-                        }}
-                      >
-                        <div className="coach-fields">
-                          <label>
-                            Help me
-                            <select
-                              aria-label="Coach request"
-                              value={intent}
-                              onChange={(e) => {
-                                setIntent(e.target.value as CoachIntent);
-                                setAdvice(null);
-                              }}
-                              disabled={working}
-                            >
-                              <option value="next">
-                                Choose what to do next
-                              </option>
-                              <option value="plan">
-                                Plan my available time
-                              </option>
-                              <option value="breakdown">
-                                Break down a goal
-                              </option>
-                              <option value="review">Review my week</option>
-                            </select>
-                          </label>
-                          <label>
-                            Time budget
-                            <input
-                              aria-label="Coach time budget"
-                              type="number"
-                              min={5}
-                              max={240}
-                              step={5}
-                              value={minutes}
-                              disabled={working}
-                              onChange={(e) =>
-                                setMinutes(Number(e.target.value))
-                              }
-                            />
-                            <small>minutes</small>
-                          </label>
-                        </div>
-                        <label>
-                          Anything to consider?{' '}
-                          <span className="coach-optional">Optional</span>
-                          <input
-                            aria-label="Coach question"
-                            maxLength={260}
-                            placeholder="Keep it light, or choose a goal to work on…"
-                            value={question}
-                            disabled={working}
-                            onChange={(e) => setQuestion(e.target.value)}
-                          />
-                        </label>
-                        <details className="coach-context">
-                          <summary>Review what stays on your laptop</summary>
+                </div>
+                {mobile ? (
+                  <div className="coach-fallback">
+                    <h3>Your laptop’s Coach, when you need it.</h3>
+                    <p>
+                      Local AI connects to LM Studio on your Windows laptop. On
+                      your phone, use DailyPilot and your reviewed weekly plan
+                      as usual.
+                    </p>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        changeOpen(false);
+                        onPlan();
+                      }}
+                    >
+                      Plan with DailyPilot <ArrowRight size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {status?.state !== 'ready' && (
+                      <section className="coach-connect">
+                        <details>
+                          <summary>Set up the laptop connection</summary>
+                          <ol>
+                            <li>
+                              Load Qwen3.5 9B in LM Studio. Start its server on
+                              port 1235 with network serving off.
+                            </li>
+                            <li>
+                              From the Grove project terminal, run{' '}
+                              <code>npm run ai:companion</code> using Node 24.
+                            </li>
+                            <li>
+                              Enter the one-time code shown there. Allow
+                              loopback access only when you choose Connect.
+                            </li>
+                          </ol>
                           <p>
-                            Only on Ask: up to 12 open tasks, 6 goals, upcoming
-                            events, this week’s logged study and recent task
-                            actions, availability and planning preferences.
-                            Account details and private notes are excluded.
-                          </p>
-                          <p>
-                            Today: {context!.energy} energy ·{' '}
-                            {context!.availableMinutes} estimated free minutes
-                            from your planning settings.{' '}
-                            {state.dailyPilot?.preferences
-                              ? ''
-                              : 'Default availability is in use; set your own in Planner.'}
-                          </p>
-                          <ul>
-                            {context!.tasks.map((t) => (
-                              <li key={t.id}>
-                                {t.title} · due {t.due}
-                              </li>
-                            ))}
-                          </ul>
-                          <p>
-                            This week: {context!.week.loggedMinutes} recorded
-                            minutes · {context!.week.completedTasks} completed
-                            tasks · {context!.week.postponements} postponements.
+                            No LM Studio CORS change or public tunnel is needed.
                           </p>
                         </details>
-                        <div className="coach-request-actions">
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void connect();
+                          }}
+                        >
+                          {!paired && (
+                            <label>
+                              Pairing code
+                              <input
+                                aria-label="Local AI pairing code"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                maxLength={8}
+                                value={code}
+                                onChange={(e) =>
+                                  setCode(e.target.value.replace(/\D/g, ''))
+                                }
+                                placeholder="8-digit code"
+                              />
+                            </label>
+                          )}
                           <button
-                            className="primary"
+                            className="secondary"
                             disabled={
-                              working ||
-                              disabled ||
-                              !Number.isInteger(minutes) ||
-                              minutes < 5 ||
-                              minutes > 240
+                              connecting || (!paired && code.length !== 8)
                             }
                           >
-                            <Sparkles size={15} /> Ask local Coach
+                            <Plug size={15} />
+                            {connecting
+                              ? 'Connecting…'
+                              : paired
+                                ? 'Check connection'
+                                : 'Connect Local AI'}
                           </button>
-                          {working && (
-                            <button
-                              type="button"
-                              className="text-button"
-                              onClick={() => {
-                                cancel();
-                                setNotice('Cancelled. Nothing was changed.');
-                              }}
-                            >
-                              Cancel request
-                            </button>
-                          )}
-                        </div>
-                      </form>
-                      {working && (
-                        <output className="coach-loading">
-                          <LoaderCircle size={15} className="spinning" />
-                          {progress}
-                        </output>
-                      )}
-                    </>
-                  )}
-                  {advice && (
-                    <section
-                      className="coach-answer"
-                      aria-label="Local Coach recommendation"
-                    >
-                      <p>{advice.summary}</p>
-                      {advice.actions.map((a, i) => (
-                        <article key={i}>
-                          <div className="coach-action-heading">
-                            <h3>{a.title}</h3>
-                            <span>{a.minutes} min</span>
+                        </form>
+                      </section>
+                    )}
+                    {status?.state === 'ready' && (
+                      <>
+                        <form
+                          className="coach-request"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void recommend();
+                          }}
+                        >
+                          <div className="coach-fields">
+                            <label>
+                              Help me
+                              <select
+                                aria-label="Coach request"
+                                value={intent}
+                                onChange={(e) => {
+                                  setIntent(e.target.value as CoachIntent);
+                                  setAdvice(null);
+                                }}
+                                disabled={working}
+                              >
+                                <option value="next">
+                                  Choose what to do next
+                                </option>
+                                <option value="plan">
+                                  Plan my available time
+                                </option>
+                                <option value="breakdown">
+                                  Break down a goal
+                                </option>
+                                <option value="review">Review my week</option>
+                              </select>
+                            </label>
+                            <label>
+                              Time budget
+                              <input
+                                aria-label="Coach time budget"
+                                type="number"
+                                min={5}
+                                max={240}
+                                step={5}
+                                value={minutes}
+                                disabled={working}
+                                onChange={(e) =>
+                                  setMinutes(Number(e.target.value))
+                                }
+                              />
+                              <small>minutes</small>
+                            </label>
                           </div>
-                          <p>{a.reason}</p>
-                          {a.steps.length > 0 && (
-                            <ol>
-                              {a.steps.map((s, j) => (
-                                <li key={j}>{s}</li>
+                          <label>
+                            Anything to consider?{' '}
+                            <span className="coach-optional">Optional</span>
+                            <input
+                              aria-label="Coach question"
+                              maxLength={260}
+                              placeholder="Keep it light, or choose a goal to work on…"
+                              value={question}
+                              disabled={working}
+                              onChange={(e) => setQuestion(e.target.value)}
+                            />
+                          </label>
+                          <details className="coach-context">
+                            <summary>Review what stays on your laptop</summary>
+                            <p>
+                              Only on Ask: up to 12 open tasks, 6 goals,
+                              upcoming events, this week’s logged study and
+                              recent task actions, availability and planning
+                              preferences. Account details and private notes are
+                              excluded.
+                            </p>
+                            <p>
+                              Today: {context!.energy} energy ·{' '}
+                              {context!.availableMinutes} estimated free minutes
+                              from your planning settings.{' '}
+                              {state.dailyPilot?.preferences
+                                ? ''
+                                : 'Default availability is in use; set your own in Planner.'}
+                            </p>
+                            <ul>
+                              {context!.tasks.map((t) => (
+                                <li key={t.id}>
+                                  {t.title} · due {t.due}
+                                </li>
                               ))}
-                            </ol>
-                          )}
-                          <div className="coach-actions">
-                            {a.taskId ? (
-                              <>
-                                <button
-                                  className="primary"
-                                  disabled={disabled}
-                                  onClick={() => act(a, 'focus')}
-                                >
-                                  <Play size={14} /> Start Focus
-                                </button>
+                            </ul>
+                            <p>
+                              This week: {context!.week.loggedMinutes} recorded
+                              minutes · {context!.week.completedTasks} completed
+                              tasks · {context!.week.postponements}{' '}
+                              postponements.
+                            </p>
+                          </details>
+                          <div className="coach-request-actions">
+                            <button
+                              className="primary"
+                              disabled={
+                                working ||
+                                disabled ||
+                                !Number.isInteger(minutes) ||
+                                minutes < 5 ||
+                                minutes > 240
+                              }
+                            >
+                              <Sparkles size={15} /> Ask local Coach
+                            </button>
+                            {working && (
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() => {
+                                  cancel();
+                                  setNotice('Cancelled. Nothing was changed.');
+                                }}
+                              >
+                                Cancel request
+                              </button>
+                            )}
+                          </div>
+                        </form>
+                        {working && (
+                          <output className="coach-loading">
+                            <LoaderCircle size={15} className="spinning" />
+                            {progress}
+                          </output>
+                        )}
+                      </>
+                    )}
+                    {advice && (
+                      <section
+                        className="coach-answer"
+                        aria-label="Local Coach recommendation"
+                      >
+                        <p>{advice.summary}</p>
+                        {advice.actions.map((a, i) => (
+                          <article key={i}>
+                            <div className="coach-action-heading">
+                              <h3>{a.title}</h3>
+                              <span>{a.minutes} min</span>
+                            </div>
+                            <p>{a.reason}</p>
+                            {a.steps.length > 0 && (
+                              <ol>
+                                {a.steps.map((s, j) => (
+                                  <li key={j}>{s}</li>
+                                ))}
+                              </ol>
+                            )}
+                            <div className="coach-actions">
+                              {a.taskId ? (
+                                <>
+                                  <button
+                                    className="primary"
+                                    disabled={disabled}
+                                    onClick={() => act(a, 'focus')}
+                                  >
+                                    <Play size={14} /> Start Focus
+                                  </button>
+                                  <button
+                                    className="secondary"
+                                    disabled={disabled}
+                                    onClick={() => act(a, 'choose')}
+                                  >
+                                    Use on Home
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   className="secondary"
                                   disabled={disabled}
-                                  onClick={() => act(a, 'choose')}
+                                  onClick={() => act(a, 'edit')}
                                 >
-                                  Use on Home
+                                  Review draft task
                                 </button>
-                              </>
-                            ) : (
+                              )}
                               <button
-                                className="secondary"
+                                className="text-button"
                                 disabled={disabled}
                                 onClick={() => act(a, 'edit')}
                               >
-                                Review draft task
+                                Modify
                               </button>
-                            )}
-                            <button
-                              className="text-button"
-                              disabled={disabled}
-                              onClick={() => act(a, 'edit')}
-                            >
-                              Modify
-                            </button>
-                          </div>
-                        </article>
-                      ))}
-                      <div className="coach-actions">
-                        <button
-                          className="text-button"
-                          disabled={working}
-                          onClick={() => recommend(true)}
-                        >
-                          Different approach
-                        </button>
-                        <button
-                          className="text-button"
-                          onClick={() => {
-                            setAdvice(null);
-                            setNotice(
-                              'Recommendation dismissed. Nothing was changed.',
-                            );
-                          }}
-                        >
-                          Reject
-                        </button>
-                      </div>
-                      <small>
-                        AI advice can miss details. Draft tasks need your review
-                        and Save. Focus uses your existing timer preferences;
-                        suggested durations do not change them.
-                      </small>
-                    </section>
-                  )}
-                </>
-              )}
-              {error && (
-                <p role="alert" className="coach-error">
-                  {error} Your normal DailyPilot recommendations are unchanged.
-                </p>
-              )}
-              {notice && <output className="coach-notice">{notice}</output>}
+                            </div>
+                          </article>
+                        ))}
+                        <div className="coach-actions">
+                          <button
+                            className="text-button"
+                            disabled={working}
+                            onClick={() => recommend(true)}
+                          >
+                            Different approach
+                          </button>
+                          <button
+                            className="text-button"
+                            onClick={() => {
+                              setAdvice(null);
+                              setNotice(
+                                'Recommendation dismissed. Nothing was changed.',
+                              );
+                            }}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                        <small>
+                          AI advice can miss details. Draft tasks need your
+                          review and Save. Focus uses your existing timer
+                          preferences; suggested durations do not change them.
+                        </small>
+                      </section>
+                    )}
+                  </>
+                )}
+                {error && (
+                  <p role="alert" className="coach-error">
+                    {error} Your normal DailyPilot recommendations are
+                    unchanged.
+                  </p>
+                )}
+                {notice && <output className="coach-notice">{notice}</output>}
+              </div>
             </>
           )}
         </DialogContent>
