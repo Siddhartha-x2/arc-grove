@@ -4,19 +4,19 @@ A personal study workspace with the original Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-Grove Time-first was approved, deployed and verified on November 2, 2026.
+Grove startup assistant was approved, deployed and verified on November 2, 2026.
 Live address: https://grove.studyhaven.workers.dev
-Production Worker version: `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c` (100% traffic).
-Application source commit: `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
-Rollback: previous verified Local Coach version `3500f8bd-c305-49ed-ab02-583e3299164f`.
+Production Worker version: `aca0269d-9320-47c6-932e-f874f46b6cc9` (100% traffic).
+Application source commit: `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
+Rollback: previous verified Time-first version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`.
 See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
 [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for optional sign-in startup (not installed),
 and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
-## Startup assistant candidate — approval pending
+## Startup assistant — Windows activation pending
 
-The next phase is implemented locally and is **not deployed or enabled in Windows**.
-It preserves Time-first and the original clock/themes. The candidate adds a
+The approved phase is **deployed and verified; automatic Windows startup is not enabled**.
+It preserves Time-first and the original clock/themes. The release adds a
 user-only startup controller, single-instance companion supervision, optional
 short-lived automatic pairing, compact saved-data briefing, optional daily voice,
 and a public-only offline reconnect screen. No schema or cloud resource changes.

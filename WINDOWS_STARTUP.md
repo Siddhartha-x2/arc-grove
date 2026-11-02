@@ -1,9 +1,9 @@
-# Grove startup assistant — candidate, not enabled
+# Grove startup assistant — activation pending
 
-The Time-first production release remains `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`,
-application source `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
-This new phase is prepared locally. Publishing it and enabling actual Windows
-startup both require the owner's approval. No real startup entry was installed.
+The website is published and verified at Worker version `aca0269d-9320-47c6-932e-f874f46b6cc9`,
+application source `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`. **Actual Windows startup remains off.**
+Installation, companion crash recovery and removal were reverified in isolated
+workspace fixtures. Real sign-in activation requires separate owner approval.
 
 ## Before setup
 
@@ -14,6 +14,32 @@ startup both require the owner's approval. No real startup entry was installed.
 - Disable other Grove/PWA startup shortcuts or older scheduled tasks before using
   this launcher, so Windows does not open Grove twice. The launcher does not delete
   entries belonging to other startup methods.
+
+## Prepared real sign-in trial — not activated
+
+Proposed setup, only after separate approval, from this project folder:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Enable -AutoConnect -StartModel
+```
+
+At the next sign-in, one user Startup shortcut runs the hidden PowerShell
+supervisor and one Node companion on **127.0.0.1:43177**, then opens Grove Home
+in your default browser. It checks LM Studio on **127.0.0.1:1235**. With StartModel
+approved, it attempts the existing CLI's server start and Qwen load only when
+needed; it does not install another daemon, change LAN/CORS settings, or load a
+second LLM alongside one already loaded. Grove uses the saved account session or
+asks you to sign in. Browser loopback permission may need one explicit grant.
+No AI inference or saved-task changes happen merely from starting the laptop.
+Voice remains governed by your separate device preference and browser policy.
+
+Once enabled, the owner initiates sign-out/sign-in when ready. This deployment did
+not sign out, restart Windows, install the shortcut, or modify startup settings.
+Check that one Grove window appears, one companion listens on loopback, the Qwen
+instance count stays one, Home loads the saved briefing, and a deliberately chosen
+Focus/task change persists. Then verify Stop and Disable; Uninstall is available
+without deleting Grove data or LM Studio. Cold LM runtime startup still needs this
+real trial; normal Grove works if the CLI/runtime is unavailable.
 
 ## Manual trial, without automatic startup
 

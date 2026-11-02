@@ -1,7 +1,7 @@
 # Grove v1.2 — optional DailyPilot Local Coach
 
 Historical v1.2 release, verified live on November 2, 2026.
-The current Time-first release preserves this integration and reverified real
+The current Grove release preserves this integration and reverified real
 Qwen, approval-only saves and unavailable-model/mobile fallbacks. See [README.md](README.md)
 for the active Worker version, application source and rollback target.
 Worker `grove`: `3500f8bd-c305-49ed-ab02-583e3299164f` at 100% traffic.
@@ -10,10 +10,10 @@ Windows startup is **not installed**; see [WINDOWS_STARTUP.md](WINDOWS_STARTUP.m
 Baseline: production Worker `grove`, version `50b76a89-29d5-42f1-8e30-8e109029d808`
 at 100% traffic, application source `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 The existing Worker, D1 `grove-db`, authentication and optimistic revision API are unchanged.
-An unpublished startup-assistant candidate adds an explicit opt-in launcher handoff.
+The published startup assistant adds an explicit opt-in launcher handoff; Windows activation remains off.
 Only that short-lived handoff can pair/check model readiness automatically; ordinary
 visits still make no loopback requests. No model inference or task edits happen at
-startup. See WINDOWS_STARTUP.md for the candidate's approval and security boundaries.
+startup. See WINDOWS_STARTUP.md for the separate activation approval and security boundaries.
 No dependencies, migrations, new cloud resources, existing-user data writes or secret changes.
 Intentional disposable production test records were created and removed.
 

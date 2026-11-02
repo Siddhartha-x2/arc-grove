@@ -1,9 +1,10 @@
-# Startup assistant candidate review
+# Startup assistant release verification
 
-Implemented locally. **Not deployed. Actual Windows startup is not enabled.**
-Publishing and enabling Windows startup require separate owner approval.
+Approved, published and verified on November 2, 2026. Worker `aca0269d-9320-47c6-932e-f874f46b6cc9`
+receives 100% of traffic; application source `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
+**Actual Windows startup is not enabled; activation requires separate approval.**
 
-Production remains Worker `grove`, version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`
+The pre-deployment baseline was Worker `grove`, version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`
 at 100%, application source `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
 The original live clock, five themes, navigation, tasks/planner/focus and real Qwen
 Coach were verified before editing. Baseline test accounts were removed.
@@ -50,9 +51,22 @@ actual built assets. No security-disabling browser flags were used.
 Original `app/clock.tsx`, `app/themes.css`, `lib/theme.ts`, planner API and Cloudflare
 configuration pass their preservation hashes. No migrations, dependencies, new
 Worker/database, authentication secret changes, or existing-production-planner
-writes were introduced. Six existing accounts/planner identities remain. A live
-planner revision advanced 495 → 497 during review; those concurrent records were
-left intact, not overwritten to match the earlier snapshot.
+writes were introduced. Six existing accounts/planner identities remain. During candidate preparation, a live planner revision advanced 495 → 497; those
+concurrent records were left intact. This deployment used a fresh snapshot: all
+six existing account/planner metadata records matched afterward; no schema or
+secret-binding changes and no remaining test accounts.
+
+## Production verification
+
+Live auth/secure cookies, desktop/mobile navigation, dynamic clock/editing, all
+five themes, task actions/Undo, planner/calendar, focus and cross-session data
+passed. Real Qwen advice, explicit saves, unavailable-model fallback, startup
+handoff/readiness/crash reconnect, personalized briefing and voice-control fixtures
+passed. The live public-only offline cache, fragment scrubbing and online recovery
+also passed under the production HTTPS certificate. No uncaught browser errors
+were found in the tested flows. Five disposable production accounts were removed.
+Rollback to the verified Time-first version remains available; no rollback was needed.
+Ignored `work/startup-publish-*` artifacts record this release and its audit.
 
 ## Review artifacts
 
@@ -80,6 +94,6 @@ Cloud login/saves need internet; only the public reconnect page is cached. Mobil
 testing used Chrome device emulation. No Windows credential store or offline
 private planner replica was added.
 
-Recommended next milestone: after approval, publish with the existing Worker,
-enable only the chosen startup options, and perform one real Windows sign-in
+Recommended next milestone: after separate approval, enable only the chosen
+startup options and perform one real Windows sign-in
 trial using the owner's usual browser/profile and output device.
