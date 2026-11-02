@@ -10,12 +10,14 @@ Production Worker version: `aca0269d-9320-47c6-932e-f874f46b6cc9` (100% traffic)
 Application source commit: `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
 Rollback: previous verified Time-first version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`.
 See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
-[WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for optional sign-in startup (not installed),
+[WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for the enabled controlled sign-in trial,
 and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
-## Startup assistant — Windows activation pending
+## Startup assistant — controlled Windows trial enabled
 
-The approved phase is **deployed and verified; automatic Windows startup is not enabled**.
+The approved phase is deployed and verified. This laptop now has one explicitly
+approved per-user startup shortcut with AutoConnect and StartModel; the real
+sign-in/speaker trial is pending. No Windows service or admin task was installed.
 It preserves Time-first and the original clock/themes. The release adds a
 user-only startup controller, single-instance companion supervision, optional
 short-lived automatic pairing, compact saved-data briefing, optional daily voice,

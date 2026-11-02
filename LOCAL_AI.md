@@ -6,11 +6,12 @@ Qwen, approval-only saves and unavailable-model/mobile fallbacks. See [README.md
 for the active Worker version, application source and rollback target.
 Worker `grove`: `3500f8bd-c305-49ed-ab02-583e3299164f` at 100% traffic.
 Application source: `2073489bb3af48e4dbcd6d6b75608c4ad50c3fd5`.
-Windows startup is **not installed**; see [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md).
+The single per-user Windows startup shortcut is enabled for the approved controlled
+trial; real sign-in/speaker checks are pending. See [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md).
 Baseline: production Worker `grove`, version `50b76a89-29d5-42f1-8e30-8e109029d808`
 at 100% traffic, application source `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 The existing Worker, D1 `grove-db`, authentication and optimistic revision API are unchanged.
-The published startup assistant adds an explicit opt-in launcher handoff; Windows activation remains off.
+The published startup assistant adds an explicit opt-in launcher handoff; Windows activation is now enabled only on this laptop for the separately approved trial.
 Only that short-lived handoff can pair/check model readiness automatically; ordinary
 visits still make no loopback requests. No model inference or task edits happen at
 startup. See WINDOWS_STARTUP.md for the separate activation approval and security boundaries.

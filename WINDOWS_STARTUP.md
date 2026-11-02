@@ -1,9 +1,58 @@
-# Grove startup assistant — activation pending
+# Grove startup assistant — controlled trial enabled
 
-The website is published and verified at Worker version `aca0269d-9320-47c6-932e-f874f46b6cc9`,
-application source `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`. **Actual Windows startup remains off.**
-Installation, companion crash recovery and removal were reverified in isolated
-workspace fixtures. Real sign-in activation requires separate owner approval.
+The website remains published at Worker `aca0269d-9320-47c6-932e-f874f46b6cc9`,
+application source `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
+The owner separately approved and enabled **one per-user Startup shortcut with
+AutoConnect and StartModel** on November 2, 2026. Private settings, shortcut target,
+loopback listener, duplicate prevention, a controlled companion crash/recovery and
+intentional Stop were verified using the real user configuration. The preflight
+opened no browser, accessed no tasks, and left the companion stopped. Qwen remained
+one loaded instance on 127.0.0.1:1235. No Windows service or admin task was installed.
+**The actual sign-out/sign-in and laptop-speaker trial are still pending.**
+
+## Run the real trial now
+
+1. Your default HTTPS browser is **Brave**. In that same Brave profile, open
+   https://grove.studyhaven.workers.dev and sign in to your existing Grove account.
+   For voice, open Settings → Keep Grove on your laptop → Voice on this device;
+   enable voice and the once-per-day startup attempt. Select laptop speakers and
+   unmute them. Manual Listen/Replay also counts as that day's automatic attempt.
+2. Save work and close old Grove tabs. Sign out of Windows, then sign in again
+   when ready. This setup does not sign out or restart Windows for you.
+3. Expect one automatically opened Grove Home and one companion on 127.0.0.1:43177.
+   Allow Grove's loopback/local-network request in Brave if prompted. Confirm your
+   actual account's tasks/priorities; no new account or repeated goal setup is needed.
+4. Allow up to three minutes for the readiness check. Confirm Local Coach is ready
+   and LM Studio shows one Qwen instance at port 1235. If needed, use Check connection.
+   Expired/lost handoffs can be refreshed with Action Open. Cold LM runtime startup
+   is not proven yet; report Diagnose output if it cannot start.
+5. Listen for the briefing, or press Listen/Replay. Browser audio policy and the
+   once-per-day guard can prevent another automatic playback; that is not a silent
+   success. Check the laptop speakers yourself; no physical audio recording was made.
+6. Use Diagnose for listener/state checks. To test a deliberate restart, close the
+   old Grove tab, use Stop then Run. Calling Run while already running must not
+   add another companion. Open gives a new pairing handoff after a service restart.
+   Do not indiscriminately terminate other Node/model processes.
+
+From this project folder, the commands below use only your managed companion:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Diagnose
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Stop
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Run
+```
+
+**If a critical check fails:** Disable removes the sign-in shortcut; Stop ends the
+current managed companion. Neither affects Grove data or stops LM Studio.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Disable
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Stop
+```
+
+Without any script, Win+R → `shell:startup` → delete **Grove Intelligent Startup**
+also disables future launches. Action Uninstall removes this launcher's settings
+as well, without deleting cloud data, repository files, or model installations.
 
 ## Before setup
 
@@ -15,9 +64,9 @@ workspace fixtures. Real sign-in activation requires separate owner approval.
   this launcher, so Windows does not open Grove twice. The launcher does not delete
   entries belonging to other startup methods.
 
-## Prepared real sign-in trial — not activated
+## Approved sign-in configuration
 
-Proposed setup, only after separate approval, from this project folder:
+The approved configuration was enabled with this command; do not repeat it just to test sign-in:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Enable -AutoConnect -StartModel
@@ -33,8 +82,8 @@ asks you to sign in. Browser loopback permission may need one explicit grant.
 No AI inference or saved-task changes happen merely from starting the laptop.
 Voice remains governed by your separate device preference and browser policy.
 
-Once enabled, the owner initiates sign-out/sign-in when ready. This deployment did
-not sign out, restart Windows, install the shortcut, or modify startup settings.
+The owner initiates sign-out/sign-in when ready. The separate approved activation
+installed the shortcut; neither deployment nor activation signed out or restarted Windows.
 Check that one Grove window appears, one companion listens on loopback, the Qwen
 instance count stays one, Home loads the saved briefing, and a deliberately chosen
 Focus/task change persists. Then verify Stop and Disable; Uninstall is available

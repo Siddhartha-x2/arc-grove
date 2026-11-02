@@ -2,7 +2,8 @@
 
 Approved, published and verified on November 2, 2026. Worker `aca0269d-9320-47c6-932e-f874f46b6cc9`
 receives 100% of traffic; application source `cf5a4650340b408dddcb9ff67c8d6875a5a7bf6c`.
-**Actual Windows startup is not enabled; activation requires separate approval.**
+**The owner separately approved and enabled the single per-user startup shortcut
+with AutoConnect and StartModel. The real Windows sign-in/speaker trial is pending.**
 
 The pre-deployment baseline was Worker `grove`, version `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`
 at 100%, application source `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
@@ -84,7 +85,7 @@ metadata-only production audit. All QA accounts were cleaned up.
 
 See [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for reviewed commands and removal.
 The trigger is Windows sign-in, not every lid-open/resume/unlock. A real logon or
-reboot trial remains pending approval. Cold-starting the owner's LM runtime/model
+reboot trial remains to be performed by the owner. Cold-starting the owner's LM runtime/model
 was tested with controlled fixtures, not by closing the already-running model.
 Browser permission/audio policy may require Connect or Replay once. Pairings
 remain memory-only; Open creates a fresh handoff after refresh/crash. Startup
@@ -94,6 +95,7 @@ Cloud login/saves need internet; only the public reconnect page is cached. Mobil
 testing used Chrome device emulation. No Windows credential store or offline
 private planner replica was added.
 
-Recommended next milestone: after separate approval, enable only the chosen
-startup options and perform one real Windows sign-in
-trial using the owner's usual browser/profile and output device.
+Recommended next step: perform the controlled real Windows sign-in trial in the
+owner's default Brave browser/profile and laptop speakers. Real-configuration
+companion start, duplicate prevention, controlled crash recovery and Stop have
+passed; the companion was stopped afterward, with the startup shortcut enabled.
