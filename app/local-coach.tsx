@@ -1,5 +1,12 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Sparkles, Play, Plug, LoaderCircle, ArrowRight } from 'lucide-react';
 import {
   Dialog,
@@ -10,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { type PlannerState, type Task } from '@/lib/planner';
 import { coachContext, localRequest, askCoach } from '@/lib/local-ai';
+import { readStartup, consumeStartupCode, windowsLaptop } from '@/lib/startup';
 import type {
   CoachAdvice,
   CoachAction,
@@ -37,6 +45,7 @@ export default function LocalCoach({
   onFocus,
   onEdit,
   onPlan,
+  onConnectionStatus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,6 +56,7 @@ export default function LocalCoach({
   onFocus: (task: Task) => void;
   onEdit: (task: Task) => void;
   onPlan: () => void;
+  onConnectionStatus: (message: string) => void;
 }) {
   const [paired, setPaired] = useState(false),
     [mobile, setMobile] = useState(false),
@@ -62,6 +72,7 @@ export default function LocalCoach({
     [advice, setAdvice] = useState<CoachAdvice | null>(null),
     [notice, setNotice] = useState('');
   const token = useRef(''),
+    autoAbort = useRef<AbortController | null>(null),
     abort = useRef<AbortController | null>(null),
     requestId = useRef(0),
     stateRef = useRef(state);
@@ -77,10 +88,12 @@ export default function LocalCoach({
     );
     return () => {
       abort.current?.abort();
+      autoAbort.current?.abort();
       token.current = '';
     };
   }, []);
   const cancel = () => {
+    autoAbort.current?.abort();
     requestId.current++;
     abort.current?.abort();
     abort.current = null;
@@ -114,7 +127,7 @@ export default function LocalCoach({
     if (id === requestId.current) setStatus(result);
     return result;
   }
-  async function connect() {
+  async function connect(pairCode = code) {
     if (mobile || connecting) return;
     setConnecting(true);
     setError('');
@@ -126,7 +139,7 @@ export default function LocalCoach({
       if (!token.current) {
         const r = await localRequest('/pair', {
           method: 'POST',
-          headers: { 'X-Grove-Pair-Code': code },
+          headers: { 'X-Grove-Pair-Code': pairCode },
           signal: AbortSignal.any([
             controller.signal,
             AbortSignal.timeout(8000),
@@ -144,9 +157,10 @@ export default function LocalCoach({
         }
         token.current = pair.token;
         setPaired(true);
+        consumeStartupCode();
         setCode('');
       }
-      await check(controller.signal, id);
+      return await check(controller.signal, id);
     } catch (e) {
       if (id === requestId.current) {
         setError(connectionError(e));
@@ -160,6 +174,63 @@ export default function LocalCoach({
       if (id === requestId.current) setConnecting(false);
     }
   }
+  useEffect(() => {
+    const message = connecting
+      ? 'Connecting your laptop…'
+      : status?.state === 'ready'
+        ? 'Local Coach was ready at its last check.'
+        : paired
+          ? 'Local Coach is waiting for LM Studio or Qwen. Your normal priorities are ready.'
+          : error
+            ? 'Local Coach unavailable. Your normal priorities are ready.'
+            : '';
+    queueMicrotask(() => onConnectionStatus(message));
+  }, [connecting, status?.state, paired, error, onConnectionStatus]);
+  const connectAtStartup = useEffectEvent(
+    async (startupCode: string, signal: AbortSignal) => {
+      if (signal.aborted) return;
+      setCode(startupCode);
+      const result = await connect(startupCode);
+      const id = requestId.current;
+      if (!result || result.state === 'ready' || !token.current) return;
+      // Poll readiness only: never send task context or start inference at sign-in.
+      for (
+        let i = 0;
+        i < 36 && !signal.aborted && id === requestId.current;
+        i++
+      ) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', done);
+            resolve();
+          };
+          const timer = setTimeout(done, 5000);
+          signal.addEventListener('abort', done, { once: true });
+        });
+        if (signal.aborted || id !== requestId.current) break;
+        try {
+          if ((await check(signal, id)).state === 'ready') break;
+        } catch {
+          break;
+        }
+      }
+    },
+  );
+  useEffect(() => {
+    const handoff = readStartup();
+    if (!handoff?.code || !windowsLaptop()) return;
+    const controller = new AbortController();
+    autoAbort.current = controller;
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(180_000),
+    ]);
+    queueMicrotask(() => {
+      void connectAtStartup(handoff.code!, signal);
+    });
+    return () => controller.abort();
+  }, []);
   async function disconnect() {
     cancel();
     const previous = token.current;

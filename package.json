@@ -17,6 +17,9 @@
     "test:local-ai": "node scripts/check-local-ai.mjs",
     "test:local-ai:browser": "node scripts/check-local-ai-browser.mjs",
     "test:local-ai:ui": "node scripts/check-local-coach-ui.mjs",
+    "test:startup": "node scripts/check-startup.mjs",
+    "test:startup:browser": "node scripts/check-startup-browser.mjs",
+    "test:startup:windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-windows-startup.ps1",
     "db:generate": "drizzle-kit generate",
     "deploy": "wrangler deploy --config dist/server/wrangler.json",
     "db:migrate": "wrangler d1 migrations apply DB --remote"

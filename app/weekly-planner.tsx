@@ -345,7 +345,9 @@ export default function WeeklyPlanner({
                   )
                 }
               >
-                <option value="november">November exams first (default)</option>
+                <option value="november">
+                  Recorded November exams (default)
+                </option>
                 <option value="always">
                   Always prioritize exam preparation
                 </option>

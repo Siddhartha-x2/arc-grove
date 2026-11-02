@@ -219,7 +219,10 @@ try {
         cancel() {},
         speak(u) {
           window.__spoken = u.text;
-          queueMicrotask(() => u.onend?.());
+          queueMicrotask(() => {
+            u.onstart?.();
+            u.onend?.();
+          });
         },
       },
     }),
@@ -252,7 +255,7 @@ try {
     'Good morning, Alex.',
   );
   assert.equal(
-    await page.getByRole('heading', { name: 'Your day', exact: true }).count(),
+    await page.getByRole('heading', { name: 'Clock', exact: true }).count(),
     1,
   );
   const clockCanvas = page.locator('canvas.schedule-clock');

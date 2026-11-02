@@ -1,24 +1,23 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Compass,
   Play,
   Check,
   ArrowRight,
-  Volume2,
   Plus,
   CalendarDays,
   ChevronRight,
   BatteryMedium,
 } from 'lucide-react';
 import { dailyBrief, pilotState, examPriorityActive } from '@/lib/daily-pilot';
-import { generateWeek } from '@/lib/weekly-planner';
+import { startupBriefing } from '@/lib/briefing';
+import BriefingVoice from './briefing-voice';
 import {
   type PlannerState,
   type Task,
   formatDate,
   minutesLabel,
-  hourIST,
 } from '@/lib/planner';
 
 type Props = {
@@ -26,6 +25,9 @@ type Props = {
   today: string;
   disabled: boolean;
   name: string;
+  accountId: string;
+  coachStatus: string;
+  onSchedule: () => void;
   now: number;
   save: (
     update: (s: PlannerState) => PlannerState,
@@ -91,6 +93,9 @@ export default function DailyPilot({
   onChooseTask,
   name,
   now,
+  accountId,
+  coachStatus,
+  onSchedule,
 }: Omit<Props, 'onHub'>) {
   const brief = useMemo(() => dailyBrief(state, today), [state, today]);
   const chosen = brief.ranked.find(({ task }) => task.id === selectedTaskId);
@@ -103,13 +108,10 @@ export default function DailyPilot({
     : [];
   const pilot = pilotState(state);
   const minute = Math.floor(now / 60000);
-  const dayPlan = useMemo(
-    () => generateWeek(state, minute * 60000, 1),
-    [state, minute],
+  const summary = useMemo(
+    () => startupBriefing(state, minute * 60000, name, selectedTaskId),
+    [state, minute, name, selectedTaskId],
   );
-  const hour = hourIST(now);
-  const greeting =
-    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const activeExam = examPriorityActive(state, today);
   const checkin = pilot.checkins.find((c) => c.date === today);
   const [energy, setEnergy] = useState<'low' | 'steady' | 'high'>(
@@ -117,42 +119,6 @@ export default function DailyPilot({
   );
   const [note, setNote] = useState(checkin?.note ?? '');
   const [title, setTitle] = useState('');
-  const [voice, setVoice] = useState(false),
-    [speaking, setSpeaking] = useState(false),
-    [voiceError, setVoiceError] = useState('');
-  useEffect(() => {
-    queueMicrotask(() =>
-      setVoice(
-        /Win/i.test(navigator.platform) &&
-          !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) &&
-          window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
-          'speechSynthesis' in window,
-      ),
-    );
-    return () => {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    };
-  }, []);
-  const speak = () => {
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    setVoiceError('');
-    const speech = new SpeechSynthesisUtterance(
-      `${greeting}, ${name}. Your Grove briefing. ${pilot.preferences ? `${dayPlan.availableToday} minutes available for focus today.` : 'Set your availability to estimate focus time.'} ${brief.dueToday} ${brief.dueToday === 1 ? 'task' : 'tasks'} due today. ${brief.overdue} overdue. ${brief.priorities.map((p, i) => `${i + 1}. ${p.task.title}. ${p.reason}.`).join(' ')} ${dayPlan.blocks[0] ? `First recommended action: ${dayPlan.blocks[0].block.title}. Review Plan my day before saving a time.` : 'Review your availability to find a suitable session.'}`,
-    );
-    speech.rate = 0.95;
-    speech.onend = () => setSpeaking(false);
-    speech.onerror = () => {
-      setSpeaking(false);
-      setVoiceError('Voice is unavailable. Your briefing is shown below.');
-    };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
-    setSpeaking(true);
-  };
   return (
     <section
       className={`ux-briefing ${priorities.length === 1 ? 'ux-single-priority' : ''}`}
@@ -162,14 +128,8 @@ export default function DailyPilot({
         <span className="eyebrow">
           <Compass size={13} /> DAILYPILOT
         </span>
-        {voice && (
-          <button className="text-button ux-voice" onClick={speak}>
-            <Volume2 size={14} />
-            {speaking ? 'Stop briefing' : 'Listen'}
-          </button>
-        )}
+        <BriefingVoice scope={accountId} today={today} text={summary.text} />
       </div>
-      {voiceError && <output className="field-hint">{voiceError}</output>}
       <div className="ux-brief-summary">
         <button onClick={() => onTasks('today')}>
           <strong>{brief.dueToday}</strong> due today
@@ -182,7 +142,7 @@ export default function DailyPilot({
         </button>
         <button onClick={onPlan}>
           <strong>
-            {pilot.preferences ? minutesLabel(dayPlan.availableToday) : '—'}
+            {summary.available !== null ? minutesLabel(summary.available) : '—'}
           </strong>{' '}
           focus available
         </button>
@@ -326,6 +286,54 @@ export default function DailyPilot({
           <ArrowRight size={17} />
         </button>
       </form>
+      <div className="startup-context">
+        {coachStatus && <output>{coachStatus}</output>}
+        <p>{summary.context}</p>
+        <div className="startup-actions">
+          <button className="text-button" onClick={onSchedule}>
+            Today’s schedule <CalendarDays size={13} />
+          </button>
+          <button className="text-button" onClick={onPlan}>
+            Alternative plan <ArrowRight size={13} />
+          </button>
+        </div>
+        <details>
+          <summary>Deadlines & goal progress</summary>
+          {summary.deadlines.length ? (
+            <ul>
+              {summary.deadlines.map((task) => (
+                <li key={task.id}>
+                  {task.title} <small>Due {formatDate(task.due)}</small>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No task deadlines in the next seven days.</p>
+          )}
+          {brief.events[0] && (
+            <p>
+              Coming up: {brief.events[0].title} ·{' '}
+              {formatDate(brief.events[0].date)}
+              {brief.events[0].time ? ` · ${brief.events[0].time}` : ''}
+            </p>
+          )}
+          {summary.goals.map((goal) => (
+            <p key={goal.id}>
+              {goal.title}: {goal.current}/{goal.target} {goal.unit} recorded
+            </p>
+          ))}
+          {!summary.goals.length && (
+            <p>
+              {pilot.preferences?.goals.length
+                ? `Learning focus: ${pilot.preferences.goals
+                    .slice(0, 3)
+                    .map((g) => g.title)
+                    .join(', ')}. Track study sessions in Focus.`
+                : 'Set learning goals in Planner to personalize your next steps.'}
+            </p>
+          )}
+        </details>
+      </div>
       <details className="ux-checkin">
         <summary>
           <span>

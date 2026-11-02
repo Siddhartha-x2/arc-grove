@@ -6,6 +6,12 @@ export default async function Page() {
   const session = await getGroveSession();
   if (!session) redirect('/welcome');
   return (
-    <Planner account={{ name: session.user.name, email: session.user.email }} />
+    <Planner
+      account={{
+        id: session.user.id,
+        name: session.user.name,
+        email: session.user.email,
+      }}
+    />
   );
 }

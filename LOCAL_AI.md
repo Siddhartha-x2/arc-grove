@@ -10,6 +10,10 @@ Windows startup is **not installed**; see [WINDOWS_STARTUP.md](WINDOWS_STARTUP.m
 Baseline: production Worker `grove`, version `50b76a89-29d5-42f1-8e30-8e109029d808`
 at 100% traffic, application source `1163e200643d957bab4336dd28ea7d6bbf5094df`.
 The existing Worker, D1 `grove-db`, authentication and optimistic revision API are unchanged.
+An unpublished startup-assistant candidate adds an explicit opt-in launcher handoff.
+Only that short-lived handoff can pair/check model readiness automatically; ordinary
+visits still make no loopback requests. No model inference or task edits happen at
+startup. See WINDOWS_STARTUP.md for the candidate's approval and security boundaries.
 No dependencies, migrations, new cloud resources, existing-user data writes or secret changes.
 Intentional disposable production test records were created and removed.
 

@@ -13,6 +13,23 @@ See [LOCAL_AI.md](LOCAL_AI.md) for release verification and privacy limits,
 [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for optional sign-in startup (not installed),
 and [UX_REVIEW.md](UX_REVIEW.md) for the earlier UX redesign history.
 
+## Startup assistant candidate — approval pending
+
+The next phase is implemented locally and is **not deployed or enabled in Windows**.
+It preserves Time-first and the original clock/themes. The candidate adds a
+user-only startup controller, single-instance companion supervision, optional
+short-lived automatic pairing, compact saved-data briefing, optional daily voice,
+and a public-only offline reconnect screen. No schema or cloud resource changes.
+Recommendations use urgency across all learning categories; the default November
+exam setting now requires an actual upcoming recorded exam. Explicit Home exam
+overrides take effect immediately. Existing stored preferences/data remain compatible.
+
+See [WINDOWS_STARTUP.md](WINDOWS_STARTUP.md) for reviewed Prepare/Enable/Diagnose/
+Open/Stop/Disable/Uninstall commands, consent boundaries, and limitations. Startup
+requires separate explicit approval from publishing the website. Run
+`npm run test:startup`, `npm run test:startup:windows`, and
+`npm run test:startup:browser` with the documented local prerequisites.
+
 ## Finding your way around
 
 - **Home:** the original clock, DailyPilot priorities and briefing, quick task
@@ -127,4 +144,5 @@ and Windows startup instructions live in Settings; nothing installs itself.
 
 Changes persist through the existing revision-protected planner API and load
 on other devices when opened or refreshed. This is not live push synchronization.
-The PWA needs an internet connection; offline mode is not introduced here.
+The planner needs internet for account loading and saves. The startup candidate
+adds a public reconnect page, not offline editing or a private offline replica.

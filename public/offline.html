@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Grove — reconnect</title>
+    <script>
+      if (location.hash.startsWith('#grove-startup='))
+        history.replaceState(null, '', location.pathname + location.search);
+    </script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background: #080b09;
+        color: #dad5c0;
+        font:
+          16px/1.7 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 30rem;
+        padding: 32px;
+      }
+      small,
+      a {
+        color: #c1a353;
+      }
+      h1 {
+        font:
+          clamp(38px, 8vw, 58px)/1.1 Georgia,
+          serif;
+        margin: 24px 0;
+      }
+      a {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 12px 22px;
+        border: 1px solid;
+        border-radius: 10px;
+        text-decoration: none;
+      }
+      p {
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>GROVE · A LITTLE BREATHING ROOM</small>
+      <h1>We’ll pick up when you’re connected.</h1>
+      <p>
+        Your tasks and progress are safe in Grove. Connect to the internet, then
+        return Home. This page doesn’t store or invent your planner data.
+      </p>
+      <a href="/?pilot=1">Try Grove again</a>
+      <p>
+        <small
+          >The local companion can keep running while your laptop
+          reconnects.</small
+        >
+      </p>
+    </main>
+  </body>
+</html>

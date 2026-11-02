@@ -50,11 +50,20 @@ const daysBetween = (from: string, to: string) =>
 export function examPriorityActive(state: PlannerState, date: string) {
   const p = pilotState(state),
     settings = p.preferences;
+  if (p.examOverride !== undefined) return p.examOverride;
   if (settings?.postExamDate && date >= settings.postExamDate) return false;
   if (settings?.examPriority === 'off') return false;
   if (settings?.examPriority === 'always') return true;
-  if (p.examOverride !== undefined) return p.examOverride;
-  return p.examMode || date.slice(5, 7) === '11';
+  return (
+    p.examMode ||
+    (date.slice(5, 7) === '11' &&
+      state.academy.events.some(
+        (e) =>
+          e.kind === 'exam' &&
+          e.endDate >= date &&
+          e.date <= shiftDate(date, 30),
+      ))
+  );
 }
 export function dailyBrief(state: PlannerState, today: string) {
   const pilot = pilotState(state),
@@ -74,8 +83,36 @@ export function dailyBrief(state: PlannerState, today: string) {
     .map((task) => {
       const days = daysBetween(today, task.due);
       const postponements = pilot.history.filter(
-        (h) => h.taskId === task.id && h.action === 'postponed',
+        (h) =>
+          h.taskId === task.id &&
+          h.action === 'postponed' &&
+          h.date >= weekStart &&
+          h.date <= today,
       ).length;
+      const learningGoal = pilot.preferences?.goals.find(
+        (g) =>
+          g.subject.trim() &&
+          g.subject.toLowerCase() === task.subject.toLowerCase(),
+      );
+      const roadmapGoal = state.academy.goals.find(
+        (g) =>
+          g.current < g.target &&
+          (g.title.toLowerCase() === task.title.toLowerCase() ||
+            (g.subjectId &&
+              state.academy.subjects
+                .find((s) => s.id === g.subjectId)
+                ?.name.toLowerCase() === task.subject.toLowerCase())),
+      );
+      const goal = roadmapGoal?.title || learningGoal?.title;
+      const subjectId = state.academy.subjects.find(
+        (s) => s.name.toLowerCase() === task.subject.toLowerCase(),
+      )?.id;
+      const recentlyStudied = state.sessions.some(
+        (s) =>
+          s.date >= shiftDate(today, -2) &&
+          s.date <= today &&
+          (s.task === task.title || (subjectId && s.subjectId === subjectId)),
+      );
       const exam = exams.find(
         (e) =>
           state.academy.subjects
@@ -95,7 +132,9 @@ export function dailyBrief(state: PlannerState, today: string) {
               ? 'Supports an upcoming exam'
               : postponements
                 ? 'Previously postponed — give it a realistic slot'
-                : `${task.priority} priority · due ${task.due}`;
+                : goal
+                  ? `Supports ${goal}${recentlyStudied ? ' · build on recent study' : ' · ready for your next session'}`
+                  : `${task.priority} priority · due ${task.due}`;
       return {
         task,
         reason,
@@ -107,6 +146,7 @@ export function dailyBrief(state: PlannerState, today: string) {
               : Math.max(0, 45 - days * 5)) +
           { high: 30, medium: 15, low: 0 }[task.priority] +
           (examBoost ? 35 : 0) +
+          (goal ? (recentlyStudied ? 4 : 10) : 0) +
           Math.min(postponements * 5, 15),
       };
     })

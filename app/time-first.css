@@ -412,6 +412,108 @@
   order: 7;
   margin-top: 15px;
 }
+.time-first .startup-context {
+  order: 7;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.startup-context p {
+  margin: 6px 0;
+}
+.startup-actions {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.startup-context details {
+  margin-top: 6px;
+}
+.startup-context summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--foreground);
+}
+.startup-context ul {
+  padding-left: 16px;
+}
+.startup-context li {
+  margin: 8px 0;
+}
+.startup-context li small {
+  display: block;
+  color: var(--primary);
+}
+.startup-voice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 70%;
+}
+.startup-voice-error {
+  width: 100%;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.startup-voice-preferences {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+  border: 1px solid var(--border);
+  padding: 16px;
+  border-radius: 12px;
+}
+.startup-voice-preferences label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+.startup-voice-preferences input {
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.startup-command {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.startup-offline {
+  position: fixed;
+  inset: auto 12px 80px;
+  z-index: 45;
+  padding: 12px 16px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  font-size: 13px;
+  box-shadow: 0 8px 30px var(--background);
+}
+.startup-offline button {
+  margin-left: 12px;
+  padding: 8px;
+  color: var(--primary);
+}
+@media (max-width: 768px) {
+  .startup-voice {
+    display: none;
+  }
+  .startup-context .text-button,
+  .startup-context summary {
+    min-height: 44px;
+  }
+}
 .time-first .ux-continue-focus {
   order: -1;
   margin-bottom: 16px;

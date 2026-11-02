@@ -57,7 +57,14 @@ export function createCompanion({
   fetchImpl = fetch,
   log = console.log,
   timeoutMs = 90_000,
+  startupControl,
 } = {}) {
+  if (
+    startupControl &&
+    (!/^[\w-]{43}$/.test(startupControl.key || '') ||
+      typeof startupControl.handle !== 'function')
+  )
+    throw new Error('Invalid startup control capability.');
   if (
     ![port, lmPort].every((p) => Number.isInteger(p) && p > 1024 && p < 65536)
   )
@@ -173,6 +180,27 @@ export function createCompanion({
     }
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
+    // A launcher-only capability. Never included in browser pairing responses,
+    // CORS allowed headers, logs, or model requests.
+    if (req.url?.startsWith('/startup/') && startupControl) {
+      const action = req.url.slice('/startup/'.length);
+      if (
+        req.method !== 'POST' ||
+        !['status', 'open', 'stop'].includes(action) ||
+        !same(req.headers['x-grove-startup-key'], startupControl.key) ||
+        Number(req.headers['content-length'] || 0) > 0 ||
+        req.headers['transfer-encoding']
+      ) {
+        json(403, { error: 'Startup control not authorized.' });
+        return;
+      }
+      try {
+        json(200, await startupControl.handle(action));
+      } catch {
+        json(503, { error: 'Startup action unavailable. Run Diagnose.' });
+      }
+      return;
+    }
     if (req.method === 'OPTIONS') {
       const requestedHeaders = String(
         req.headers['access-control-request-headers'] || '',
@@ -466,6 +494,11 @@ export function createCompanion({
   });
   return {
     server,
+    status,
+    startupPairing: () => {
+      rotateCode();
+      return { code: pairing, expiresAt: pairExpires };
+    },
     listen: () =>
       new Promise((resolve, reject) => {
         server.once('error', reject);

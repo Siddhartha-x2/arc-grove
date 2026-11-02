@@ -205,13 +205,7 @@ export function generateWeek(
       reason,
       score:
         score +
-        (state.academy.subjects.some(
-          (s) => s.name.toLowerCase() === task.subject.toLowerCase(),
-        ) && task.due <= shiftDate(today, 3)
-          ? 1000
-          : task.due <= today
-            ? 900
-            : 0),
+        (task.due <= today ? 1000 : task.due <= shiftDate(today, 3) ? 700 : 0),
       createTask: false,
       category: state.academy.subjects.some(
         (s) => s.name.toLowerCase() === task.subject.toLowerCase(),

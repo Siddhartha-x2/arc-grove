@@ -156,7 +156,10 @@ const gs = acceptWeek(
 assert.equal(gs.tasks.length, 3);
 assert.equal(generateWeek(gs, now).blocks.length, 0);
 assert(validState(gs));
-assert(examPriorityActive(initialState(true), '2026-11-01'));
+assert(
+  !examPriorityActive(initialState(true), '2026-11-01'),
+  'November alone is not evidence of an exam',
+);
 s.dailyPilot.preferences.examPriority = 'off';
 assert(!examPriorityActive(s, today));
 s.dailyPilot.preferences.examPriority = 'november';
@@ -209,6 +212,26 @@ s.dailyPilot.preferences.goals = [
   },
 ];
 let transition = generateWeek(s, Date.parse('2026-10-31T03:30:00Z'));
+assert.equal(
+  transition.blocks.find((b) => b.date === '2026-11-01').block.title,
+  'Career',
+  'A calendar month alone must not suppress career goals',
+);
+s.academy.events = [
+  {
+    id: 'recorded-exam',
+    title: 'Recorded exam',
+    date: '2026-11-03',
+    endDate: '2026-11-03',
+    kind: 'exam',
+    subjectId: '',
+    time: '08:00',
+    duration: 60,
+    location: '',
+    notes: '',
+  },
+];
+transition = generateWeek(s, Date.parse('2026-10-31T03:30:00Z'));
 assert.equal(
   transition.blocks.find((b) => b.date === '2026-11-01').block.title,
   'College',

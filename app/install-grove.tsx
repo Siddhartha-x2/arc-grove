@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { BriefingPreferences } from './briefing-voice';
 type InstallPrompt = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
 };
-export default function InstallGrove() {
+export default function InstallGrove({ accountId }: { accountId: string }) {
   const [install, setInstall] = useState<InstallPrompt | null>(null),
     [message, setMessage] = useState('');
   useEffect(() => {
@@ -55,16 +56,32 @@ export default function InstallGrove() {
       )}
       {message && <output>{message}</output>}
       <p className="pilot-muted">
-        Optional Windows startup: press Win+R, enter <code>shell:startup</code>,
-        and place a shortcut to the installed Grove app there. If your browser
-        offers “Launch at startup”, you can use that instead. Remove the
-        shortcut or disable the option to undo it.
+        Optional Windows setup from your Grove project terminal: review
+        WINDOWS_STARTUP.md, then run the command below. It asks for
+        confirmation; this website cannot change your startup settings.
+      </p>
+      <code className="startup-command">
+        .\scripts\windows-startup.ps1 -Action Enable -AutoConnect
+      </code>
+      <p className="pilot-muted">
+        Add <code>-StartModel</code> only if you want the launcher to start LM
+        Studio’s local server and load Qwen when needed. No administrator access
+        is required.
       </p>
       <p className="pilot-muted">
-        Browser alternative: create a shortcut to{' '}
-        <Link href="/">Grove Home</Link> and place it in that folder. Grove
-        needs an internet connection and a valid account session. It never
-        installs startup entries or reads a briefing aloud automatically.
+        Use <code>-Action Diagnose</code>, <code>-Action Disable</code>,{' '}
+        <code>-Action Stop</code> or <code>-Action Uninstall</code> with the
+        same script. Disable other Grove/PWA startup entries before enabling
+        this launcher.
+      </p>
+      <BriefingPreferences scope={accountId} />
+      <p className="pilot-muted">
+        A browser-only alternative is a shortcut to{' '}
+        <Link href="/">Grove Home</Link> in your Windows Startup folder. Choose
+        one startup method to avoid duplicate windows. Grove needs an internet
+        connection and a valid account session. Startup and automatic voice are
+        off until you explicitly enable them. The optional reconnect page stores
+        no private planner data.
       </p>
     </details>
   );

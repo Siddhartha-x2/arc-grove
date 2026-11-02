@@ -215,7 +215,7 @@ function Navigation({
 export default function Planner({
   account,
 }: {
-  account: { name: string; email: string };
+  account: { id: string; name: string; email: string };
 }) {
   const [state, setState] = useState<PlannerState>(() => initialState(true));
   const [exampleDate, setExampleDate] = useState<string | null>(null);
@@ -261,6 +261,7 @@ export default function Planner({
   const [undo, setUndo] = useState<TaskUndo | null>(null);
   const [homeTaskId, setHomeTaskId] = useState('');
   const [coachOpen, setCoachOpen] = useState(false);
+  const [coachStatus, setCoachStatus] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
     [focusSubject, setFocusSubject] = useState(''),
@@ -368,12 +369,14 @@ export default function Planner({
       } catch (e) {
         stateRef.current = before;
         setState(before);
-        setError(
-          e instanceof Error ? e.message : 'Could not save. Please try again.',
-        );
-        tell(
-          e instanceof Error ? e.message : 'Could not save. Please try again.',
-        );
+        const failure =
+          e instanceof TypeError
+            ? 'Could not reach Grove. This change was not saved. Reconnect and try again.'
+            : e instanceof Error
+              ? e.message
+              : 'Could not save. Please try again.';
+        setError(failure);
+        tell(failure);
         return false;
       } finally {
         lock.current = false;
@@ -1071,6 +1074,7 @@ export default function Planner({
             <LocalCoach
               open={coachOpen}
               onOpenChange={setCoachOpen}
+              onConnectionStatus={setCoachStatus}
               state={state}
               now={now}
               disabled={!ready || busy}
@@ -1249,7 +1253,7 @@ export default function Planner({
                       <div className="panel-heading">
                         <div>
                           <h2>
-                            <Clock3 size={16} /> Your day
+                            <Clock3 size={16} /> Clock
                           </h2>
                           <small className="tf-clock-meta">
                             {live
@@ -1409,7 +1413,7 @@ export default function Planner({
                     </div>
                   </section>
 
-                  <details className="ux-day-details">
+                  <details className="ux-day-details" id="home-schedule">
                     <summary>
                       <span>
                         <CalendarDays size={15} /> Day schedule{' '}
@@ -1556,6 +1560,29 @@ export default function Planner({
 
                   {ready ? (
                     <DailyPilot
+                      accountId={account.id}
+                      coachStatus={coachStatus}
+                      onSchedule={() => {
+                        setDate(today);
+                        setFullDay(true);
+                        const schedule = document.getElementById(
+                          'home-schedule',
+                        ) as HTMLDetailsElement | null;
+                        if (schedule) {
+                          schedule.open = true;
+                          schedule
+                            .querySelector('summary')
+                            ?.focus({ preventScroll: true });
+                          schedule.scrollIntoView({
+                            behavior: window.matchMedia(
+                              '(prefers-reduced-motion: reduce)',
+                            ).matches
+                              ? 'instant'
+                              : 'smooth',
+                            block: 'start',
+                          });
+                        }
+                      }}
                       key={today}
                       state={state}
                       today={today}
@@ -1875,7 +1902,7 @@ export default function Planner({
                   Open planning setup <ArrowUpRight size={14} />
                 </button>
               </section>
-              <InstallGrove />
+              <InstallGrove accountId={account.id} />
             </div>
           )}
           {view === 'insights' && progressSection === 'reports' && ready && (

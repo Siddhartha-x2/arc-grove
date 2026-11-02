@@ -1,128 +1,153 @@
-# Optional Windows sign-in startup for Grove Local Coach
+# Grove startup assistant — candidate, not enabled
 
-Nothing in this guide is installed automatically. These are manual setup steps for
-the user to approve and perform. No startup tasks, registry entries, firewall rules,
-LM Studio settings or model-load settings were changed during deployment.
+The Time-first production release remains `4ed7f508-73e7-44fe-a2c1-d5cd5e2acb1c`,
+application source `910e849d93ee8ffadb0ea4ae9931396a4434d6fe`.
+This new phase is prepared locally. Publishing it and enabling actual Windows
+startup both require the owner's approval. No real startup entry was installed.
 
-## 1. Start LM Studio at sign-in
+## Before setup
 
-Open LM Studio Settings (`Ctrl+,`) and enable **Run the LLM server on login**.
-Its last server state is restored on service/app launch. In Developer/server settings,
-keep port **1235**, **Serve on Local Network off**, and **CORS off**. Start the server
-once with those settings so they are the saved state.
+- Keep this Grove project at its current location, with Node 24 or newer installed.
+- LM Studio uses **127.0.0.1:1235**. Keep network serving and CORS off.
+- Qwen3.5 9B is already installed as `qwen/qwen3.5-9b` on this laptop.
+- Open Grove online once and sign in. Home uses your existing saved tasks/goals.
+- Disable other Grove/PWA startup shortcuts or older scheduled tasks before using
+  this launcher, so Windows does not open Grove twice. The launcher does not delete
+  entries belonging to other startup methods.
 
-CLI equivalent for starting the server (not itself a startup registration):
+## Manual trial, without automatic startup
 
-```powershell
-lms server start --port 1235 --bind 127.0.0.1
-```
-
-Do not add `--cors`, `--bind 0.0.0.0`, router port forwarding, a tunnel, or a Windows
-inbound firewall exception. The browser talks to the paired Grove companion, not
-directly to LM Studio. Grove's companion is independently hardcoded to 127.0.0.1.
-
-## 2. Make sure Qwen is loaded
-
-Starting the API server does not guarantee that the model is loaded. Grove deliberately
-checks loaded-instance metadata before inference; JIT loading alone is insufficient.
-You can load the model manually in LM Studio, or create this separate optional task:
-
-1. In a normal terminal, run `lms ls` and `Get-Command lms` to identify the local
-   Qwen3.5 9B Q4_K_M model key and the CLI's full executable path. If `lms` is not
-   available, follow LM Studio's CLI setup instructions first; don't guess its path.
-   Verified on this laptop: `C:\Users\siddh\.lmstudio\bin\lms.exe`, model key
-   `qwen/qwen3.5-9b` (Q4_K_M).
-2. In **Task Scheduler → Create Task**, name it `Grove – load local Qwen`.
-   Use your own Windows user, **Run only when user is logged on**, and leave
-   **Run with highest privileges unchecked**.
-3. Trigger: **At log on**, your user, delayed **60 seconds** to allow LM Studio to start.
-4. Action: **Start a program**. Program is the full `lms` executable path, with arguments:
-
-   ```text
-   load qwen/qwen3.5-9b --identifier qwen/qwen3.5-9b --context-length 16384
-   ```
-
-   Replace only the first model key if `lms ls` reports a different local key for
-   your Q4_K_M file. GPU offload is automatically chosen when `--gpu` is omitted.
-   Do not force `--gpu max` on an 8 GB GPU. Do not add a short `--ttl` if the model
-   should stay ready. If you choose auto-unloading for battery/RAM reasons, reload
-   before connecting the Coach.
-5. Under Settings, choose **Do not start a new instance**. Test the task manually
-   after LM Studio is running, then check `lms ps` and Grove's connection status.
-
-The delay is not a readiness guarantee. If loading fails after a slow boot, open LM
-Studio, load Qwen, and retry the task. Avoid creating a second daemon or installing
-llmster alongside an already working desktop setup just for Grove.
-
-## 3. Start the Node companion at sign-in
-
-Requires Node **24**. Find its full executable path with `Get-Command node` and verify
-`node --version`. The verified installed executable is
-`C:\Program Files\nodejs\node.exe` (v24.20.0). The actual companion entry point is:
-
-```text
-C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare\scripts\local-ai-companion.mjs
-```
-
-Create another Task Scheduler task, `Grove – local companion`:
-
-- General: your own user, **Run only when user is logged on**, highest privileges off.
-- Trigger: **At log on**, your user. A 15-second delay is sufficient; it can start
-  before LM Studio and report that the model is not ready yet.
-- Action → Program/script: full path to your Node 24 `node.exe`.
-- Add arguments: the quoted absolute script path shown above, for example:
-
-  ```text
-  "C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare\scripts\local-ai-companion.mjs"
-  ```
-
-- Start in: `C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare`.
-- Settings: **Do not start a new instance**. Disable **Stop the task if it runs longer
-  than …** because the companion intentionally runs for the sign-in session.
-- To run on laptop battery, clear the AC-only/start-on-battery restrictions if desired.
-
-Keep the companion console accessible: it displays the eight-digit, one-time pairing
-code. Do not configure a hidden/service-account task and then lose access to that code.
-Do not use `--development` for everyday use. Default upstream is 127.0.0.1:1235 and
-the companion listener is 127.0.0.1:43177. No external address can be configured.
-
-If LM Studio authentication is enabled, **do not put its API token in Task Scheduler
-arguments, source, a plaintext startup script, browser storage, or D1**. Until a secure
-per-user credential-store launcher is configured, start the companion manually using
-the secure prompt documented in LOCAL_AI.md. This deployment does not add a credential
-manager or save a token for you.
-
-## 4. Connect from Grove
-
-Open https://grove.studyhaven.workers.dev, sign in, choose **Local Coach**, enter the
-console's code, and select **Connect Local AI**. Approve Chrome's loopback permission
-for Grove when prompted. Ask only when you want to send the displayed context.
-
-Startup is not automatic AI consent. Pairings are memory-only, so a browser reload or
-new browser session requires pairing again. A code expires after five minutes; trying
-an expired code prints a new one in the companion console. LM Studio/companion can run
-at sign-in without Grove sending any study data automatically. Phones use ordinary
-DailyPilot; they do not connect to your laptop over the LAN.
-
-Optional: configure the installed Grove PWA to open at sign-in separately. This is
-not required for the two local services and was not installed by this deployment.
-
-## Verify or undo
+After approval, open a normal PowerShell terminal in this project and run:
 
 ```powershell
-Get-NetTCPConnection -State Listen -LocalPort 1235,43177 |
-  Select-Object LocalAddress, LocalPort
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Prepare -AutoConnect
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Run
 ```
 
-Both listeners should show **127.0.0.1**. If LM Studio shows `0.0.0.0`, `::`, or a LAN
-address, stop its server and correct the bind before using it. The companion refuses
-unapproved origins and requests without a valid pairing session.
+`Prepare` writes private per-user settings only. `Run` opens the existing Grove Home
+and supervises the localhost companion for the current session. Leave that terminal
+open during a manual trial; use Stop from another terminal to end it.
+ExecutionPolicy Bypass applies only to these reviewed local script processes; no
+machine or user execution policy is changed. No administrator privileges are needed.
 
-To undo: disable/delete the two Task Scheduler tasks and uncheck LM Studio's login
-setting. Use **End** on the companion task or Ctrl+C in its console to stop it now.
-No Grove data or installed model needs to be deleted.
+## Enable sign-in startup
 
-Sources: [LM Studio login/server restoration](https://lmstudio.ai/docs/developer/core/headless),
-[loopback binding](https://lmstudio.ai/docs/cli/serve/server-start),
-[model loading](https://lmstudio.ai/docs/cli/local-models/load),
-[Windows logon-trigger tasks](https://learn.microsoft.com/en-us/windows/win32/taskschd/starting-an-executable-when-a-user-logs-on).
+After explicit approval:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Enable -AutoConnect
+```
+
+The command asks for confirmation and adds only **Grove Intelligent Startup.lnk**
+to your user's Startup folder. It does not launch anything immediately. Windows
+Apps → Startup can still disable that shortcut; Diagnose reports its presence,
+not a guarantee that Windows will run it.
+This triggers at Windows sign-in, not every lid-open, resume or unlock. A real
+sign-in/reboot trial is pending approval; no wake/unlock trigger was installed.
+
+Optional `-StartModel` additionally attempts to start the existing LM Studio server
+on port 1235 and load Qwen only if no LLM is loaded. It never downloads a model,
+unloads another one, changes CORS, or forces GPU placement. It makes at most one
+server-start and one model-load attempt. If another LLM is already loaded or LM
+Studio requires a token, Grove falls back instead of altering that setup.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Enable -AutoConnect -StartModel
+```
+
+Default CLI path: `%USERPROFILE%\.lmstudio\bin\lms.exe`. Supply `-LmsPath` if yours
+is different. LM Studio's existing runtime must be usable by its CLI. If it is
+closed/unavailable, use LM Studio's own supported login setting once, or open it
+and retry; this installer does not install a second daemon. This cold-boot path
+has not been tested by closing the owner's already-running model.
+
+You can omit `-AutoConnect` or explicitly use `-AutoConnect:$false` when invoking
+the script directly. Changed settings take effect on the next Run/sign-in.
+
+## What startup actually does
+
+- One supervisor and one fixed loopback listener prevent duplicate background
+  instances. Duplicate launches do not open more browser windows.
+- The browser opens Home immediately while model readiness is checked separately.
+  Rule-based tasks, planner and Focus remain usable without AI.
+- With AutoConnect enabled, a one-use five-minute pairing code travels only in a
+  URL fragment. Grove scrubs the fragment in its HTML head before sign-in. It
+  temporarily retains the handoff in tab session storage and removes the code
+  after pairing. Bearer sessions remain memory-only.
+- Chrome/Edge may require you to approve Grove's loopback access once. If automatic
+  pairing is blocked, open Local Coach and use Connect. No security-disabling
+  browser flags, unrestricted CORS, LAN listener, tunnel, or firewall rule is used.
+- Pairing checks readiness for up to three minutes, with cancellation. It sends
+  **no task context and makes no model inference at startup**. Ask the Coach
+  explicitly for AI advice; proposed task edits still need review and Save.
+- Unexpected companion exit gets three bounded retries. Intentional Stop does
+  not restart it. Crash retries do not reopen the browser or repeat a model-load
+  command; this avoids duplicate windows or concurrent loads. A restarted companion or page reload loses memory-only pairing;
+  use Open for a fresh handoff, rather than storing a permanent browser token.
+- When offline, a previously opened Grove can display its public reconnect page.
+  The open planner is reviewable, but cloud edits require internet and failed
+  writes roll back. There is no private offline replica or queued sync.
+
+## Voice
+
+In **Settings → Keep Grove on your laptop → Voice on this device**, enable voice
+and optionally the once-per-day startup attempt. These are account-scoped device
+preferences, not cloud task changes. Automatic voice is off by default.
+
+Home provides Listen/Replay, Stop and Mute. Manual playback also suppresses another
+automatic attempt that day. Blocked or unavailable audio is reported honestly; a
+failed attempt is not retried on every refresh. Speech runs only on Windows with
+a laptop/desktop pointer. Phones never speak or contact the laptop companion.
+Actual audibility depends on your OS voice, output device and browser audio policy.
+
+## Diagnose, reopen, stop, disable, uninstall
+
+Use the same prefix, changing only Action:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Diagnose
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Open
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Stop
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Disable
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-startup.ps1 -Action Uninstall
+```
+
+- **Open:** fresh Home/connection handoff. Use after an expired code, refresh, or crash.
+- **Stop:** ends the managed companion and supervisor now; keeps the sign-in shortcut.
+- **Disable:** removes only this launcher's shortcut; preserves preferences/current process.
+- **Uninstall:** stops the managed companion and removes its shortcut and known settings.
+  It leaves Grove accounts, data, repository, LM Studio and loaded models alone.
+  Stop/Disable/Uninstall do not require a working Node installation.
+- If the companion was started manually, stop it in that console first. The launcher
+  refuses to kill an unknown process using port 43177.
+
+Settings/control capability live under `%LOCALAPPDATA%\Grove\StartupAssistant`,
+restricted to the current Windows user and SYSTEM. The capability is never given
+to the browser. Status/control requests are proxy-free, never follow redirects,
+and use only 127.0.0.1. The small rotating startup log contains coarse lifecycle
+states, never task context, model responses, pairing codes or API tokens.
+
+No LM Studio API token is saved. If authentication is required, use normal Grove
+without AI or the existing secure manual companion workflow in LOCAL_AI.md until
+a separately reviewed Windows credential-store integration exists.
+
+## Verification
+
+`npm run test:startup`, `npm run test:startup:windows`, and
+`npm run test:startup:browser` cover local fixtures. Windows tests create shortcuts
+only under project/work, never in the real Startup folder. They exercise WhatIf,
+private ACLs, duplicate prevention, a real test-child crash/restart, intentional
+Stop, Disable, Uninstall, and cleanup when Node is absent from PATH.
+Browser tests cover signed-out handoff, delayed readiness, companion failure,
+voice controls/blocked playback/deduplication, offline rollback/reconnect and mobile.
+A real sign-out/sign-in or reboot trial is still pending owner approval.
+Native voice probing can speak the disposable QA briefing. For production-bundle
+tests with a self-signed local TLS certificate, use `GROVE_SKIP_SW_CACHE=1` for
+the authenticated suite and run `node scripts/check-startup-offline.mjs` separately
+against the built public assets on localhost HTTP. Keep the Worker auth URL HTTPS;
+do not weaken production authentication to make the test pass. Chrome rejects
+service workers under that untrusted test certificate. No security bypass is needed.
+
+Sources: [Microsoft user Startup folder](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows),
+[LM Studio loopback server](https://lmstudio.ai/docs/cli/serve/server-start),
+[LM Studio model loading](https://lmstudio.ai/docs/cli/local-models/load).
