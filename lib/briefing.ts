@@ -48,7 +48,7 @@ export function startupBriefing(
           ? 'Good afternoon'
           : 'Good evening';
   const text = [
-    `${greeting}, ${name}. You have ${brief.dueToday} tasks due today and ${brief.overdue} overdue.`,
+    `${greeting}, ${name}. I'm ARC, your personal agent in Grove. You have ${brief.dueToday} tasks due today and ${brief.overdue} overdue.`,
     lead
       ? `Your first priority is ${lead.task.title}. ${lead.reason}.`
       : 'Your task list is clear. Add a task or review your learning goals.',

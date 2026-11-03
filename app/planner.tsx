@@ -471,8 +471,8 @@ export default function Planner({
   }, [now, ready, alerts, todayBlocks, h, today, tell]);
   useEffect(() => {
     document.title = isRunning
-      ? `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')} · Grove`
-      : 'Grove — Your study space';
+      ? `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')} · ARC × Grove`
+      : 'ARC × Grove — Your agent and workspace';
   }, [isRunning, remaining]);
   const newTaskForDate = useCallback((day: string) => {
     setFormError('');
@@ -1262,7 +1262,7 @@ export default function Planner({
                     setCoachOpen(true);
                   }}
                 >
-                  <Mic size={16} /> Talk to Grove
+                  <Mic size={16} /> Talk to ARC
                 </button>
                 <button
                   className="secondary ux-plan-day"
@@ -1681,7 +1681,7 @@ export default function Planner({
                   )}
                   <section
                     className="tf-coach-card"
-                    aria-label="Local Coach introduction"
+                    aria-label="ARC introduction"
                   >
                     <span className="eyebrow">
                       <Sparkles size={14} /> A LITTLE PERSPECTIVE
@@ -1692,15 +1692,15 @@ export default function Planner({
                       <em>More doing.</em>
                     </h2>
                     <p>
-                      Think through your next step with your laptop’s Local
-                      Coach. Your usual DailyPilot is always here.
+                      Think through your next step with ARC, your personal
+                      agent. Keep your tasks, plans and progress together in Grove.
                     </p>
                     <button
                       className="text-button"
                       disabled={!ready || busy}
                       onClick={() => setCoachOpen(true)}
                     >
-                      Open Local Coach <ArrowUpRight size={14} />
+                      Open ARC <ArrowUpRight size={14} />
                     </button>
                   </section>
                   <section

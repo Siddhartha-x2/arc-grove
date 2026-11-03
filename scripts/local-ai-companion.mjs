@@ -91,7 +91,7 @@ export function createCompanion({
   const rotateCode = () => {
     pairing = String(randomInt(10_000_000, 100_000_000));
     pairExpires = Date.now() + 5 * 60_000;
-    log(`Grove pairing code: ${pairing} (valid for 5 minutes; use once)`);
+    log(`ARC pairing code: ${pairing} (valid for 5 minutes; use once)`);
   };
   rotateCode();
   const headers = () => ({
@@ -309,7 +309,7 @@ export function createCompanion({
       voiceRoute.revoke(token);
       sessions.delete(token);
       json(401, {
-        error: 'Connect Local AI again. Your temporary session expired.',
+        error: 'Connect ARC again. Your temporary session expired.',
       });
       return;
     }
@@ -516,7 +516,7 @@ export function createCompanion({
         server.once('error', reject);
         server.listen(port, '127.0.0.1', () => {
           log(
-            `Grove Local AI is listening only on 127.0.0.1:${port}. Stop with Ctrl+C.`,
+            `ARC local companion is listening only on 127.0.0.1:${port}. Stop with Ctrl+C.`,
           );
           resolve();
         });

@@ -137,34 +137,34 @@ try {
   });
   await page.goto(origin);
   await page
-    .getByRole('button', { name: 'Local Coach', exact: true })
+    .getByRole('button', { name: 'ARC', exact: true })
     .waitFor({ state: 'visible' });
   await page
-    .getByRole('button', { name: 'Open Local Coach', exact: true })
+    .getByRole('button', { name: 'Open ARC', exact: true })
     .click();
   const dialog = page.getByRole('dialog');
   await dialog
-    .getByText('Local AI is not connected', { exact: true })
+    .getByText('ARC’s local model is not connected', { exact: true })
     .waitFor();
   assert.equal(network, 0);
   results.checks.push(
     'no loopback requests or permission prompts on load/open',
   );
-  await dialog.getByLabel('Local AI pairing code').fill(code);
+  await dialog.getByLabel('ARC pairing code').fill(code);
   await dialog
-    .getByRole('button', { name: 'Connect Local AI', exact: true })
+    .getByRole('button', { name: 'Connect ARC', exact: true })
     .click();
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .waitFor();
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
-    .getByRole('region', { name: 'Local Coach recommendation' })
+    .getByRole('region', { name: 'ARC recommendation' })
     .waitFor({ timeout: 95000 });
   results.realAdvice = await dialog
-    .getByRole('region', { name: 'Local Coach recommendation' })
+    .getByRole('region', { name: 'ARC recommendation' })
     .innerText();
   assert.equal(writes, 0);
   assert.deepEqual((await read()).state, s);
@@ -185,7 +185,7 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(writes, 0);
   await page.screenshot({ path: 'work/local-ai-review/desktop-home.png' });
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await page.getByRole('button', { name: 'ARC', exact: true }).click();
   await dialog
     .getByRole('button', { name: 'Modify', exact: true })
     .first()
@@ -196,7 +196,7 @@ try {
     .getByRole('dialog')
     .getByRole('button', { name: 'Close', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await page.getByRole('button', { name: 'ARC', exact: true }).click();
   await dialog.getByRole('button', { name: 'Reject', exact: true }).click();
   assert.equal(writes, 0);
   results.checks.push(
@@ -204,7 +204,7 @@ try {
   );
   mode = 'invalid';
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
     .getByRole('alert')
@@ -213,7 +213,7 @@ try {
   assert.equal(writes, 0);
   mode = 'slow';
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
     .getByRole('button', { name: 'Cancel request', exact: true })
@@ -224,7 +224,7 @@ try {
   assert.equal(writes, 0);
   mode = 'offline';
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
     .getByRole('button', { name: 'Check connection', exact: true })
@@ -234,16 +234,16 @@ try {
     .getByRole('button', { name: 'Check connection', exact: true })
     .click();
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .waitFor();
   results.checks.push(
     'invalid replies, cancellation and unavailable model preserve planner; reconnect succeeds',
   );
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
-    .getByRole('region', { name: 'Local Coach recommendation' })
+    .getByRole('region', { name: 'ARC recommendation' })
     .waitFor({ timeout: 95000 });
   const saved = page.waitForResponse(
     (r) => r.url().endsWith('/api/planner') && r.request().method() === 'PUT',
@@ -261,12 +261,12 @@ try {
     'Start Focus uses existing persisted timer without inventing completion or study sessions',
   );
   mode = 'draft';
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await page.getByRole('button', { name: 'ARC', exact: true }).click();
   await dialog
-    .getByLabel('Coach request', { exact: true })
+    .getByLabel('ARC request', { exact: true })
     .selectOption('breakdown');
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .click();
   await dialog
     .getByRole('button', { name: 'Review draft task', exact: true })
@@ -293,19 +293,19 @@ try {
     'fixture draft recommendation opens the existing editor and persists only after explicit Save',
   );
   mode = 'real';
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await page.getByRole('button', { name: 'ARC', exact: true }).click();
   await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click();
-  await dialog.getByLabel('Local AI pairing code').fill(code);
+  await dialog.getByLabel('ARC pairing code').fill(code);
   await dialog
-    .getByRole('button', { name: 'Connect Local AI', exact: true })
+    .getByRole('button', { name: 'Connect ARC', exact: true })
     .click();
   await dialog
-    .getByRole('button', { name: 'Ask local Coach', exact: true })
+    .getByRole('button', { name: 'Ask ARC', exact: true })
     .waitFor();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
-  await dialog.getByLabel('Local AI pairing code').waitFor();
+  await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  await dialog.getByLabel('ARC pairing code').waitFor();
   assert.equal((await read()).state.timer.id, focused.timer.id);
   assert.equal(
     await page.evaluate(() =>
@@ -342,9 +342,9 @@ try {
     if (r.url().startsWith('http://127.0.0.1:43177')) mobileLocal++;
   });
   await phone.goto(origin);
-  await phone.getByRole('button', { name: 'Local Coach', exact: true }).click();
+  await phone.getByRole('button', { name: 'ARC', exact: true }).click();
   await phone
-    .getByText('Your laptop’s Coach, when you need it.', { exact: true })
+    .getByText('ARC on your laptop, when you need it.', { exact: true })
     .waitFor();
   assert.equal(mobileLocal, 0);
   assert.equal(

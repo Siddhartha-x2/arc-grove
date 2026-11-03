@@ -126,12 +126,12 @@ export default function LocalCoach({
   };
   const connectionError = (e: unknown) =>
     e instanceof TypeError
-      ? 'Cannot reach your laptop companion. Start it, then allow Grove’s loopback permission in your browser’s site settings. DailyPilot still works.'
+      ? 'Cannot reach your laptop companion. Start it, then allow Grove’s loopback permission in your browser’s site settings. ARC still works.'
       : e instanceof Error
         ? Object.hasOwn(statusMessage, e.message)
           ? statusMessage[e.message as LocalAIStatus['state']]
           : e.message
-        : 'Could not connect. DailyPilot still works.';
+        : 'Could not connect. ARC still works.';
   async function check(signal: AbortSignal, id: number) {
     const r = await localRequest('/status', {
       headers: { Authorization: `Bearer ${token.current}` },
@@ -199,11 +199,11 @@ export default function LocalCoach({
     const message = connecting
       ? 'Connecting your laptop…'
       : status?.state === 'ready'
-        ? 'Local Coach was ready at its last check.'
+        ? 'ARC was ready at its last check.'
         : paired
-          ? 'Local Coach is waiting for LM Studio or Qwen. Your normal priorities are ready.'
+          ? 'ARC is waiting for LM Studio or Qwen. Your normal priorities are ready.'
           : error
-            ? 'Local Coach unavailable. Your normal priorities are ready.'
+            ? 'ARC unavailable. Your normal priorities are ready.'
             : '';
     queueMicrotask(() => onConnectionStatus(message));
   }, [connecting, status?.state, paired, error, onConnectionStatus]);
@@ -261,9 +261,7 @@ export default function LocalCoach({
     setStatus(null);
     setAdvice(null);
     setError('');
-    setNotice(
-      'Disconnected. Your normal DailyPilot recommendations are unchanged.',
-    );
+    setNotice('Disconnected. Your normal ARC recommendations are unchanged.');
     if (previous)
       await localRequest('/disconnect', {
         method: 'DELETE',
@@ -371,31 +369,31 @@ export default function LocalCoach({
     <>
       <button
         className="text-button coach-trigger"
-        aria-label="Local Coach"
+        aria-label="ARC"
         disabled={disabled}
         onClick={() => {
           onModeChange('advice');
           setOpen(true);
         }}
       >
-        <Sparkles size={15} /> <span>Local Coach</span>
+        <Sparkles size={15} /> <span>ARC</span>
       </button>
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent className="editor-dialog coach-dialog">
           {context && (
             <>
               <DialogHeader className={mode === 'talk' ? 'sr-only' : undefined}>
-                <p className="eyebrow">DAILYPILOT · OPTIONAL LOCAL AI</p>
+                <p className="eyebrow">ARC · OPTIONAL LOCAL AI</p>
                 <DialogTitle>
                   {mode === 'talk'
-                    ? 'Talk to Grove.'
+                    ? 'ARC conversation'
                     : 'A little clarity for your next step.'}
                 </DialogTitle>
                 <DialogDescription>
                   Advice from your laptop. Your tasks stay in your hands.
                 </DialogDescription>
               </DialogHeader>
-              <fieldset className="voice-tabs" aria-label="Coach mode">
+              <fieldset className="voice-tabs" aria-label="ARC mode">
                 <button
                   className="text-button"
                   aria-pressed={mode === 'advice'}
@@ -408,7 +406,7 @@ export default function LocalCoach({
                   aria-pressed={mode === 'talk'}
                   onClick={() => onModeChange('talk')}
                 >
-                  Talk to Grove
+                  Talk to ARC
                 </button>
               </fieldset>
               {mode === 'talk' && (
@@ -442,12 +440,12 @@ export default function LocalCoach({
                     <strong>
                       {status?.state === 'ready'
                         ? `${status.model!.name} · ${status.model!.quantization}`
-                        : 'Local AI is not connected'}
+                        : 'ARC’s local model is not connected'}
                     </strong>
                     <small>
                       {status
                         ? `${statusMessage[status.state]} · checked ${new Date(status.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                        : 'DailyPilot’s usual recommendations are always available.'}
+                        : 'ARC’s usual recommendations are always available.'}
                     </small>
                   </div>
                   {paired && (
@@ -458,11 +456,11 @@ export default function LocalCoach({
                 </div>
                 {mobile ? (
                   <div className="coach-fallback">
-                    <h3>Your laptop’s Coach, when you need it.</h3>
+                    <h3>ARC on your laptop, when you need it.</h3>
                     <p>
                       Local AI connects to LM Studio on your Windows laptop. On
-                      your phone, use DailyPilot and your reviewed weekly plan
-                      as usual.
+                      your phone, use ARC and your reviewed weekly plan as
+                      usual.
                     </p>
                     <button
                       className="secondary"
@@ -471,7 +469,7 @@ export default function LocalCoach({
                         onPlan();
                       }}
                     >
-                      Plan with DailyPilot <ArrowRight size={14} />
+                      Plan with ARC <ArrowRight size={14} />
                     </button>
                   </div>
                 ) : (
@@ -508,7 +506,7 @@ export default function LocalCoach({
                             <label>
                               Pairing code
                               <input
-                                aria-label="Local AI pairing code"
+                                aria-label="ARC pairing code"
                                 inputMode="numeric"
                                 autoComplete="off"
                                 maxLength={8}
@@ -531,7 +529,7 @@ export default function LocalCoach({
                               ? 'Connecting…'
                               : paired
                                 ? 'Check connection'
-                                : 'Connect Local AI'}
+                                : 'Connect ARC'}
                           </button>
                         </form>
                       </section>
@@ -549,7 +547,7 @@ export default function LocalCoach({
                             <label>
                               Help me
                               <select
-                                aria-label="Coach request"
+                                aria-label="ARC request"
                                 value={intent}
                                 onChange={(e) => {
                                   setIntent(e.target.value as CoachIntent);
@@ -572,7 +570,7 @@ export default function LocalCoach({
                             <label>
                               Time budget
                               <input
-                                aria-label="Coach time budget"
+                                aria-label="ARC time budget"
                                 type="number"
                                 min={5}
                                 max={240}
@@ -590,7 +588,7 @@ export default function LocalCoach({
                             Anything to consider?{' '}
                             <span className="coach-optional">Optional</span>
                             <input
-                              aria-label="Coach question"
+                              aria-label="ARC question"
                               maxLength={260}
                               placeholder="Keep it light, or choose a goal to work on…"
                               value={question}
@@ -640,7 +638,7 @@ export default function LocalCoach({
                                 minutes > 240
                               }
                             >
-                              <Sparkles size={15} /> Ask local Coach
+                              <Sparkles size={15} /> Ask ARC
                             </button>
                             {working && (
                               <button
@@ -667,7 +665,7 @@ export default function LocalCoach({
                     {advice && (
                       <section
                         className="coach-answer"
-                        aria-label="Local Coach recommendation"
+                        aria-label="ARC recommendation"
                       >
                         <p>{advice.summary}</p>
                         {advice.actions.map((a, i) => (
@@ -752,8 +750,7 @@ export default function LocalCoach({
                 )}
                 {error && (
                   <p role="alert" className="coach-error">
-                    {error} Your normal DailyPilot recommendations are
-                    unchanged.
+                    {error} Your normal ARC recommendations are unchanged.
                   </p>
                 )}
                 {notice && <output className="coach-notice">{notice}</output>}

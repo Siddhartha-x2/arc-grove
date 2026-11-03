@@ -72,25 +72,25 @@ const pair = async (page) => {
     .getByRole('button', { name: 'Advice & connection', exact: true })
     .click();
   await page
-    .getByLabel('Local AI pairing code')
+    .getByLabel('ARC pairing code')
     .fill(companion.startupPairing().code);
   await page
-    .getByRole('button', { name: 'Connect Local AI', exact: true })
+    .getByRole('button', { name: 'Connect ARC', exact: true })
     .click();
   await page.locator('.coach-dot.connected').waitFor({ timeout: 15000 });
   await page
-    .getByRole('button', { name: 'Talk to Grove', exact: true })
+    .getByRole('button', { name: 'Talk to ARC', exact: true })
     .last()
     .click();
 };
 const openVoice = async (page) => {
   await page.bringToFront();
   await page
-    .getByRole('button', { name: 'Talk to Grove', exact: true })
+    .getByRole('button', { name: 'Talk to ARC', exact: true })
     .first()
     .click();
   await page
-    .getByRole('heading', { name: 'Talk it through.', exact: true })
+    .getByRole('heading', { name: 'Talk to ARC.', exact: true })
     .waitFor();
 };
 const fixture = [...fs.readFileSync('work/speech-fixtures/0.wav')];
@@ -479,7 +479,7 @@ try {
   await send(brave, 'Break Java revision into smaller steps');
   await brave
     .getByRole('alert')
-    .filter({ hasText: /Local AI is unavailable/ })
+    .filter({ hasText: /ARC’s local model is unavailable/ })
     .waitFor();
   mode = 'real';
   await send(brave, 'What should I work on today?');

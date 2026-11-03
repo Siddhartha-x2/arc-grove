@@ -73,7 +73,7 @@ The website remains at application source `55e1fe4`, Worker
    entry or rerun Enable.
 3. Expect one Grove Home window/tab. Allow the browser's localhost permission if
    prompted. Allow up to three minutes for LM Studio/Qwen readiness; confirm your
-   existing tasks/priorities and Local Coach ready. Nothing edits tasks automatically.
+   existing tasks/priorities and ARC ready. Nothing edits tasks automatically.
 4. Use Listen/Replay if browser autoplay policy or the daily guard blocks an
    automatic briefing. Confirm actual speaker playback yourself; no real microphone
    or speaker success is claimed by these automated checks.
@@ -119,7 +119,7 @@ one loaded instance on 127.0.0.1:1235. No Windows service or admin task was inst
 3. Expect one automatically opened Grove Home and one companion on 127.0.0.1:43177.
    Allow Grove's loopback/local-network request in Brave if prompted. Confirm your
    actual account's tasks/priorities; no new account or repeated goal setup is needed.
-4. Allow up to three minutes for the readiness check. Confirm Local Coach is ready
+4. Allow up to three minutes for the readiness check. Confirm ARC is ready
    and LM Studio shows one Qwen instance at port 1235. If needed, use Check connection.
    Expired/lost handoffs can be refreshed with Action Open. Cold LM runtime startup
    is not proven yet; report Diagnose output if it cannot start.
@@ -247,7 +247,7 @@ the script directly. Changed settings take effect on the next Run/sign-in.
   temporarily retains the handoff in tab session storage and removes the code
   after pairing. Bearer sessions remain memory-only.
 - Chrome/Edge may require you to approve Grove's loopback access once. If automatic
-  pairing is blocked, open Local Coach and use Connect. No security-disabling
+  pairing is blocked, open ARC and use Connect. No security-disabling
   browser flags, unrestricted CORS, LAN listener, tunnel, or firewall rule is used.
 - Pairing checks readiness for up to three minutes, with cancellation. It sends
   **no task context and makes no model inference at startup**. Ask the Coach

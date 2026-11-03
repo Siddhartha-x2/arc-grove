@@ -36,6 +36,38 @@ const ask = (text, active = '', pending) =>
 const priority = ask('What should I work on today?');
 assert.equal(priority.taskId, 'java');
 assert.equal(priority.proposal.kind, 'focus');
+assert.equal(ask('Hey Arc, what should I work on today?').taskId, 'java');
+assert.equal(
+  ask('Hey Arc, please add task Review DBMS tomorrow').proposal.title,
+  'Review DBMS',
+);
+assert.equal(
+  ask('Hey Arc, complete Java revision').confirm,
+  undefined,
+  'Addressing ARC does not bypass review',
+);
+assert.equal(
+  ask('Hey Arc, yes').confirm,
+  undefined,
+  'A name is not an approval capability',
+);
+assert.equal(ask('Hey Arc, yes', '', priority.proposal).confirm, true);
+assert.match(ask('Hey Arc').reply, /ARC.*Grove/);
+assert.match(ask('Who are you?').reply, /ARC/);
+const { startupBriefing } = await import('../work/workflow-tests/briefing.mjs');
+assert.match(startupBriefing(state, now, 'Student').text, /I'm ARC, your personal agent in Grove/);
+
+assert.equal(
+  ask('Hey Grove, what should I work on today?').taskId,
+  'java',
+  'Legacy addressed requests remain compatible',
+);
+assert.equal(
+  JSON.stringify(state),
+  original,
+  'ARC identity and addressed requests never mutate existing data',
+);
+
 assert.equal(ask('yes', '', priority.proposal).confirm, true);
 assert.equal(ask('yes').confirm, undefined);
 assert.equal(ask('Yes, do it', '', priority.proposal).confirm, true);

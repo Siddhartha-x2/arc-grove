@@ -16,7 +16,7 @@ Baseline inspected before changes and rechecked during verification:
   availability subtraction, calendar/clock conflict checks, capacity and break
   limits, urgent academic deadlines, per-date November/post-exam priorities,
   learning goals, low-energy adaptation, stable identifiers and explicit acceptance.
-- `app/weekly-planner.tsx`: setup in the existing DailyPilot dashboard, editable
+- `app/weekly-planner.tsx`: setup in the existing ARC dashboard, editable
   learning tracks, expandable date previews, individual selection and explicit
   overdue-deadline movement. Preview generation never saves anything.
 - `app/daily-pilot.tsx`: personalized IST morning/afternoon/evening greeting,
@@ -27,7 +27,7 @@ Baseline inspected before changes and rechecked during verification:
   Old accounts remain valid. Existing revision checks remain unchanged.
 - `app/planner.tsx`: pass account/time context and permanently dismiss the example
   day once a real plan is saved, including through the new planning flow.
-- `app/welcome/*`: sign-in returns to DailyPilot; form submission waits for
+- `app/welcome/*`: sign-in returns to ARC; form submission waits for
   hydration and uses POST fallback rather than putting credentials in a GET URL.
 - `app/install-grove.tsx`, manifest and PNG icons: browser installation support and
   opt-in Windows startup instructions. No OS startup changes are installed.
@@ -42,7 +42,7 @@ Baseline inspected before changes and rechecked during verification:
   and `scripts/check-daily-pilot.mjs`. This is a known baseline limitation, not a
   clean full-repository lint result.
 - `node scripts/check-weekly-planner.mjs`: passed. Includes prior workflow and
-  DailyPilot regressions plus urgent/overdue scheduling, empty/occupied calendars,
+  ARC regressions plus urgent/overdue scheduling, empty/occupied calendars,
   conflicts and breaks, IST midnight, low energy, duplicate goals, long IDs,
   fractional-minute existing blocks, stale/past previews, consent-only deadline
   changes, no fabricated completion, and November/post-exam transitions.

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Grove — DailyPilot",
+  "name": "ARC × Grove",
   "short_name": "Grove",
-  "description": "Your personal study space and daily planning companion.",
+  "description": "ARC is your personal agent. Grove is your visual productivity and planning workspace.",
   "start_url": "/?pilot=1",
   "scope": "/",
   "display": "standalone",
@@ -13,5 +13,5 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
-  "shortcuts": [{ "name": "Plan my day", "url": "/?pilot=1", "description": "Open DailyPilot to review your next steps" }]
+  "shortcuts": [{ "name": "Plan my day with ARC", "url": "/?pilot=1", "description": "Open ARC in Grove to review your next steps" }]
 }

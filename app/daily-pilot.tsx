@@ -122,11 +122,11 @@ export default function DailyPilot({
   return (
     <section
       className={`ux-briefing ${priorities.length === 1 ? 'ux-single-priority' : ''}`}
-      aria-label="DailyPilot briefing"
+      aria-label="ARC briefing"
     >
       <div className="ux-briefing-header">
         <span className="eyebrow">
-          <Compass size={13} /> DAILYPILOT
+          <Compass size={13} /> ARC
         </span>
         <BriefingVoice scope={accountId} today={today} text={summary.text} />
       </div>

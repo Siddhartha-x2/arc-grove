@@ -1,10 +1,23 @@
-# Grove
+# ARC × Grove
+
+ARC is the primary personal AI agent; Grove is its visual productivity and planning
+workspace. Qwen3.5 9B remains the local model in LM Studio. OpenJarvis is an
+architectural reference, not an installed runtime or the agent’s identity.
+
+The agent was previously called DailyPilot. Internal `dailyPilot` state, existing
+API paths, storage keys and file names remain unchanged for compatibility.
+“Hey Arc” works in explicitly submitted text or a manually recorded request;
+this update adds no wake-word listener or continuous microphone recording.
+
+ARC branding is a local candidate, not yet deployed. The broader agent proof of
+concept waits for review. See [the architecture assessment](ARC_ARCHITECTURE.md).
 
 A personal study workspace with the original Grove clock, private
 email/password accounts, unified tasks, an adaptive planner, focus sessions,
 and academic progress records.
 
-Grove Voice Assistant was approved, deployed and verified on November 3, 2026.
+The prior Grove Voice Assistant release was approved, deployed and verified on
+November 3, 2026. That production release predates this ARC branding candidate.
 Live address: https://grove.studyhaven.workers.dev
 Production Worker version: `88d5b79d-41c1-4deb-8583-2d9f47c5f88b` (100% traffic).
 Application source commit: `55e1fe48ca6b64b8c975455655e917913e076bfa`.
@@ -41,7 +54,7 @@ requires separate explicit approval from publishing the website. Run
 
 ## Finding your way around
 
-- **Home:** the original clock, DailyPilot priorities and briefing, quick task
+- **Home:** the original clock, ARC priorities and briefing, quick task
   entry, check-in, notes, study suggestions, and upcoming academic events. The
   first task includes its recommendation reason, an existing-task chooser, and
   one-click Start Focus, Complete and Postpone actions.
@@ -72,7 +85,7 @@ blocks are saved only when a new user explicitly chooses Use this plan.
 The supplied Time-first HTML guided typography, spacing, framing and navigation;
 its demo data, timer and local storage logic are not used. All styling uses the
 existing theme variables, with reduced-motion support and mobile tap targets.
-The existing optional Local Coach opens from the toolbar or its Home card.
+The existing optional ARC opens from the toolbar or its Home card.
 
 ## Stack
 
@@ -95,8 +108,8 @@ is not a reason to run remote migrations for this update.
 
 - `npx tsc --noEmit`
 - `npm run lint` (20 existing diagnostics remain in untouched shared components,
-  a hook, and the older DailyPilot test; changed files pass targeted lint)
-- `node scripts/check-weekly-planner.mjs` (includes earlier workflow/DailyPilot
+  a hook, and the older ARC test; changed files pass targeted lint)
+- `node scripts/check-weekly-planner.mjs` (includes earlier workflow/ARC
   checks)
 - `npm run build`
 - `node scripts/check-ux-browser.mjs`
@@ -147,7 +160,7 @@ and preferences in Planning setup. Select recommendations before saving;
 overdue deadlines move only with the separate explicit option. Focus sessions
 never automatically complete tasks.
 
-DailyPilot voice remains a user-triggered Windows desktop feature and is hidden
+ARC voice remains a user-triggered Windows desktop feature and is hidden
 on mobile. Browser/OS voices determine audio availability. Optional installation
 and Windows startup instructions live in Settings; nothing installs itself.
 

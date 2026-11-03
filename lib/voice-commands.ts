@@ -118,9 +118,17 @@ export function interpretVoice(
   pending?: VoiceProposal,
 ): VoiceResult {
   let cleanInput = input.trim();
+  if (
+    /^(?:(?:hey|hi|hello)[, ]+)?arc[.!?]*$/i.test(cleanInput) ||
+    /^(who are you|what(?:'s| is) your name)[?!]*$/i.test(cleanInput)
+  )
+    return {
+      reply:
+        "I'm ARC, your personal agent. Grove is your planning workspace. Ask about your day or give me a task to review.",
+    };
   for (let i = 0; i < 3; i++)
     cleanInput = cleanInput.replace(
-      /^(?:(?:hey[, ]+)?grove[, ]+|please[, ]+|(?:can|could|would) you(?: please)?[, ]+|i want you to[, ]+)/i,
+      /^(?:(?:hey[, ]+)?(?:arc|grove)[, ]+|please[, ]+|(?:can|could|would) you(?: please)?[, ]+|i want you to[, ]+)/i,
       '',
     );
   const text = normalize(cleanInput),
@@ -368,7 +376,7 @@ export function interpretVoice(
     );
     if (matches.length === 1)
       return {
-        reply: `${matches[0].task.title}: ${matches[0].reason}. This explanation uses your recorded task and DailyPilot's ranking.`,
+        reply: `${matches[0].task.title}: ${matches[0].reason}. This explanation uses your recorded task and ARC's ranking.`,
         taskId: matches[0].task.id,
       };
   }

@@ -1,4 +1,4 @@
-# Grove v1.2 — optional DailyPilot Local Coach
+# Grove v1.2 — optional ARC ARC
 
 Historical v1.2 release, verified live on November 2, 2026.
 The current Grove release preserves this integration and reverified real
@@ -44,7 +44,7 @@ delimiters. No syntax-repair heuristic remains in the implementation.
 
 ## Product behavior
 
-A small **Local Coach** toolbar action opens one optional panel from any existing
+A small **ARC** toolbar action opens one optional panel from any existing
 section, including Home. It uses Grove's existing dialog, typography, theme variables
 and buttons; there is no separate dashboard or conversation history.
 
@@ -72,7 +72,7 @@ and buttons; there is no separate dashboard or conversation history.
   at action time; completed/deleted task references are rejected.
 - Progress streams while the final JSON is buffered and checked. No reasoning or
   partially validated action becomes clickable. Cancellation, invalid/slow responses,
-  unavailable model and permission failures preserve normal rule-based DailyPilot.
+  unavailable model and permission failures preserve normal rule-based ARC.
 - Phones display a clear laptop-only explanation and a link to normal planning,
   without attempting loopback connections. Regular Grove data still synchronizes.
 
@@ -102,7 +102,7 @@ Advice can be factually wrong despite valid structure and needs human review.
 1. Load Qwen3.5 9B Q4_K_M in LM Studio; start its server on **1235**. Leave
    **Serve on Local Network** and LM Studio CORS off.
 2. In this project with Node 24, run `npm run ai:companion`.
-3. Open the candidate Grove UI, choose Local Coach, enter the terminal's code and
+3. Open the candidate Grove UI, choose ARC, enter the terminal's code and
    Connect. Allow the browser's loopback permission when requested. Click Ask only
    when you want to send the shown context. Ctrl+C stops the companion.
 
@@ -124,7 +124,7 @@ Grove's browser. If no LM Studio authentication is configured, no upstream key i
 - TypeScript, changed-file lint and production build passed. Full lint still has 20
   pre-existing errors in untouched shared UI, hooks/use-mobile.ts and check-daily-pilot.mjs.
 - `npm run test:local-ai`: 18 context/security checks plus existing workflow,
-  DailyPilot and weekly-planner unit regressions passed. This suite uses a fixture
+  ARC and weekly-planner unit regressions passed. This suite uses a fixture
   upstream; it is explicitly not proof of a real Qwen response.
 - `npm run test:local-ai:browser`: real public HTTPS-origin permission denial/grant,
   actual loaded model status, CORS/authentication and revocation passed in Chrome 156.

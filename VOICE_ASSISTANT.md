@@ -1,6 +1,6 @@
-# Grove Voice Assistant v1.0
+# ARC Voice Assistant
 
-This extends the existing Time-first workspace and Local Coach. It does not
+This extends the existing Time-first workspace and ARC. It does not
 create a task store, Worker, database, migration, Windows service or startup entry.
 **Published:** Worker `88d5b79d-41c1-4deb-8583-2d9f47c5f88b`, source `55e1fe4`.
 Production verification used one isolated QA account, removed afterward. All six original account/planner hashes were unchanged.
@@ -20,7 +20,7 @@ playback; Replay remains available. Do not enable browser autoplay bypass flags.
 
 ## Use
 
-Home → **Talk to Grove**, or Local Coach → **Talk to Grove**. Text works even
+Home → **Talk to ARC**, or ARC → **Talk to ARC**. Text works even
 without the companion, including on mobile. Connect using **Advice & connection**
 for microphone transcription and Qwen advice.
 
@@ -39,7 +39,7 @@ Examples: “What should I work on today?”, “No, choose something else”,
 Use an exact task name if several tasks match. Dates support today, tomorrow and
 YYYY-MM-DD using Grove's existing IST calendar. References expire after two minutes.
 
-Simple requests use deterministic rules and recorded DailyPilot priorities.
+Simple requests use deterministic rules and recorded ARC priorities.
 Complex planning/learning/breakdown requests use the existing structured Qwen
 advice contract. Plan actions open the existing reviewed daily/weekly planner;
 they do not silently save blocks. Model-suggested steps remain advice. Creating
@@ -139,7 +139,7 @@ check the Windows local English voice and output device, or keep text selected.
 `npm run test:voice` covers conversation references, confirmation/expiry, negative
 commands, unknown/bulk commands, exact task identity, duplicate/stale revisions,
 IST dates, focus lifecycle and time-safe Undo, authentication/origins, leases and
-malformed audio. Existing scheduling/Local Coach/startup suites are also retained.
+malformed audio. Existing scheduling/ARC/startup suites are also retained.
 It also checks an interrupted HTTP transcription, duplicate-job rejection and retry.
 `npm run test:voice:lifecycle` force-terminates only a newly created synthetic test
 companion and verifies both its guard and native worker exit. It does not touch

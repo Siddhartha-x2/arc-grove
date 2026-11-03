@@ -44,7 +44,7 @@ routes. The planner GET identifies a genuinely new user's example-day state.
 The UI continues using that server signal; example blocks remain frontend-only
 until adopted. Accounts and stored planner documents retain their current shape.
 
-The main UX problem was duplication between Today and a separate DailyPilot
+The main UX problem was duplication between Today and a separate ARC
 dashboard, with related academic features hidden in Study hub. The redesign
 reuses those components through a unified shell instead of rebuilding their logic.
 
@@ -52,7 +52,7 @@ reuses those components through a unified shell instead of rebuilding their logi
 
 | Destination | Purpose and improvements |
 | --- | --- |
-| Home | Original clock beside a compact personalized DailyPilot briefing. Prominent highest-ranked existing task with a brief reason, a chooser for any other open task, one-click Start Focus/Complete/Postpone, available capacity, due/overdue counts, quick task entry, check-in, notes, suggestions and upcoming events. A mobile first-action strip starts focus immediately. |
+| Home | Original clock beside a compact personalized ARC briefing. Prominent highest-ranked existing task with a brief reason, a chooser for any other open task, one-click Start Focus/Complete/Postpone, available capacity, due/overdue counts, quick task entry, check-in, notes, suggestions and upcoming events. A mobile first-action strip starts focus immediately. |
 | Tasks | One task list. Global Add task, quick creation, existing detailed editor, search/date/subject filters, completion and postponement with persisted Undo, and direct focus actions. Summary counts open the corresponding due-date filter. |
 | Planner | Weekly recommendations, academic calendar, subjects and goals share one destination. Plan my day opens the actual preview directly. Settings can open planning setup directly. Recommendations remain unsaved until explicitly accepted. |
 | Focus | Existing timer and break controls in a dedicated workspace. A visible active-session shortcut follows navigation. Task actions continue an existing timer instead of leaving a disabled dead end. Distraction-free mode remains available. |
@@ -102,7 +102,7 @@ through the same revision check; it cannot silently overwrite another device.
 - Full `npm run lint` — **20 pre-existing errors**, all in unchanged files under
   `components/ui/*`, `hooks/use-mobile.ts`, and `scripts/check-daily-pilot.mjs`.
   This is not reported as a full lint pass.
-- Workflow, DailyPilot and weekly scheduling suites — **pass**: overdue tasks,
+- Workflow, ARC and weekly scheduling suites — **pass**: overdue tasks,
   empty/full schedules, conflicts, timezone boundaries, low energy, duplicate
   recommendations, exam priorities, post-exam behavior and compatibility.
 - Production build — **pass**.
