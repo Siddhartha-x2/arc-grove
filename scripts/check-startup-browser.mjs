@@ -130,10 +130,14 @@ try {
           key,
           JSON.stringify({ enabled: true, automatic: true }),
         );
+      const nativeSpeech = window.speechSynthesis;
       window.__voiceMode = 'success';
       Object.defineProperty(window, 'speechSynthesis', {
         value: {
           cancel() {},
+          getVoices: () => nativeSpeech.getVoices(),
+          addEventListener: nativeSpeech.addEventListener.bind(nativeSpeech),
+          removeEventListener: nativeSpeech.removeEventListener.bind(nativeSpeech),
           speak(u) {
             window.recordVoice('attempt');
             if (window.__voiceMode === 'blocked') {
@@ -267,7 +271,7 @@ try {
   await page.getByRole('button', { name: 'Listen', exact: true }).click();
   await page
     .getByText(
-      'Voice did not play. Your browser or system may block audio. Select Replay, or read your briefing.',
+      'Your browser blocked automatic speech. Select Replay, or opt into Windows voice in Settings.',
       { exact: true },
     )
     .waitFor();
@@ -289,7 +293,7 @@ try {
   await page.getByRole('heading', { name: 'Clock', exact: true }).waitFor();
   assert.equal(events.length, 3);
   await page.evaluate(
-    (scope) => localStorage.removeItem(`grove.voice.attempt.${scope}`),
+    (scope) => localStorage.removeItem(`grove.voice.completed.v2.${scope}`),
     user.id,
   );
   await page.reload();

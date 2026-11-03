@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fork } from 'node:child_process';
+import { createWindowsSpeech } from './windows-speech.mjs';
 
 const root = fileURLToPath(new URL('../.local-speech/', import.meta.url));
 export function validateAudio(audio) {
@@ -192,12 +193,12 @@ export function createSpeechEngine() {
   };
 }
 
-export function voiceRoutes(engine) {
+export function voiceRoutes(engine, windows = createWindowsSpeech()) {
   const leases = new Map();
   const handle = async (req, res, token, json, session) => {
     if (!req.url?.startsWith('/voice/')) return false;
     if (req.url === '/voice/status' && req.method === 'GET') {
-      json(200, engine.status());
+      json(200, { ...engine.status(), windowsVoice: windows.supported });
       return true;
     }
     const abort = new AbortController();
@@ -211,11 +212,12 @@ export function voiceRoutes(engine) {
         return true;
       }
       const audio = req.url === '/voice/transcribe';
+      const speaking = req.url === '/voice/speak';
       if (audio && req.method !== 'POST') {
         json(405, { error: 'Use POST for transcription.' });
         return true;
       }
-      if (!audio && req.url !== '/voice/lease') {
+      if (!audio && !speaking && req.url !== '/voice/lease') {
         json(404, { error: 'Not found.' });
         return true;
       }
@@ -231,14 +233,68 @@ export function voiceRoutes(engine) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > (audio ? 960044 : 200)) {
+        if (size > (audio ? 960044 : speaking ? 12000 : 200)) {
           json(413, { error: 'Recording or request is too large.' });
           return true;
         }
         chunks.push(chunk);
       }
       const body = Buffer.concat(chunks);
-      if (audio) {
+      if (speaking) {
+        const { text, volume, id, consent } = JSON.parse(body.toString('utf8'));
+        const lease = leases.get('speech');
+        if (
+          req.method !== 'POST' ||
+          consent !== true ||
+          typeof text !== 'string' ||
+          !text.trim() ||
+          text.length > 1600 ||
+          !Number.isFinite(volume) ||
+          volume <= 0 ||
+          volume > 1 ||
+          !lease ||
+          lease.token !== token ||
+          lease.id !== id ||
+          lease.until < Date.now()
+        ) {
+          json(400, {
+            error:
+              'Windows voice needs explicit opt-in and an active speech session.',
+          });
+          return true;
+        }
+        if (session.abort) {
+          json(409, {
+            error: 'Finish or cancel the current local request first.',
+          });
+          return true;
+        }
+        if (!windows.supported) {
+          json(503, {
+            error: 'Windows voice is unavailable. Use Browser voice or text.',
+          });
+          return true;
+        }
+        session.abort = abort;
+        lease.abort = abort;
+        try {
+          res.writeHead(200, {
+            'Content-Type': 'application/x-ndjson',
+            'Cache-Control': 'no-store',
+          });
+          res.flushHeaders();
+          await windows.speak(text, volume, abort.signal, (event) => {
+            if (!res.destroyed) res.write(JSON.stringify({ event }) + '\n');
+          });
+          res.end();
+        } catch {
+          if (!res.destroyed) res.end('{"event":"failed"}\n');
+        } finally {
+          body.fill(0);
+          if (session.abort === abort) session.abort = null;
+          if (leases.get('speech') === lease) leases.delete('speech');
+        }
+      } else if (audio) {
         if (session.abort) {
           json(409, {
             error: 'Finish or cancel the current local request first.',
@@ -275,8 +331,10 @@ export function voiceRoutes(engine) {
           kind === 'microphone' ? 'speech' : 'microphone',
         );
         if (req.method === 'DELETE') {
-          if (previous?.token === token && previous.id === id)
+          if (previous?.token === token && previous.id === id) {
             leases.delete(kind);
+            previous.abort?.abort();
+          }
           json(200, { released: true });
         } else if (
           renew &&
@@ -295,19 +353,24 @@ export function voiceRoutes(engine) {
         } else if (
           previous &&
           previous.until > Date.now() &&
-          previous.token !== token
+          (previous.token !== token || previous.id !== id)
         ) {
           json(409, {
             error: `Another Grove tab is using ${kind === 'speech' ? 'spoken replies' : 'the microphone'}. Stop it there first.`,
           });
         } else {
-          if (kind === 'microphone' && other?.token === token)
+          if (kind === 'microphone' && other?.token === token) {
+            other.abort?.abort();
             leases.delete('speech');
-          leases.set(kind, {
-            token,
-            id,
-            until: Date.now() + 20000,
-          });
+          }
+          if (previous?.token === token && previous.id === id)
+            previous.until = Date.now() + 20000;
+          else
+            leases.set(kind, {
+              token,
+              id,
+              until: Date.now() + 20000,
+            });
           json(200, { acquired: true });
         }
       }
@@ -326,8 +389,12 @@ export function voiceRoutes(engine) {
   };
   handle.revoke = (token) => {
     for (const [kind, lease] of leases)
-      if (lease.token === token) leases.delete(kind);
+      if (lease.token === token) {
+        lease.abort?.abort();
+        leases.delete(kind);
+      }
   };
+  handle.close = () => windows.close();
   handle.active = (token) =>
     [...leases.values()].some(
       (lease) => lease.token === token && lease.until > Date.now(),

@@ -461,6 +461,10 @@
   font-size: 11px;
   line-height: 1.5;
 }
+.startup-voice-diagnostics { flex-basis: 100%; font-size: .72rem; color: var(--muted-foreground); max-width: 32rem; }
+.startup-voice-diagnostics summary { cursor: pointer; }
+.startup-voice-diagnostics p { margin: .5rem 0; }
+.startup-voice-diagnostics ol { padding-left: 1.2rem; }
 .startup-voice-preferences {
   display: grid;
   gap: 12px;

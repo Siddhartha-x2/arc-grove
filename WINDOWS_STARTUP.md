@@ -1,4 +1,12 @@
-# Windows startup repair — applied; real power-on trial pending
+# Windows startup — real power-on trial confirmed
+
+On November 3, 2026, the owner confirmed the real shutdown/sign-in trial passed:
+Grove opens, Qwen connects and manual Listen/Replay is audible. Automatic browser
+briefing still fails. The local, unpublished correction and optional Windows voice
+mode are documented in [VOICE_RELEASE.md](VOICE_RELEASE.md). No further startup
+registration or preference changes were made for that candidate.
+
+The repair record below preserves the earlier pending-trial notes as history.
 
 The owner approved this repair on November 3, 2026. Windows had launched the
 original shortcut, but its settings existed only in Codex's redirected AppData.

@@ -1,34 +1,65 @@
 'use client';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { Volume2 } from 'lucide-react';
-import { playSpeech } from '@/lib/voice-audio';
+import { playSpeech, type SpeechPhase } from '@/lib/voice-audio';
+import { localToken } from '@/lib/local-connection';
 import { readStartup, windowsLaptop } from '@/lib/startup';
-type Preferences = { enabled: boolean; automatic: boolean; volume?: number };
-const defaults: Preferences = { enabled: false, automatic: false };
+
+type Preferences = {
+  enabled: boolean;
+  automatic: boolean;
+  volume?: number;
+  output?: 'browser' | 'windows';
+};
+const defaults: Preferences = {
+  enabled: false,
+  automatic: false,
+  output: 'browser',
+};
 function usePreferences(scope: string) {
   const key = `grove.voice.v1.${scope}`;
   const [preferences, setPreferences] = useState(defaults);
+  const [loadedScope, setLoadedScope] = useState('');
   useEffect(() => {
     const read = () => {
+      let next = defaults;
       try {
         const p = JSON.parse(
           localStorage.getItem(key) || 'null',
         ) as Preferences | null;
-        setPreferences(
+        if (
           p &&
-            typeof p.enabled === 'boolean' &&
-            typeof p.automatic === 'boolean'
-            ? p
-            : defaults,
-        );
+          typeof p.enabled === 'boolean' &&
+          typeof p.automatic === 'boolean'
+        )
+          next = {
+            enabled: p.enabled,
+            automatic: p.automatic,
+            volume: Number.isFinite(p.volume)
+              ? Math.max(0, Math.min(1, p.volume!))
+              : 0.8,
+            output: p.output === 'windows' ? 'windows' : 'browser',
+          };
       } catch {
-        setPreferences(defaults);
+        /* Storage unavailable: opt out safely. */
       }
+      setPreferences(next);
+      setLoadedScope(scope);
     };
     queueMicrotask(read);
     window.addEventListener('grove-voice-preferences', read);
-    return () => window.removeEventListener('grove-voice-preferences', read);
-  }, [key]);
+    window.addEventListener('storage', read);
+    return () => {
+      window.removeEventListener('grove-voice-preferences', read);
+      window.removeEventListener('storage', read);
+    };
+  }, [key, scope]);
   const update = (next: Preferences) => {
     setPreferences(next);
     try {
@@ -36,7 +67,7 @@ function usePreferences(scope: string) {
     } catch {}
     window.dispatchEvent(new Event('grove-voice-preferences'));
   };
-  return [preferences, update] as const;
+  return [preferences, update, loadedScope === scope] as const;
 }
 export function BriefingPreferences({ scope }: { scope: string }) {
   const [preferences, update] = usePreferences(scope);
@@ -65,6 +96,29 @@ export function BriefingPreferences({ scope }: { scope: string }) {
         Try reading once per day when the Windows launcher opens Grove
       </label>
       <label>
+        Briefing output{' '}
+        <select
+          aria-label="Briefing output"
+          value={preferences.output ?? 'browser'}
+          onChange={(e) =>
+            update({
+              ...preferences,
+              output: e.target.value === 'windows' ? 'windows' : 'browser',
+            })
+          }
+        >
+          <option value="browser">Browser voice</option>
+          <option value="windows">
+            Windows voice through my local companion (opt in)
+          </option>
+        </select>
+      </label>
+      <small>
+        Windows voice sends this briefing only to your paired localhost
+        companion and uses an installed Windows voice. It can play without
+        browser activation. It never uses your microphone.
+      </small>
+      <label>
         Briefing volume{' '}
         <input
           type="range"
@@ -79,12 +133,14 @@ export function BriefingPreferences({ scope }: { scope: string }) {
         />
       </label>
       <small>
-        Windows only. The browser may require Replay first. Nothing speaks on
-        mobile. Mute stops speech immediately.
+        These two switches apply to this Grove account in this browser profile
+        only. Set them separately in Brave and Opera. Browser voice may need
+        Replay after sign-in. Mute stops speech immediately.
       </small>
     </fieldset>
   );
 }
+type Diagnostic = { event: string; time: string };
 export default function BriefingVoice({
   scope,
   today,
@@ -94,15 +150,24 @@ export default function BriefingVoice({
   today: string;
   text: string;
 }) {
-  const [preferences, update] = usePreferences(scope);
-  const [supported, setSupported] = useState(false),
-    [phase, setPhase] = useState<
-      'idle' | 'starting' | 'speaking' | 'ended' | 'error'
-    >('idle'),
-    [error, setError] = useState('');
+  const [preferences, update, loaded] = usePreferences(scope);
+  const [supported, setSupported] = useState(false);
+  const [phase, setPhase] = useState<SpeechPhase>('idle');
+  const [error, setError] = useState('');
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const current = useRef<(() => void) | null>(null);
-  const attempt = useRef(false),
-    latest = useRef(text);
+  const latest = useRef(text);
+  const lastEvent = useRef('');
+  const completionKey = `grove.voice.completed.v2.${scope}`;
+  const holdKey = `grove.voice.stopped.v2.${scope}`;
+  const record = useCallback((event: string) => {
+    if (lastEvent.current === event) return;
+    lastEvent.current = event;
+    setDiagnostics((previous) => [
+      ...previous.slice(-9),
+      { event, time: new Date().toLocaleTimeString() },
+    ]);
+  }, []);
   useEffect(() => {
     latest.current = text;
   }, [text]);
@@ -111,49 +176,133 @@ export default function BriefingVoice({
     current.current = null;
   };
   useEffect(() => {
-    queueMicrotask(() =>
-      setSupported(
-        windowsLaptop() &&
-          'speechSynthesis' in window &&
-          'SpeechSynthesisUtterance' in window,
-      ),
-    );
+    queueMicrotask(() => setSupported(windowsLaptop()));
     return stop;
   }, []);
-  function speak() {
+  function speak(done: () => void = () => {}) {
     stop();
     setError('');
     current.current = playSpeech(
       latest.current,
       preferences.volume ?? 0.8,
-      (phase, message) => {
-        setPhase(phase);
+      (next, message) => {
+        setPhase(next);
         if (message) setError(message);
+        if (next === 'ended') {
+          // Only an observed start followed by successful end counts as spoken.
+          try {
+            localStorage.setItem(completionKey, today);
+          } catch {}
+          record('completed');
+        } else if (next === 'error')
+          record(message?.includes('blocked') ? 'blocked' : 'failed');
+        else if (next === 'idle') record('stopped');
+        if (next === 'ended' || next === 'error' || next === 'idle') done();
       },
+      { output: preferences.output ?? 'browser', onEvent: record },
     );
+    const cancel = current.current;
+    current.current = () => {
+      cancel?.();
+      done();
+    };
   }
-  const speakAtStartup = useEffectEvent(speak);
+  const startAutomatic = useEffectEvent(
+    async (handoffId: string, cancelled: () => boolean) => {
+      if (!navigator.locks) {
+        record('failed: safe duplicate prevention unavailable');
+        return;
+      }
+      await navigator.locks.request(
+        `grove-briefing-${scope}`,
+        { ifAvailable: true },
+        async (lock) => {
+          if (cancelled()) return;
+          if (!lock) {
+            record('suppressed: another Grove tab is briefing');
+            return;
+          }
+          const attemptKey = `grove.voice.startup.v2.${scope}.${handoffId}`;
+          try {
+            if (localStorage.getItem(completionKey) === today) {
+              record('suppressed: already completed today');
+              return;
+            }
+            if (localStorage.getItem(holdKey) === today) {
+              record('suppressed: stopped today; Replay is available');
+              return;
+            }
+            if (sessionStorage.getItem(attemptKey)) {
+              record('attempted this launch: Replay is available');
+              return;
+            }
+            // Prevent refresh loops for this launch; this is NOT the daily completion guard.
+            sessionStorage.setItem(attemptKey, 'attempted');
+          } catch {
+            record('failed: storage unavailable; automatic speech is off');
+            return;
+          }
+          await new Promise<void>((resolve) => speak(resolve));
+        },
+      );
+    },
+  );
   useEffect(() => {
-    if (
-      !supported ||
-      !preferences.enabled ||
-      !preferences.automatic ||
-      attempt.current ||
-      !readStartup()
-    )
-      return;
-    attempt.current = true;
-    const key = `grove.voice.attempt.${scope}`;
-    try {
-      if (localStorage.getItem(key) === today) return;
-      // Mark the attempt first, including blocked playback, so refresh never repeats it.
-      localStorage.setItem(key, today);
-    } catch {
-      return;
-    } // No reliable deduplication means no automatic audio.
-    queueMicrotask(() => speakAtStartup());
-    // One startup attempt; Replay always requires an explicit click.
-  }, [supported, preferences.enabled, preferences.automatic, scope, today]);
+    let cancelled = false,
+      launched = false;
+    const check = () => {
+      if (cancelled || launched || !supported || !loaded) return;
+      if (!preferences.enabled) {
+        record('disabled: laptop voice is off');
+        return;
+      }
+      if (!preferences.automatic) {
+        record('disabled: automatic briefing is off');
+        return;
+      }
+      const handoff = readStartup();
+      if (!handoff) {
+        record('waiting: open Grove using the Windows launcher');
+        return;
+      }
+      if (document.visibilityState !== 'visible') {
+        record('waiting: Grove is in the background');
+        return;
+      }
+      if (!latest.current.trim()) {
+        record('waiting: briefing is loading');
+        return;
+      }
+      if ((preferences.volume ?? 0.8) === 0) {
+        record('disabled: volume is zero');
+        return;
+      }
+      if ((preferences.output === 'windows' || handoff.code) && !localToken()) {
+        record('waiting: local companion pairing');
+        return;
+      }
+      launched = true;
+      void startAutomatic(handoff.id, () => cancelled);
+    };
+    queueMicrotask(check);
+    const timer = setInterval(check, 500);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [
+    supported,
+    loaded,
+    preferences.enabled,
+    preferences.automatic,
+    preferences.output,
+    preferences.volume,
+    scope,
+    today,
+    record,
+  ]);
   useEffect(() => {
     if (!preferences.enabled)
       queueMicrotask(() => {
@@ -163,18 +312,23 @@ export default function BriefingVoice({
   }, [preferences.enabled]);
   if (!supported) return null;
   const active = phase === 'speaking' || phase === 'starting';
+  function hold() {
+    try {
+      localStorage.setItem(holdKey, today);
+    } catch {}
+    stop();
+    setPhase('idle');
+    record('stopped: automatic speech paused today');
+  }
   return (
     <div className="startup-voice">
       <button
         className="text-button ux-voice"
         onClick={() => {
-          if (active) {
-            stop();
-            setPhase('idle');
-          } else {
-            attempt.current = true;
+          if (active) hold();
+          else {
             try {
-              localStorage.setItem(`grove.voice.attempt.${scope}`, today);
+              localStorage.setItem(holdKey, today);
             } catch {}
             if (!preferences.enabled) update({ ...preferences, enabled: true });
             speak();
@@ -188,8 +342,7 @@ export default function BriefingVoice({
         <button
           className="text-button"
           onClick={() => {
-            stop();
-            setPhase('idle');
+            hold();
             setError('');
             update({ ...preferences, enabled: false });
           }}
@@ -197,7 +350,7 @@ export default function BriefingVoice({
           Mute
         </button>
       )}
-      <output className="sr-only">
+      <output className="sr-only" aria-live="polite">
         {phase === 'speaking'
           ? 'Speaking briefing'
           : phase === 'ended'
@@ -205,6 +358,36 @@ export default function BriefingVoice({
             : ''}
       </output>
       {error && <output className="startup-voice-error">{error}</output>}
+      <details className="startup-voice-diagnostics">
+        <summary>
+          Voice status: {diagnostics.at(-1)?.event ?? 'checking settings'}
+        </summary>
+        <p>
+          {preferences.output === 'windows' ? 'Windows' : 'Browser'} output ·
+          Laptop voice {preferences.enabled ? 'on' : 'off'} · Automatic{' '}
+          {preferences.automatic ? 'on' : 'off'} · Volume{' '}
+          {Math.round((preferences.volume ?? 0.8) * 100)}%
+        </p>
+        <p>
+          Profile-specific preferences · {document.visibilityState} · Browser
+          activation{' '}
+          {navigator.userActivation?.hasBeenActive
+            ? 'observed'
+            : 'not observed'}{' '}
+          · Local companion {localToken() ? 'paired' : 'not paired'}
+        </p>
+        <ol>
+          {diagnostics.map((item, i) => (
+            <li key={i}>
+              {item.time} — {item.event}
+            </li>
+          ))}
+        </ol>
+        <small>
+          Only completed playback satisfies the daily guard. A blocked attempt
+          does not. No task text or audio is stored in these diagnostics.
+        </small>
+      </details>
     </div>
   );
 }

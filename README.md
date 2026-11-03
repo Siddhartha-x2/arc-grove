@@ -21,8 +21,10 @@ See [VOICE_RELEASE.md](VOICE_RELEASE.md) for production verification and the dia
 ## Startup assistant — controlled Windows trial enabled
 
 The approved phase is deployed and verified. This laptop now has one explicitly
-approved per-user startup shortcut with AutoConnect and StartModel; the real
-sign-in/speaker trial is pending. No Windows service or admin task was installed.
+approved per-user startup shortcut with AutoConnect and StartModel. The owner
+confirmed real shutdown/sign-in startup, Qwen connection and manual Listen/Replay.
+An automatic-briefing correction is verified locally but not deployed; see
+[VOICE_RELEASE.md](VOICE_RELEASE.md). No Windows service or admin task was installed.
 It preserves Time-first and the original clock/themes. The release adds a
 user-only startup controller, single-instance companion supervision, optional
 short-lived automatic pairing, compact saved-data briefing, optional daily voice,

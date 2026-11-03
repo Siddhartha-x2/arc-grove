@@ -59,9 +59,10 @@ export function createCompanion({
   log = console.log,
   timeoutMs = 90_000,
   startupControl,
+  windowsSpeech,
 } = {}) {
   const speech = createSpeechEngine();
-  const voiceRoute = voiceRoutes(speech);
+  const voiceRoute = voiceRoutes(speech, windowsSpeech);
   if (
     startupControl &&
     (!/^[\w-]{43}$/.test(startupControl.key || '') ||
@@ -499,6 +500,7 @@ export function createCompanion({
   server.maxConnections = 16;
   server.on('close', () => {
     speech.close();
+    voiceRoute.close();
     for (const s of sessions.values()) s.abort?.abort();
     sessions.clear();
   });

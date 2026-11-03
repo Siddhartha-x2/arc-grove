@@ -123,6 +123,7 @@ export async function localRequest(
     | '/disconnect'
     | '/voice/status'
     | '/voice/transcribe'
+    | '/voice/speak'
     | '/voice/lease',
   init: RequestInit,
 ) {

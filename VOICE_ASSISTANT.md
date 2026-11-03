@@ -6,6 +6,18 @@ create a task store, Worker, database, migration, Windows service or startup ent
 Production verification used one isolated QA account, removed afterward. All six original account/planner hashes were unchanged.
 The enabled startup configuration is unchanged.
 
+## Automatic briefing candidate (not deployed)
+
+See [VOICE_RELEASE.md](VOICE_RELEASE.md) for the reproduced Brave/Opera autoplay
+restriction and locally verified fix. Settings → Keep Grove on your laptop →
+Voice on this device contains two independent profile switches and an optional
+Windows output choice. This mode is off unless explicitly selected. It uses the
+existing paired localhost companion and Windows default playback device, with
+no microphone recording or continuous listening. The Home **Voice status**
+disclosure shows readiness, blocked playback and actual start/completion.
+Only successful completed speech satisfies the daily guard. Stop and Mute cancel
+playback; Replay remains available. Do not enable browser autoplay bypass flags.
+
 ## Use
 
 Home → **Talk to Grove**, or Local Coach → **Talk to Grove**. Text works even
