@@ -22,7 +22,8 @@ try {
   }
   if(!$native){ throw 'The owned test speech worker did not start.' }
   $owner=Get-CimInstance Win32_Process -Filter "ProcessId=$($parent.Id)"
-  if($owner.CommandLine -notlike '*speech-parent-crash.mjs*' -or $owner.ExecutablePath -ne $node){ throw 'Refusing to stop an unverified process.' }
+  Write-Output ("Test ownership diagnostics: owner={0}; fixture={1}; executable={2}" -f [bool]$owner, [bool]($owner.CommandLine -like '*speech-parent-crash.mjs*'), [bool]($owner -and [IO.Path]::GetFullPath($owner.ExecutablePath) -eq [IO.Path]::GetFullPath($node)))
+  if(!$owner -or $owner.CommandLine -notlike '*speech-parent-crash.mjs*' -or [IO.Path]::GetFullPath($owner.ExecutablePath) -ne [IO.Path]::GetFullPath($node)){ throw 'Refusing to stop an unverified process.' }
   Stop-Process -Id $parent.Id -Force
   for($attempt=0;$attempt -lt 30;$attempt++){
     if(!(Get-Process -Id $native.ProcessId -ErrorAction SilentlyContinue) -and !(Get-Process -Id $guardian.ProcessId -ErrorAction SilentlyContinue)){ break }

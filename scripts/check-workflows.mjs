@@ -22,6 +22,9 @@ for (const name of [
   'voice-commands',
   'voice-audio',
   'local-connection',
+  'arc-contract',
+  'arc-state',
+  'arc-proof',
 ]) {
   const source = fs.readFileSync(`lib/${name}.ts`, 'utf8');
   const code = ts

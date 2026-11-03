@@ -1,5 +1,8 @@
 # ARC × Grove — architecture assessment
 
+The accepted assessment below is retained as the baseline. The subsequent local
+implementation and verification are documented in [ARC Phase 1](ARC_PHASE1.md).
+
 Status: assessment and branding only. The owner selected **proof of concept after review**.
 No OpenJarvis installation, new model, external-account authorization, Windows startup
 change, migration or production deployment is part of this candidate.
@@ -18,11 +21,11 @@ or benchmarked. It preserves today's authentication, reviewed action flow, local
 voice, bounded inference and Windows lifecycle without introducing another owner
 of tasks, model loading or startup.
 
-| Approach | Actual fit | Cost and risk | Decision |
-| --- | --- | --- | --- |
-| Adopt OpenJarvis as the agent engine | Python agents, connectors, memory and scheduling exist. An LM Studio engine can target a custom host. | Additional Python runtime/dependencies, integration boundary and persistence/authorization system; default Google consent exceeds read-only Calendar. Must disable unsuitable tools, inspect telemetry and reconcile startup/lifecycle. | Do not adopt for the first proof of concept. Reconsider only if a measured need justifies the runtime. |
-| Import selected components | Engine abstraction, connector contracts, scheduler and memory stores are useful. | Python components are not drop-in imports for the dependency-free Node companion or Cloudflare Worker. A sidecar or audited port is required, with license attribution for copied source. | Reuse designs now; consider narrow components later after a separate compatibility test. |
-| Extend the existing companion using the patterns | Existing exact-origin pairing, Qwen API, typed proposals, revision protection, Undo and Windows supervision already work. | Must implement a small explicit context/approval/run ledger; calendars and durable agent memory are still future work. | Safest and simplest starting point. Keep Grove authoritative for tasks and schedules. |
+| Approach                                         | Actual fit                                                                                                                | Cost and risk                                                                                                                                                                                                                           | Decision                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Adopt OpenJarvis as the agent engine             | Python agents, connectors, memory and scheduling exist. An LM Studio engine can target a custom host.                     | Additional Python runtime/dependencies, integration boundary and persistence/authorization system; default Google consent exceeds read-only Calendar. Must disable unsuitable tools, inspect telemetry and reconcile startup/lifecycle. | Do not adopt for the first proof of concept. Reconsider only if a measured need justifies the runtime. |
+| Import selected components                       | Engine abstraction, connector contracts, scheduler and memory stores are useful.                                          | Python components are not drop-in imports for the dependency-free Node companion or Cloudflare Worker. A sidecar or audited port is required, with license attribution for copied source.                                               | Reuse designs now; consider narrow components later after a separate compatibility test.               |
+| Extend the existing companion using the patterns | Existing exact-origin pairing, Qwen API, typed proposals, revision protection, Undo and Windows supervision already work. | Must implement a small explicit context/approval/run ledger; calendars and durable agent memory are still future work.                                                                                                                  | Safest and simplest starting point. Keep Grove authoritative for tasks and schedules.                  |
 
 ## What was inspected
 

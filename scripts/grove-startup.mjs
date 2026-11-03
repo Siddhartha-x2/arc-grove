@@ -185,6 +185,7 @@ export async function runStartup({
     log('home_open_requested');
   };
   const companion = createCompanion({
+    dataDir,
     lmPort: 1235,
     apiKey: process.env.GROVE_LM_API_KEY || '',
     log: () => {}, // Pairing codes and model output never go to the startup log.

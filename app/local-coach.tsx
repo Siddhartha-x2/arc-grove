@@ -19,6 +19,7 @@ import { type PlannerState, type Task } from '@/lib/planner';
 import { coachContext, localRequest, askCoach } from '@/lib/local-ai';
 import { setLocalToken } from '@/lib/local-connection';
 import VoiceAssistant, { type VoiceCommit } from './voice-assistant';
+import ArcAgent, { type ArcCommit } from './arc-agent';
 import type { VoiceResult } from '@/lib/voice-commands';
 import { readStartup, consumeStartupCode, windowsLaptop } from '@/lib/startup';
 import type {
@@ -55,6 +56,8 @@ export default function LocalCoach({
   onVoiceCommit,
   onVoiceNavigate,
   onVoicePlan,
+  onArcCommit,
+  accountId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,12 +65,14 @@ export default function LocalCoach({
   now: number;
   disabled: boolean;
   onChoose: (id: string) => void;
-  onFocus: (task: Task) => void;
+  onFocus: (task: Task, minutes?: number) => void;
   onEdit: (task: Task) => void;
   onPlan: () => void;
   onConnectionStatus: (message: string) => void;
-  mode: 'advice' | 'talk';
-  onModeChange: (mode: 'advice' | 'talk') => void;
+  mode: 'agent' | 'advice' | 'talk';
+  onModeChange: (mode: 'agent' | 'advice' | 'talk') => void;
+  onArcCommit: ArcCommit;
+  accountId: string;
   revision: number;
   onVoiceCommit: VoiceCommit;
   onVoiceNavigate: (
@@ -90,10 +95,21 @@ export default function LocalCoach({
     [advice, setAdvice] = useState<CoachAdvice | null>(null),
     [notice, setNotice] = useState('');
   const token = useRef(''),
+    startupShown = useRef(false),
     autoAbort = useRef<AbortController | null>(null),
     abort = useRef<AbortController | null>(null),
     requestId = useRef(0),
     stateRef = useRef(state);
+  const showStartupBriefing = useEffectEvent(() => {
+    onModeChange('agent');
+    setOpen(true);
+  });
+  useEffect(() => {
+    if (!startupShown.current && readStartup() && windowsLaptop()) {
+      startupShown.current = true;
+      queueMicrotask(showStartupBriefing);
+    }
+  }, []);
   useLayoutEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -372,7 +388,7 @@ export default function LocalCoach({
         aria-label="ARC"
         disabled={disabled}
         onClick={() => {
-          onModeChange('advice');
+          onModeChange('agent');
           setOpen(true);
         }}
       >
@@ -387,13 +403,22 @@ export default function LocalCoach({
                 <DialogTitle>
                   {mode === 'talk'
                     ? 'ARC conversation'
-                    : 'A little clarity for your next step.'}
+                    : mode === 'agent'
+                      ? 'ARC briefing'
+                      : 'A little clarity for your next step.'}
                 </DialogTitle>
                 <DialogDescription>
                   Advice from your laptop. Your tasks stay in your hands.
                 </DialogDescription>
               </DialogHeader>
               <fieldset className="voice-tabs" aria-label="ARC mode">
+                <button
+                  className="text-button"
+                  aria-pressed={mode === 'agent'}
+                  onClick={() => onModeChange('agent')}
+                >
+                  Briefing
+                </button>
                 <button
                   className="text-button"
                   aria-pressed={mode === 'advice'}
@@ -409,6 +434,35 @@ export default function LocalCoach({
                   Talk to ARC
                 </button>
               </fieldset>
+              {mode === 'agent' && (
+                <ArcAgent
+                  scope={accountId}
+                  revision={revision}
+                  now={now}
+                  disabled={disabled}
+                  paired={paired}
+                  mobile={mobile}
+                  onConnect={() => onModeChange('advice')}
+                  onCommit={onArcCommit}
+                  receipts={state.arc?.actions ?? []}
+                  onTalk={() => onModeChange('talk')}
+                  onGrove={() => {
+                    changeOpen(false);
+                    onVoiceNavigate('today');
+                  }}
+                  onPlan={() => {
+                    changeOpen(false);
+                    onPlan();
+                  }}
+                  onFocus={(id, minutes) => {
+                    const task = state.tasks.find((t) => t.id === id);
+                    if (task) {
+                      changeOpen(false);
+                      onFocus(task, minutes);
+                    }
+                  }}
+                />
+              )}
               {mode === 'talk' && (
                 <VoiceAssistant
                   state={state}
@@ -427,7 +481,7 @@ export default function LocalCoach({
                   }}
                 />
               )}
-              <div hidden={mode === 'talk'}>
+              <div hidden={mode !== 'advice'}>
                 <div className="coach-status" aria-live="polite">
                   <span
                     className={

@@ -3,6 +3,8 @@ import http from 'node:http';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createSpeechEngine, voiceRoutes } from './local-speech.mjs';
+import { createArcRoutes } from './arc-agent.mjs';
+import { createArcCalendar, createCalendarStore } from './arc-calendar.mjs';
 import {
   validCoachRequest,
   validateCoachAdvice,
@@ -60,6 +62,8 @@ export function createCompanion({
   timeoutMs = 90_000,
   startupControl,
   windowsSpeech,
+  dataDir,
+  calendarOptions = {},
 } = {}) {
   const speech = createSpeechEngine();
   const voiceRoute = voiceRoutes(speech, windowsSpeech);
@@ -98,6 +102,14 @@ export function createCompanion({
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     'Content-Type': 'application/json',
   });
+  const calendar = createArcCalendar({
+    port, fetchImpl, enabled: process.env.GROVE_ARC_GOOGLE_OAUTH === '1',
+    clientId: process.env.GROVE_ARC_GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GROVE_ARC_GOOGLE_CLIENT_SECRET || '',
+    store: dataDir ? createCalendarStore(dataDir) : undefined,
+    ...calendarOptions,
+  });
+  const arcRoute = createArcRoutes({ status, fetchImpl, modelHeaders: headers, lmPort, timeoutMs, calendar, dataDir });
   async function status(signal) {
     try {
       const response = await fetchImpl(
@@ -174,6 +186,12 @@ export function createCompanion({
     };
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Google's callback has no Grove Origin header. Its one-use state, PKCE,
+    // loopback peer/Host and prior explicit authorization are checked separately.
+    if (req.url?.startsWith('/arc/calendar/oauth/callback')) {
+      await calendar.callback(req, res);
+      return;
+    }
     // Exact Host + Origin checks protect the loopback listener from rebinding and cross-site requests.
     if (
       ![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host) ||
@@ -267,6 +285,7 @@ export function createCompanion({
         if (session.expires < Date.now()) {
           session.abort?.abort();
           voiceRoute.revoke(key);
+          arcRoute.revoke(key);
           sessions.delete(key);
         }
       if (sessions.size >= 4) {
@@ -277,6 +296,7 @@ export function createCompanion({
           .sort((a, b) => a[1].expires - b[1].expires)[0];
         if (idle) {
           voiceRoute.revoke(idle[0]);
+          arcRoute.revoke(idle[0]);
           sessions.delete(idle[0]);
         } else {
           json(429, {
@@ -307,6 +327,7 @@ export function createCompanion({
     ) {
       session?.abort?.abort();
       voiceRoute.revoke(token);
+      arcRoute.revoke(token);
       sessions.delete(token);
       json(401, {
         error: 'Connect ARC again. Your temporary session expired.',
@@ -314,10 +335,12 @@ export function createCompanion({
       return;
     }
     session.expires = Date.now() + expiresIn;
+    if (await arcRoute(req, res, token, json, session)) return;
     if (await voiceRoute(req, res, token, json, session)) return;
     if (req.url === '/disconnect' && req.method === 'DELETE') {
       session.abort?.abort();
       voiceRoute.revoke(token);
+      arcRoute.revoke(token);
       sessions.delete(token);
       json(200, { disconnected: true });
       return;
@@ -501,6 +524,7 @@ export function createCompanion({
   server.on('close', () => {
     speech.close();
     voiceRoute.close();
+    arcRoute.close();
     for (const s of sessions.values()) s.abort?.abort();
     sessions.clear();
   });

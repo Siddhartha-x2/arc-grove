@@ -1,6 +1,7 @@
 import { createAcademy, type Academy } from './academy';
 import type { Theme } from './theme';
 import type { PilotState } from './daily-pilot';
+import type { ArcReceipt } from './arc-contract';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
   taskId?: string;
@@ -42,6 +43,7 @@ export type Timer = {
   topicId?: string;
 };
 export type PlannerState = {
+  arc?: { version: 1; actions: ArcReceipt[] };
   dailyPilot?: PilotState;
   theme?: Theme;
   routine: Routine;

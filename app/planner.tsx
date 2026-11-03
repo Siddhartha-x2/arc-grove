@@ -77,6 +77,8 @@ import DailyPilot, {
 import WeeklyPlanner from './weekly-planner';
 import InstallGrove from './install-grove';
 import LocalCoach from './local-coach';
+import { applyArcAction, undoArcAction } from '@/lib/arc-state';
+import type { ArcAction } from '@/lib/arc-contract';
 import {
   applyVoiceProposal,
   undoVoiceState,
@@ -268,7 +270,9 @@ export default function Planner({
   const [homeTaskId, setHomeTaskId] = useState('');
   const [coachOpen, setCoachOpen] = useState(false);
   const [voiceRevision, setVoiceRevision] = useState(0);
-  const [coachMode, setCoachMode] = useState<'advice' | 'talk'>('advice');
+  const [coachMode, setCoachMode] = useState<'agent' | 'advice' | 'talk'>(
+    'agent',
+  );
   const [coachStatus, setCoachStatus] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
@@ -809,17 +813,28 @@ export default function Planner({
     setView('pilot');
     setPlanningRequest({ days: 1, id: Date.now() });
   };
-  const beginTaskFocus = async (task: Task) => {
+  const beginTaskFocus = async (task: Task, minutes = state.focusMinutes) => {
     if (stateRef.current.timer) {
       setView('focus');
       return;
     }
-    if (task.done || !ready || busy) return;
+    if (
+      task.done ||
+      !ready ||
+      busy ||
+      !Number.isInteger(minutes) ||
+      minutes < 1 ||
+      minutes > 180
+    )
+      return;
     completeLock.current = false;
-    const ok = await save(
-      (s) => startTaskFocus(s, task.id, Date.now(), crypto.randomUUID()),
-      'Focus started. You’ve got this.',
-    );
+    const ok = await save((s) => {
+      const at = Date.now();
+      startTaskFocus(s, task.id, at, crypto.randomUUID());
+      s.timer!.duration = s.timer!.remaining = minutes * 60;
+      s.timer!.end = at + minutes * 60000;
+      return s;
+    }, 'Focus started. You’ve got this.');
     if (ok) {
       setTimerMode('focus');
       setFocusTask(task.title);
@@ -860,6 +875,23 @@ export default function Planner({
           'Voice change undone.',
         );
       },
+    };
+  };
+  const commitArc = async (action: ArcAction) => {
+    const okay = await save(
+      (s) => applyArcAction(s, action, revision.current, Date.now()),
+      'ARC change saved in Grove.',
+    );
+    if (!okay) return false as const;
+    const savedRevision = revision.current;
+    return {
+      undo: async () =>
+        revision.current !== savedRevision
+          ? false
+          : save(
+              (s) => undoArcAction(s, action.id, revision.current),
+              'ARC change undone; audit receipt retained.',
+            ),
     };
   };
   const postponeTask = (task: Task) => {
@@ -1112,6 +1144,8 @@ export default function Planner({
           </div>
           <div className="topbar-right">
             <LocalCoach
+              accountId={account.id}
+              onArcCommit={commitArc}
               mode={coachMode}
               onModeChange={setCoachMode}
               revision={voiceRevision}
@@ -1693,7 +1727,8 @@ export default function Planner({
                     </h2>
                     <p>
                       Think through your next step with ARC, your personal
-                      agent. Keep your tasks, plans and progress together in Grove.
+                      agent. Keep your tasks, plans and progress together in
+                      Grove.
                     </p>
                     <button
                       className="text-button"

@@ -162,6 +162,16 @@
   font-size: 28px;
   font-weight: 500;
 }
+.arc-agent { display: grid; gap: 16px; }
+.arc-agent h3 { font-size: 20px; line-height: 1.35; }
+.arc-agent details { border-top: 1px solid var(--border); padding-top: 12px; }
+.arc-agent summary { cursor: pointer; min-height: 32px; }
+.arc-agent label { display: grid; gap: 8px; margin: 12px 0; }
+.arc-agent label:has(input[type='checkbox']) { display: flex; align-items: flex-start; }
+.arc-agent input[type='checkbox'] { width: 16px; height: 16px; flex-shrink: 0; margin-top: 3px; padding: 0; }
+.arc-agent textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground); }
+.arc-agent .arc-source { font-size: 11px; color: var(--muted-foreground); }
+.arc-agent .arc-brief-result { display: grid; gap: 10px; }
 .coach-dialog .voice-playback label {
   display: inline-flex;
   flex-direction: row;

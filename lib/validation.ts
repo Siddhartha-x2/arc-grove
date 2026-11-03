@@ -1,6 +1,7 @@
 import { blockError, type Block, type PlannerState } from './planner';
 import { validAcademy, validStudyLink } from './academy-validation';
 import { isTheme } from './theme';
+import { arcKeys, validArcReceipts } from './arc-contract';
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, max: number) =>
@@ -90,6 +91,7 @@ export function validPlanningPreferences(v: unknown): boolean {
   );
 }
 export function validState(v: unknown): v is PlannerState {
+  if(record(v) && v.arc !== undefined && (!arcKeys(v.arc,['version','actions']) || v.arc.version!==1 || !validArcReceipts(v.arc.actions))) return false;
   if (record(v) && v.dailyPilot !== undefined) {
     const p = v.dailyPilot;
     if (
