@@ -81,7 +81,6 @@ export async function warmModel({ status, execute, wait, lmsPath }) {
       '--context-length',
       '16384',
       '--yes',
-      '--no-engine-config-file',
     ]);
     current = await status();
   }

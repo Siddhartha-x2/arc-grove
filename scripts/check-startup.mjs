@@ -163,7 +163,10 @@ assert.deepEqual(calls[0][1], [
   '127.0.0.1',
 ]);
 assert.equal(calls[1][1].filter((v) => v === 'load').length, 1);
-assert(calls[1][1].includes('--no-engine-config-file'));
+assert.deepEqual(calls[1][1], [
+  'load', 'qwen/qwen3.5-9b', '--identifier', 'qwen/qwen3.5-9b',
+  '--context-length', '16384', '--yes',
+]);
 await warm(['model_unsupported', 'model_unsupported']);
 assert.equal(calls.length, 0);
 await warm(['lm_auth_required', 'lm_auth_required']);

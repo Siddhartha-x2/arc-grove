@@ -1,23 +1,91 @@
-# Startup failure diagnosed — correction awaiting approval
+# Windows startup repair — applied; real power-on trial pending
 
-Windows launched the shortcut at 23:01:55 on November 2, but exited with
-**Run Prepare or Enable first.** Read-only handle inspection confirmed that the
-settings were created under Codex's redirected AppData cache, invisible to normal
-startup PowerShell. The shortcut and script paths are valid and not disabled.
-A second issue affects cold model loading: this LM Studio backend rejects the
-helper's `--no-engine-config-file` flag. Manual loading without it succeeded.
+The owner approved this repair on November 3, 2026. Windows had launched the
+original shortcut, but its settings existed only in Codex's redirected AppData.
+Normal startup PowerShell could not find them and exited with **Run Prepare or
+Enable first.** A second issue prevented cold GGUF loading: the installed LM Studio
+CLI rejects `--no-engine-config-file` for this backend.
 
-No startup settings, registration or helper code have been changed in this diagnosis.
-The proposed correction is to copy the existing settings unchanged into real Windows
-AppData from an unpackaged process, keep private ACLs, and remove only the unsupported
-model-load flag after approval. Retain the same single shortcut; do not re-enable or
-reinstall it blindly. Until corrected, use `npm run ai:companion` manually for voice.
-The real sign-in trial must follow the approved repair; it has not succeeded yet.
+## Exact changes
 
-Website: Worker `88d5b79d-41c1-4deb-8583-2d9f47c5f88b`, application source `55e1fe4`.
-The following sections retain the original activation/trial record.
+- Backed up the existing settings, shortcut, helper/controller and directory ACL
+  before changing anything in private, user/SYSTEM-only storage:
+  `work/startup-repair-backup-20261103-024817`.
+- Copied only the existing `settings.json`, byte-for-byte, from Codex's redirected
+  cache into `C:\Users\siddh\AppData\Local\Grove\StartupAssistant`.
+  A normal desktop-shell process and final-handle path inspection verified the
+  destination was real Windows AppData. The destination was previously absent.
+  The new directory grants access only to the current user and SYSTEM.
+- Kept AutoConnect, StartModel and the existing LM Studio path unchanged.
+  Did not copy running/control tokens, logs, model files or unrelated settings.
+- Removed only the unsupported `--no-engine-config-file` argument from the model
+  loader. Added a regression assertion for the complete supported load command.
+  The model remains `qwen/qwen3.5-9b` with context length 16384; the installed CLI
+  supports `--identifier`, `--context-length` and `--yes`.
+- Kept the existing **Grove Intelligent Startup** shortcut byte-for-byte unchanged.
+  No Enable/reinstall action, second entry, Windows service, scheduled task,
+  registry change, production deployment, database access or task edit was made.
+
+The supported commands are `lms server start --port 1235 --bind 127.0.0.1` and
+`lms load qwen/qwen3.5-9b --identifier qwen/qwen3.5-9b --context-length 16384 --yes`.
+See [LM Studio load documentation](https://lmstudio.ai/docs/cli/local-models/load)
+and [server documentation](https://lmstudio.ai/docs/cli/serve/server-start).
+No LAN serving, CORS, firewall exceptions or public tunnels were enabled.
+
+## Verification after repair
+
+- Startup/workflow/companion security regressions: pass.
+- Changed-JavaScript lint: pass.
+- Windows PowerShell 5.1 sandbox lifecycle/registration/ACL/uninstall tests: pass.
+- Real desktop configuration: correct project and AppData, approved options,
+  one shortcut and unchanged config/shortcut hashes: pass.
+- Actual managed launch, duplicate Run rejection, owned-child crash recovery,
+  recovery without another browser/model load, intentional Stop without restart,
+  running-record/listener cleanup and fresh launch: pass.
+- Authenticated controller status and normal browser Open request: pass.
+  Qwen reports ready; exactly one companion listener on 127.0.0.1:43177 and
+  LM Studio on 127.0.0.1:1235. Coarse logs report no model/browser-launch failure.
+- Left one supervised companion running after the check. LM Studio was not
+  stopped, unloaded or unnecessarily reloaded. No task context or inference was
+  needed. The prior successful supported model load is not a cold Windows boot.
+
+Sanitized evidence: `work/startup-repair-apply-result.json` and
+`work/startup-repair-lifecycle-result.json`. Private backups remain ignored by Git.
+No production build/deploy was needed for this Windows-only helper repair.
+The website remains at application source `55e1fe4`, Worker
+`88d5b79d-41c1-4deb-8583-2d9f47c5f88b`; this repair did not contact Cloudflare.
+
+## Real shutdown → power-on → sign-in trial
+
+1. Save your work. In your normal Brave profile, sign into Grove once. If you want
+   speech, enable Voice on this device/once-per-day startup briefing in Grove,
+   select laptop speakers and unmute them. Microphone activation stays manual.
+2. Close old Grove tabs. Use Windows Start → Power → Shut down. Once powered off,
+   power on and sign in to the same Windows account. Do not add another startup
+   entry or rerun Enable.
+3. Expect one Grove Home window/tab. Allow the browser's localhost permission if
+   prompted. Allow up to three minutes for LM Studio/Qwen readiness; confirm your
+   existing tasks/priorities and Local Coach ready. Nothing edits tasks automatically.
+4. Use Listen/Replay if browser autoplay policy or the daily guard blocks an
+   automatic briefing. Confirm actual speaker playback yourself; no real microphone
+   or speaker success is claimed by these automated checks.
+5. Report whether Grove opened once, Coach became ready and speech was audible.
+   The original startup failure is **not fully confirmed resolved** until this test.
+
+If a critical failure occurs, open File Explorer's Startup folder at
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` and remove only
+**Grove Intelligent Startup.lnk** to disable future launches. From a normal Windows
+PowerShell in this project, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+.\scripts\windows-startup.ps1 -Action Stop` stops only the managed companion.
+Neither action changes Grove cloud data or LM Studio. Do not delete the private
+backup or terminate unrelated Node/model processes.
 
 ---
+
+The sections below record the original activation and earlier trials. Their
+initial AppData checks occurred inside Codex redirection; the real-desktop repair
+and verification above supersede that evidence. Historical Worker versions remain
+listed as release history.
 
 # Grove startup assistant — controlled trial enabled
 
