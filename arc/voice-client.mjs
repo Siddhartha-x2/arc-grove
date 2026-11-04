@@ -48,6 +48,22 @@ const quit = () => {
   hotkey?.close();
   process.exit(0);
 };
+// Show (and speak, when idle) briefings the scheduler produced while this window is open.
+let lastNote;
+const notes = async (first) => {
+  try {
+    const r = await fetch(`http://127.0.0.1:${control.port}/v1/notifications${lastNote ? `?after=${lastNote}` : ''}`, { headers: { Authorization: `Bearer ${control.token}` } });
+    const { notifications } = await r.json();
+    for (const n of notifications) {
+      lastNote = n.id;
+      if (first) continue; // don't replay older ones at startup
+      console.log(`ARC (${n.kind}): ${n.text}`);
+      if (speak && session.state === 'idle') void arcApi(control).speak(n.text);
+    }
+  } catch {}
+};
+void notes(true);
+setInterval(() => void notes(false), 30000).unref();
 process.stdin.setRawMode?.(true);
 process.stdin.resume();
 process.stdin.setEncoding('utf8');

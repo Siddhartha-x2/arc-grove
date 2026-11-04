@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS = {
   dayStart: 7 * 60,
   dayEnd: 22 * 60,
   focusMinutes: 45,
+  // Daily briefing time in minutes from midnight, or null (off).
+  briefingTime: null,
 };
 const minute = (v) => Number.isInteger(v) && v >= 0 && v <= 1440;
 export function validSettings(s) {
@@ -19,7 +21,8 @@ export function validSettings(s) {
     (s.timeZone === undefined || (typeof s.timeZone === 'string' && validZone(s.timeZone))) &&
     (s.dayStart === undefined || minute(s.dayStart)) &&
     (s.dayEnd === undefined || minute(s.dayEnd)) &&
-    (s.focusMinutes === undefined || (Number.isInteger(s.focusMinutes) && s.focusMinutes >= 15 && s.focusMinutes <= 120))
+    (s.focusMinutes === undefined || (Number.isInteger(s.focusMinutes) && s.focusMinutes >= 15 && s.focusMinutes <= 120)) &&
+    (s.briefingTime === undefined || s.briefingTime === null || minute(s.briefingTime))
   );
 }
 export function createSettings(dir) {
