@@ -56,6 +56,16 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Stage P6 dry run: real memory (2026-11-05, owner-approved, read-only)
+
+There is nothing to migrate on this PC. `%LOCALAPPDATA%\ARC` does not exist, so the Node ARC has never run
+with its real profile here; every earlier run used temporary test folders. `ARC_DATA_DIR` is not set, and the
+Python ARC folder (`%LOCALAPPDATA%\ARC\python`) does not exist either. The check only looked at file
+metadata, and nothing was created or written. The only other possible source is legacy memory saved in the
+retired in-Grove ARC (`state.arc.memory` in production Grove). That is production data, which ARC must not
+read. The owner can download it from Grove → Settings → Connect ARC → Export, and P6 can then dry-run that
+file (`migration.plan_migration` accepts the Grove export format).
+
 ## Python ARC, stage P5: push-to-talk voice (2026-11-05)
 
 Python ARC now has its own voice. You start it with `python -m arc_agent.voice_client`, a foreground console:
