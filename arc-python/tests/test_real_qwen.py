@@ -4,7 +4,10 @@ model. Results are reported separately from the fixture suite."""
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import sys
 import tempfile
 import time
 import unittest
@@ -14,7 +17,12 @@ from pathlib import Path
 from arc_agent.agent import Agent
 from arc_agent.approvals import ApprovalQueue
 from arc_agent.connectors import ConnectorRegistry
+from arc_agent.connectors.desktop import DesktopConnector
+from arc_agent.connectors.files import FilesConnector
+from arc_agent.connectors.github import GithubConnector
+from arc_agent.connectors.google_calendar import CalendarConnector
 from arc_agent.connectors.grove import GroveConnector
+from arc_agent.secrets import SecretStore
 from arc_agent.llm import LMStudioProvider, ModelError
 from arc_agent.memory import MemoryStore
 from arc_agent.sessions import SessionStore
@@ -45,7 +53,27 @@ class RealQwenTests(unittest.TestCase):
         self.connectors = ConnectorRegistry()
         self.connectors.connect(GroveConnector(self.grove.origin, TOKEN))
         self.approvals = ApprovalQueue(self.dir)
+        self._p4_connectors()
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore())
+
+    def _p4_connectors(self) -> None:
+        # Stage P4 connectors with fakes: nothing launches, no network, temp files only.
+        repo = Path(__file__).resolve().parents[2]
+        (repo / "work").mkdir(exist_ok=True)
+        shared = Path(tempfile.mkdtemp(prefix="arc-py-qwen-", dir=repo / "work"))
+        self.addCleanup(shutil.rmtree, shared, True)
+        (shared / "project-plan.md").write_text("# Synthetic portfolio plan\n- Finish the API by Friday\n- Write the README\n")
+        files = FilesConnector(self.dir)
+        files.allow(str(shared))
+        self.launched: list[str] = []
+        notepad = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "notepad.exe")
+        desktop = DesktopConnector(self.dir, launch=self.launched.append, known=[{"id": "notepad", "name": "Notepad", "aliases": ["notepad"], "paths": [notepad]}])
+        commits = json.dumps([{"sha": "abcdef1", "commit": {"message": "Synthetic commit", "author": {"date": "2026-11-04T10:00:00Z"}}}]).encode()
+        github = GithubConnector(self.dir, SecretStore(self.dir, protect=False), lambda m, u, h, b, t: (200, {}, commits if u.split("?")[0].endswith("/commits") else b"[]"))
+        github.add("synthetic/demo")
+        calendar = CalendarConnector(reader=lambda d, z: [{"id": "e1", "title": "Synthetic seminar", "start": f"{d}T10:30:00+05:30", "end": f"{d}T11:30:00+05:30", "all_day": False, "busy": True}])
+        for c in (files, desktop, github, calendar):
+            self.connectors.connect(c)
 
     def timed(self, name: str, text: str) -> dict:
         t = time.perf_counter()
@@ -90,6 +118,29 @@ class RealQwenTests(unittest.TestCase):
         self.assertEqual(r.get("tool"), "briefing.today")
         self.assertIn("Next: Synthetic", r["reply"])
         self.assertEqual(self.grove.days, {}, "briefing writes nothing before confirm")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows app paths")
+    def test_open_app_needs_confirmation(self) -> None:
+        r = self.timed("desktop.open_app", "Open Notepad")
+        self.assertEqual(r.get("tool"), "desktop.open_app")
+        self.assertIn("proposal", r)
+        self.assertEqual(self.launched, [], "nothing launches before confirm")
+
+    def test_files_find_and_summarize(self) -> None:
+        r = self.timed("files.find", "Find my project plan file")
+        self.assertEqual(r.get("tool"), "files.find")
+        self.assertIn("project-plan.md", r["reply"])
+        r = self.timed("files.summarize", "Summarize my project plan")
+        self.assertEqual(r.get("tool"), "files.summarize")
+        self.assertIn("project-plan.md", r["reply"])
+
+    def test_github_and_calendar(self) -> None:
+        r = self.timed("github.recent_activity", "What did I commit on GitHub this week?")
+        self.assertEqual(r.get("tool"), "github.recent_activity")
+        self.assertIn("synthetic/demo: 1 commit", r["reply"])
+        r = self.timed("calendar.list_events", "What's on my Google Calendar today?")
+        self.assertEqual(r.get("tool"), "calendar.list_events")
+        self.assertIn("Synthetic seminar", r["reply"])
 
     def test_timeout_is_reported(self) -> None:
         tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)

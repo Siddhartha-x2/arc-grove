@@ -32,7 +32,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `approvals.py` | single-use, expiring proposals and an audit log with no content |
 | `sessions.py` | short, bounded conversation context |
 | `agent.py` | routing and orchestration |
-| `connectors/` | connector contract and registry; `grove.py` holds the typed Grove client |
+| `connectors/` | connector contract and registry: `grove.py` (Grove API), `google_calendar.py` (read-only Calendar, sign-in off by default), `files.py` (read-only shared folders), `desktop.py` (allowlisted apps), `github.py` (read-only repos), `http.py` (transport) |
 | `timeutil.py` | time-zone helpers: day windows, event clipping, free-window search |
 | `preferences.py` | ARC day preferences (zone, waking window, focus length, briefing time) |
 | `briefing.py` | the grounded "what's my plan today" briefing |

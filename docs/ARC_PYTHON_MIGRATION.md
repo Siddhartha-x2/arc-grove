@@ -69,8 +69,8 @@ asks for broad scopes.
 | Approvals / audit | **yes** | yes | receipts for its own data |
 | Grove connector | **full v1: tasks, Clock, focus, Undo** (P2) | full v1 (fallback) | owns `/api/connector/v1` |
 | Briefing | **yes** (P3; calendar source arrives with P4) | yes (fallback) | — |
-| Google Calendar connector | no (stage P4) | **yes** (OAuth trial paused) | — |
-| Files / apps / GitHub connectors | no (stage P4) | **yes** | — |
+| Google Calendar connector | **yes** (P4; sign-in disabled until the owner approves) | yes (fallback; OAuth trial paused) | — |
+| Files / apps / GitHub connectors | **yes** (P4) | yes (fallback) | — |
 | Voice (whisper.cpp, Windows speech) | interface only | **yes** | — |
 | Scheduler | **daily briefing job** (P3, off by default) | daily briefing job (off by default) | — |
 | Grove UI, Clock, themes, planner | — | — | **yes** |
@@ -85,7 +85,7 @@ changes Grove.
 | **P1 — vertical slice** *(this session, done)* | core modules, real Qwen, SQLite memory, approvals, Grove tasks read + reschedule, migration tooling with synthetic data | Python suite plus real-Qwen and live-Grove runs pass; Node and Grove regressions still pass |
 | **P2 — full Grove connector** *(2026-11-05, done)* | task create/priority/complete/delete, Clock show/schedule/move/remove, focus read, Undo (`POST /v1/undo/<receipt>`, `cli undo`); 14 live checks ported from `check-arc-grove-connector.mjs` | 14/14 live checks pass with the fixture router and with real Qwen (the Node briefing check moves with P3; Grove's Settings UI check stays a Grove check) |
 | **P3 — briefing + scheduler job** *(2026-11-05, done)* | `briefing.py`, `timeutil.py`, `preferences.py` (`/v1/settings`); daily briefing job in `scheduler.py` with notifications (`/v1/notifications`), off by default | `test:arc:briefing` and `test:arc:scheduler` cases pass in Python, except the New York DST cases, which skip until `tzdata` is installed; the live briefing check passes with the fixture and real Qwen. Node's own job is also off by default and was not changed. |
-| P4 — other connectors | Calendar (same single read-only scope, ARC-owned OAuth, no new consent without approval), files, apps, GitHub | each connector's Node test cases pass in Python |
+| **P4 — other connectors** *(2026-11-05, done)* | Google Calendar (the same single read-only scope, PKCE, loopback callback, DPAPI refresh token; disabled unless `ARC_GOOGLE_OAUTH=1` with an owner-approved client), read-only files, allowlisted apps, read-only GitHub; CLI and `/v1/apps`, `/v1/folders`, `/v1/github/*`, `/v1/connectors/google-calendar` | every case in `check-arc-connectors.mjs` and `check-arc-google-calendar.mjs` passes in Python against simulated Google and GitHub and a fake launcher. Real Qwen routes all five new tools. No real Google consent was run. |
 | P5 — voice | whisper.cpp and Windows speech behind `voice.py`; push-to-talk only | `test:arc:voice` cases pass; no background listening |
 | P6 — real memory migration | owner-approved run of `migration.py` on real Node `memory.json`: dry run reviewed by owner, apply, verify, keep Node file read-only as backup | owner signs off; rollback rehearsed on a copy first |
 | P7 — cutover | Python ARC becomes the default ARC (startup entry only with owner approval), Node `arc/` frozen, then removed; move `arc-python/` to the `arc-agent` repo (creating it needs approval) | a week of daily use with no fallback to Node |

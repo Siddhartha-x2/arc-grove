@@ -56,6 +56,28 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python ARC, stage P4: Calendar, files, apps and GitHub (2026-11-05)
+
+Python ARC now has the remaining Node connectors:
+- **Google Calendar**, read-only. It uses the single `calendar.events.readonly` scope, PKCE with one-use state, and a loopback-only callback. Only the refresh token and scope are stored, with DPAPI. Reads are bounded and retried, and disconnect revokes access and voids pending sign-ins. It feeds the briefing.
+- **Files**, read-only, limited to shared folders. Secret-looking files, tool folders, binaries, files over 64 KB, and links or junctions that lead outside are all refused. File text goes to the model only as untrusted data.
+- **Apps**, from an allowlist, with confirmation required. The model can name an app but never supply a path or arguments.
+- **GitHub**, read-only, for listed repositories. A token is optional and stored with DPAPI.
+
+**Google sign-in stays disabled.** No OAuth client was created and no consent was started. Enabling it still needs
+the owner's approval. Everything below was VERIFIED on 2026-11-05.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` | PASS: 84 tests, 11 skipped (opt-in hardware tests), including 12 new P4 tests. Every Node connector and Calendar case is ported, with simulated Google and GitHub and a fake launcher. The junction-escape case ran. |
+| Real Qwen | PASS 10/10. At first, "Summarize my project plan" was routed to `chat`; after clarifying the `files.summarize` description and the router hint, it routed correctly in 3 of 3 runs. Calls take 2.4–7 s. |
+| Live local Grove (20-tool catalog) | PASS 15/15 with the fixture and 15/15 with real Qwen. Node `test:arc:grove-connector` PASS; 0 test accounts left over. |
+| Node regressions | `test:arc:connectors`, `test:arc:google-calendar`, `test:arc:briefing`, `test:arc:scheduler`, `test:arc:standalone`, `test:arc:hardening`, `test:arc:memory-import`, `test:arc:voice`, `test:grove:connector-ops`, `test:local-ai`, `test:voice`, `test:briefing`, `test:startup` and `tsc` PASS; companion untouched |
+
+Fixed along the way: `scripts/check-arc-google-calendar.mjs` ran its service on the real clock, but its
+synthetic events are dated 2026-11-04, so it failed from 2026-11-05 onward. It now passes the test clock
+(`now: () => clock`). That is a test-only change.
+
 ## Python ARC, stage P3: briefing and daily job (2026-11-05)
 
 Python ARC now answers "what's my plan today?" (or `/today`) with a grounded briefing. It covers overdue

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import secrets as pysecrets
 import threading
 import time
@@ -18,7 +19,12 @@ from urllib.parse import parse_qs, urlparse
 from .agent import Agent
 from .approvals import ApprovalQueue
 from .config import Settings
-from .connectors import ConnectorRegistry
+from .connectors import ConnectorError, ConnectorRegistry
+from .connectors.desktop import DesktopConnector
+from .connectors.files import FilesConnector
+from .connectors.github import GithubConnector
+from .connectors.google_calendar import CALLBACK_PATH, CalendarConnector, CalendarStore, GoogleCalendar
+from .connectors.http import Transport, default_transport
 from .connectors.grove import GroveConnector, valid_grove_url
 from .identity import load_or_create_profile
 from .llm import LMStudioProvider, ModelProvider
@@ -38,6 +44,10 @@ class ArcService:
         model: ModelProvider | None = None,
         protect_secrets: bool | None = None,
         now: Callable[[], float] = time.time,
+        google_options: dict[str, Any] | None = None,
+        calendar_reader: Callable[[str, str], list[dict[str, Any]]] | None = None,
+        desktop_options: dict[str, Any] | None = None,
+        github_transport: Transport = default_transport,
     ) -> None:
         self.settings = settings
         settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -45,6 +55,19 @@ class ArcService:
         self.memory = MemoryStore(settings.data_dir / "memory.sqlite3", self.profile.profile_id)
         self.secrets = SecretStore(settings.data_dir, protect_secrets)
         self.connectors = ConnectorRegistry()
+        # Real Google sign-in stays off unless explicitly enabled (owner approval).
+        g = google_options if google_options is not None else {
+            "enabled": os.environ.get("ARC_GOOGLE_OAUTH") == "1",
+            "client_id": os.environ.get("ARC_GOOGLE_CLIENT_ID", ""),
+            "client_secret": os.environ.get("ARC_GOOGLE_CLIENT_SECRET", ""),
+        }
+        self.google = GoogleCalendar(port=settings.port, store=CalendarStore(self.secrets), now=now, **g)
+        self.connectors.connect(CalendarConnector(reader=calendar_reader, google=None if calendar_reader else self.google))
+        self.desktop = DesktopConnector(settings.data_dir, **(desktop_options or {}))
+        self.files = FilesConnector(settings.data_dir)
+        self.github = GithubConnector(settings.data_dir, self.secrets, github_transport, now)
+        for c in (self.desktop, self.files, self.github):
+            self.connectors.connect(c)
         self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout)
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
@@ -150,6 +173,17 @@ class ArcService:
                 return data if isinstance(data, dict) else None
 
             def _route(self, method: str) -> None:
+                # Google redirects the browser here: no control token, so the
+                # callback checks its own one-use state, PKCE, Host and peer.
+                if urlparse(self.path).path == CALLBACK_PATH:
+                    code, text = service.google.callback(method, self.headers.get("Host"), self.client_address[0], self.path)
+                    body = text.encode()
+                    self.send_response(code)
+                    for k, v in (("Content-Type", "text/plain; charset=utf-8"), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("Content-Length", str(len(body)))):
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return None
                 if not self._allowed():
                     return self._send(403, {"error": "Not allowed."})
                 body = self._body() if method in ("POST", "DELETE") else {}
@@ -177,6 +211,27 @@ class ArcService:
                         return self._send(200, service.prefs.get().__dict__)
                     if path == "/v1/settings" and method == "POST":
                         return self._send(200, service.prefs.set(body).__dict__)
+                    if path == "/v1/connectors/google-calendar/connect" and method == "POST":
+                        if not service.google.configured:
+                            return self._send(409, {"error": "Google Calendar sign-in is disabled until the owner approves it."})
+                        return self._send(200, service.google.begin())
+                    if path == "/v1/connectors/google-calendar" and method == "DELETE":
+                        return self._send(200, service.google.disconnect())
+                    # Owner-managed lists: only these token-authenticated local routes change them.
+                    lists = {
+                        "/v1/apps": (service.desktop.list, lambda: service.desktop.add(body.get("name", ""), body.get("path", "")), lambda: {"removed": service.desktop.remove(body.get("name", ""))}),
+                        "/v1/folders": (service.files.folders, lambda: service.files.allow(body.get("path", "")), lambda: service.files.deny(body.get("path", ""))),
+                        "/v1/github/repos": (service.github.repos, lambda: service.github.add(body.get("repo", "")), lambda: service.github.remove(body.get("repo", ""))),
+                    }
+                    if path in lists:
+                        get, post, delete = lists[path]
+                        return self._send(200, {"GET": get, "POST": post, "DELETE": delete}[method]())
+                    if path == "/v1/github/token" and method == "POST":
+                        service.github.set_token(str(body.get("token", "")))
+                        return self._send(200, {"saved": True})
+                    if path == "/v1/github/token" and method == "DELETE":
+                        service.github.remove_token()
+                        return self._send(200, {"removed": True})
                     if method == "GET" and path == "/v1/memory":
                         return self._send(200, {"records": [r.__dict__ for r in service.memory.list()]})
                     if method == "DELETE" and len(parts) == 3 and parts[:2] == ["v1", "memory"]:
@@ -187,6 +242,8 @@ class ArcService:
                         service.disconnect_grove()
                         return self._send(200, {"grove": {"state": "not-connected"}})
                     return self._send(404, {"error": "Not found."})
+                except ConnectorError as e:
+                    return self._send(409 if e.code == "not-authorized" else 400, {"error": str(e)})
                 except (ValueError, MemoryStoreError) as e:
                     return self._send(400, {"error": str(e)})
                 except Exception:  # never leak internals or crash the service
@@ -215,6 +272,7 @@ class ArcService:
 
     def stop(self) -> None:
         self.scheduler.stop()
+        self.google.close()
         if self._server:
             self._server.shutdown()
             self._server.server_close()

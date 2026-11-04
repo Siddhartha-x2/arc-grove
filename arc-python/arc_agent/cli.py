@@ -4,6 +4,11 @@
   python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
+  python -m arc_agent.cli apps | app-add <name> <path.exe> | app-remove <name>
+  python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>
+  python -m arc_agent.cli github-repos | github-add owner/name | github-remove owner/name
+  python -m arc_agent.cli github-token   (token read from stdin) | github-token-remove
+  python -m arc_agent.cli calendar-connect | calendar-disconnect   (sign-in only if the owner enabled it)
 """
 
 from __future__ import annotations
@@ -15,6 +20,19 @@ import urllib.request
 from pathlib import Path
 
 from .config import Settings
+
+
+LIST_COMMANDS = {
+    "apps": ("GET", "/v1/apps", None),
+    "app-remove": ("DELETE", "/v1/apps", "name"),
+    "folders": ("GET", "/v1/folders", None),
+    "files-allow": ("POST", "/v1/folders", "path"),
+    "files-deny": ("DELETE", "/v1/folders", "path"),
+    "github-repos": ("GET", "/v1/github/repos", None),
+    "github-add": ("POST", "/v1/github/repos", "repo"),
+    "github-remove": ("DELETE", "/v1/github/repos", "repo"),
+    "github-token-remove": ("DELETE", "/v1/github/token", None),
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,6 +76,21 @@ def main(argv: list[str] | None = None) -> int:
         out = call("POST", "/v1/connectors/grove", {"base_url": args[1], "token": sys.stdin.readline().strip()})
     elif cmd == "disconnect-grove":
         out = call("DELETE", "/v1/connectors/grove", {})
+    elif cmd in LIST_COMMANDS:
+        method, path, key = LIST_COMMANDS[cmd]
+        out = call(method, path, {key: args[1]} if key else ({} if method != "GET" else None))
+        if isinstance(out, list):
+            out = {"reply": "\n".join(x if isinstance(x, str) else f"{x['name']}: {x['path']}" for x in out) or "(none)"}
+    elif cmd == "github-token":
+        out = call("POST", "/v1/github/token", {"token": sys.stdin.readline().strip()})
+    elif cmd == "calendar-connect":
+        out = call("POST", "/v1/connectors/google-calendar/connect", {})
+        if out.get("authorization_url"):
+            out = {"reply": "Open this address in your browser to allow read-only Calendar access:\n" + out["authorization_url"]}
+    elif cmd == "calendar-disconnect":
+        out = call("DELETE", "/v1/connectors/google-calendar", {})
+    elif cmd == "app-add":
+        out = call("POST", "/v1/apps", {"name": args[1], "path": args[2]})
     else:
         out = call("POST", "/v1/message", {"text": " ".join(args)})
     print(out.get("reply") or out.get("error") or json.dumps(out, indent=2))

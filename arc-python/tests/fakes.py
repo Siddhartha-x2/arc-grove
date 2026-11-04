@@ -257,6 +257,17 @@ def fixture_router(request: str) -> dict[str, str]:
         time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
     if re.search(r"plan (for )?today|what do i have today|brief me|my day", t):
         return {"tool": "briefing.today"}
+    if re.search(r"github|commits|coding project progress", t):
+        m = re.search(r"[\w.-]+/[\w.-]+", request)
+        return {"tool": "github.recent_activity", "target": m[0] if m else ""}
+    if t.startswith("open "):
+        return {"tool": "desktop.open_app", "target": request[5:]}
+    if re.match(r"^(summari[sz]e|read) ", t):
+        return {"tool": "files.summarize", "target": re.sub(r"^(summari[sz]e|read)\s+(my\s+)?", "", request, flags=re.I)}
+    if re.match(r"^find .*file", t):
+        return {"tool": "files.find", "target": re.sub(r"\s*files?$", "", re.sub(r"^find\s+(my\s+)?", "", request, flags=re.I), flags=re.I)}
+    if "calendar" in t:
+        return {"tool": "calendar.list_events", "due": day}
     if t.startswith("echo "):
         return {"tool": "system.echo", "text": request[5:]}
     if t.startswith("remember"):
