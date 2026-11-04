@@ -21,6 +21,8 @@ node arc/cli.mjs "what are my grove tasks?"
   ```
 
   Production Grove has no connector API until it's deployed (approval required).
-- The model is the existing Qwen in LM Studio at `127.0.0.1:1235`. Without it, `/status`, `/tasks` and `/memory` still work.
+- Ask "what's my plan today?" (or `/today`) for a briefing from whatever is connected.
+- Settings (`GET`/`POST /v1/settings`): `timeZone`, `dayStart`/`dayEnd` (minutes from midnight), `focusMinutes`.
+- The model is the existing Qwen in LM Studio at `127.0.0.1:1235`. Without it, `/status`, `/today`, `/tasks`, `/schedule` and `/memory` still work.
 
 Design and migration plan: `docs/ARC_INDEPENDENT_ARCHITECTURE.md`.

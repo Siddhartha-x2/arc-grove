@@ -103,7 +103,7 @@ or block IDs.
 | --- | --- |
 | `scripts/arc-agent.mjs` orchestration, `ArcTools` | **Move to ARC core**: replaced by `arc/core/agent.mjs`; port the briefing composer next |
 | Model status/inference in the companion | **ARC core**: `arc/core/model.mjs` |
-| `lib/arc-contract.ts` time and slot helpers, memory schema | **ARC core** (copy into `arc/core`, then drop the Grove import) |
+| `lib/arc-contract.ts` time and slot helpers, memory schema | **ARC core**: time and slot logic now in `arc/core/time.mjs` and `briefing.mjs`; memory schema in `arc/core/memory.mjs` |
 | `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: move behind `arc/connectors/calendar.mjs`, keyed by ARC profile instead of Grove account |
 | `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller** |
 | `/api/arc/context` snapshot bridge | **Retire** after the Grove connector covers briefing reads |
@@ -124,9 +124,16 @@ or block IDs.
    - Settings "Connect ARC" with chosen permissions and revoke.
    - Best-effort rate limits.
    - Still open: a durable rate limit (needs a config change and approval), multiple named keys and key expiry.
-2. **ARC capabilities:** a "what's my day" briefing tool combining the Grove and
-   Calendar connectors with memory; port the slot and timezone helpers; a
-   conversation history store.
+2. **Done: ARC capabilities.**
+   - **Briefing:** `briefing.today` (and `/today`) in `arc/core/briefing.mjs`.
+     - Combines Grove tasks, Clock and focus, Calendar when connected, and confirmed shared memory.
+     - Lists any missing or unpermitted source as "not included".
+     - Reports Clock/Calendar overlaps and finds a free slot in ARC's waking window.
+     - Qwen may only choose among the three most urgent candidates.
+     - The slot is offered as a Grove Clock proposal you confirm.
+   - **Time:** helpers ported to `arc/core/time.mjs`.
+   - **Settings:** `arc/core/settings.mjs` (time zone, waking window, focus length).
+   - **Conversations:** bounded in-memory history in `arc/core/conversation.mjs`, used as router context.
 3. **Calendar connector:** move the tested OAuth/DPAPI code behind the ARC connector,
    keyed by ARC profile. Still paused until the owner approves.
 4. **Memory migration:** Grove export → ARC import with per-record review. Keep

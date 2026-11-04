@@ -21,6 +21,11 @@ Verified locally on `arc/claude-handoff`:
   undone. Delete needs its own permission. Settings → Connect ARC issues and
   revokes keys. 15 live checks passed with the fixture model and with real Qwen
   (`test:arc:grove-connector`), plus `test:grove:connector-ops`.
+- **ARC stage 2 (2026-11-04):** "what's my plan today?" gives a grounded briefing
+  from Grove tasks, Clock and focus, Calendar when connected, and memory. Missing
+  sources are stated, conflicts flagged, and a free slot is offered as a Clock
+  proposal. `test:arc:briefing` passes offline; the live Grove run passed with
+  fixture and real Qwen, including confirming the suggested slot and Undo.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
