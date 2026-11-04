@@ -99,21 +99,14 @@ export default function LocalCoach({
     [advice, setAdvice] = useState<CoachAdvice | null>(null),
     [notice, setNotice] = useState('');
   const token = useRef(''),
-    startupShown = useRef(false),
     autoAbort = useRef<AbortController | null>(null),
     abort = useRef<AbortController | null>(null),
     requestId = useRef(0),
     stateRef = useRef(state);
-  const showStartupBriefing = useEffectEvent(() => {
-    onModeChange('agent');
-    setOpen(true);
-  });
-  useEffect(() => {
-    if (!startupShown.current && readStartup() && windowsLaptop()) {
-      startupShown.current = true;
-      queueMicrotask(showStartupBriefing);
-    }
-  }, []);
+  // A Windows startup launch lands on Home, where the spoken briefing and its
+  // Listen/Replay/Windows-voice controls live. Auto-opening this modal covered
+  // them, hiding the fallback when the browser blocked speech. ARC stays one
+  // click away.
   useLayoutEffect(() => {
     stateRef.current = state;
   }, [state]);
