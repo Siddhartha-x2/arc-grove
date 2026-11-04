@@ -13,6 +13,7 @@ import { createArcService } from '../arc/service.mjs';
 import { createModel } from '../arc/core/model.mjs';
 import { freePort } from './test-loopback.mjs';
 import { fixtureModel } from './arc-fixture-model.mjs';
+import { parseMemoryFile } from '../arc/core/memory-import.mjs';
 
 const grove = process.env.GROVE_TEST_ORIGIN || 'http://localhost:3000';
 assert(['localhost', '127.0.0.1'].includes(new URL(grove).hostname), 'local Grove only');
@@ -260,13 +261,22 @@ try {
     const { chromium } = await import(process.env.GROVE_PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ channel: 'chrome', headless: true });
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      // Memory saved by the retired in-Grove ARC can still be exported for ARC import.
+      const m = await a.planner();
+      const at = new Date().toISOString();
+      m.state.arc = { version: 1, actions: [], memory: { version: 1, records: [{ id: 'legacy-1', kind: 'goal', text: 'Legacy Grove goal to move into ARC', status: 'confirmed', share: true, source: { kind: 'user', reference: 'Grove memory panel', importedAt: at }, updatedAt: at }] } };
+      assert.equal((await a.session('PUT', '/api/planner', { state: m.state, revision: m.revision })).status, 200);
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
       await ctx.addCookies(a.cookies.map((c) => ({ name: c.split('=')[0], value: c.slice(c.indexOf('=') + 1), url: grove })));
       const page = await ctx.newPage();
       await page.goto(grove + '/?view=settings');
       const section = page.getByRole('region', { name: 'Connect ARC' });
       await section.waitFor();
       assert.equal(await section.getByLabel('Delete tasks').isChecked(), false, 'delete off by default');
+      const [download] = await Promise.all([page.waitForEvent('download'), section.getByRole('button', { name: 'Export 1 saved ARC memory' }).click()]);
+      const exported = fs.readFileSync(await download.path(), 'utf8');
+      assert.deepEqual(parseMemoryFile(exported).items.map((i) => i.text), ['Legacy Grove goal to move into ARC'], 'export is importable by ARC');
+      assert.equal(await page.getByRole('button', { name: 'Briefing', exact: true }).count(), 0, 'retired ARC briefing tab is gone');
       await section.getByRole('button', { name: 'Create ARC key' }).click();
       const key = await section.getByLabel('ARC key (shown once)').inputValue();
       assert.match(key, /^gv1\./);
@@ -281,7 +291,7 @@ try {
       await page.setViewportSize({ width: 390, height: 844 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal scroll at 390px');
       await section.screenshot({ path: 'work/arc-connector-review/connect-arc-mobile.png' });
-      check('Settings Connect ARC: create key (delete off by default), key works, disconnect revokes; fits 390px');
+      check('Settings Connect ARC: legacy memory export importable by ARC; create key (delete off by default), key works, disconnect revokes; fits 390px; retired ARC panel absent');
     } finally {
       await browser.close();
     }

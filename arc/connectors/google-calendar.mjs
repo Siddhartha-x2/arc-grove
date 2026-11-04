@@ -1,6 +1,6 @@
 // Google Calendar for ARC: read-only events of the primary calendar, owned by
 // the local ARC profile (not by Grove). Ported from the tested companion code
-// (scripts/arc-calendar.mjs): PKCE + one-use state, loopback-only callback,
+// (the retired Grove companion copy): PKCE + one-use state, loopback-only callback,
 // exact single scope on grant and refresh, refresh-token in DPAPI, bounded
 // reads with retry, and disconnect that stops refreshes and revokes remotely.
 // Disabled unless explicitly enabled with a Desktop OAuth client (owner approval).

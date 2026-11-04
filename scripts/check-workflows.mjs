@@ -24,8 +24,6 @@ for (const name of [
   'local-connection',
   'arc-contract',
   'arc-state',
-  'arc-proof',
-  'arc-memory',
   'grove-connector-ops',
   'grove-connector',
 ]) {
