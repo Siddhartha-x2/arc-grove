@@ -17,7 +17,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int)
     args = parser.parse_args(argv)
     settings = Settings.from_env(data_dir=args.data_dir, port=args.port)
-    logging.basicConfig(filename=str(settings.data_dir / "arc.log") if settings.data_dir.exists() else None, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    settings.data_dir.mkdir(parents=True, exist_ok=True)  # so the very first run logs to arc.log too
+    logging.basicConfig(filename=str(settings.data_dir / "arc.log"), level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     service = ArcService(settings)
     service.start()
     print(f"ARC is running on 127.0.0.1:{settings.port} (profile {service.profile.profile_id}). Ctrl+C to stop.", flush=True)

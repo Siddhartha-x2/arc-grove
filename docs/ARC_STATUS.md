@@ -56,6 +56,44 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Windows voice assistant milestone (2026-11-05)
+
+Details are in [ARC_VOICE_ASSISTANT.md](ARC_VOICE_ASSISTANT.md). `python -m arc_agent.assistant` runs:
+- a tray icon whose color shows ARC's state
+- a global shortcut (Ctrl+Alt+A; a conflict is reported)
+- hands-free, half-duplex conversation with opt-in "Hey Arc" listening (local whisper.cpp, not a trained
+  wake-word model)
+- voice detection, spoken replies with a choice of voice and speed, replay and stop
+- voice confirmation for low-risk changes, and an on-screen dialog for deletions
+
+Everything below was VERIFIED on 2026-11-05.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` | PASS: 113 tests, 13 skipped (opt-in hardware/live tests). This includes the detector, wake phrase, conversation controller, a real Win32 tray and shortcut (press and conflict), the assistant's on-screen approval, and starting/stopping the service process. |
+| Synthetic-speech pipeline | Windows-synthesized "Hey Arc" and the commands went through the detector, real whisper.cpp, the ARC service and Grove, and the spoken yes was applied. |
+| Acceptance flow, real Qwen + real local Grove | PASS: "Hey Arc, what's the capital of France?" → Paris. Read Grove tasks, proposed "move portfolio research to 7" (as 19:00), edited by voice to 8, confirmed by voice, then checked 20:00–21:00 in Grove. Grove disconnected → "not connected", and ARC still answered "2+2". All 16 live checks pass with real Qwen; 15/15 with the fixture; the Node live test passes; 0 test accounts left over. |
+| Real Qwen unit run | PASS 10/10 |
+| Performance (`tools/measure_voice.py`) | "Hey Arc" listening on room noise: 1.2% of one core and about 42 MB. Transcription 0.76–0.88 s; Qwen turn 3.1 s; speech start 0.41 s (silent); about 4.3 s from end of speech to first spoken word. |
+
+Fixed during the milestone:
+- **Wake prompt:** prompting whisper with "Hey Arc." made it drop the phrase from the transcript. It now names
+  the assistant instead (8/8 synthetic phrases correct).
+- **Detector:** it now calibrates on room noise first.
+- **Tool routing:** Qwen sent a plain question to the echo test tool; that tool is now limited to explicit
+  echo requests. A bare hour now means PM.
+- **First-run log:** the very first run now also writes to `arc.log`.
+
+**Not verified, and needing you at the PC:**
+- a human voice through the real microphone, and the real microphone's idle CPU
+- playback through the laptop speakers
+- clicking the tray by hand
+- the shortcut pressed while VS Code or a browser has focus
+- how reliably "Hey Arc" is detected on a real microphone in a real room
+
+The production Grove (`55e1fe4`) does not have the connector API yet; deploying it needs your approval.
+Everything ran against the local Grove.
+
 ## Stage P6 dry run: real memory (2026-11-05, owner-approved, read-only)
 
 There is nothing to migrate on this PC. `%LOCALAPPDATA%\ARC` does not exist, so the Node ARC has never run

@@ -38,7 +38,10 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `briefing.py` | the grounded "what's my plan today" briefing |
 | `scheduler.py` | once-a-day jobs with receipts and notifications (daily briefing, off by default) |
 | `voice/` | push-to-talk voice: `whisper.py` (local whisper.cpp), `windows_speech.py` (+ `.ps1`, spoken replies), `capture.py` (microphone only while talking, one shortcut), `session.py` (record → ARC → speak; confirm by key) |
-| `voice_client.py` | the foreground voice console: `python -m arc_agent.voice_client` |
+| `voice_client.py` | the foreground push-to-talk console: `python -m arc_agent.voice_client` |
+| `voice/mic.py`, `voice/vad.py`, `voice/conversation.py` | live microphone (open only while listening), voice detection, hands-free conversation with opt-in "Hey Arc" |
+| `assistant/` | the Windows assistant: `python -m arc_agent.assistant` (tray, Ctrl+Alt+A, on-screen approvals); see `docs/ARC_VOICE_ASSISTANT.md` |
+| `migrate.py` | read-only memory migration dry run |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |
 

@@ -71,7 +71,7 @@ asks for broad scopes.
 | Briefing | **yes** (P3; calendar source arrives with P4) | yes (fallback) | — |
 | Google Calendar connector | **yes** (P4; sign-in disabled until the owner approves) | yes (fallback; OAuth trial paused) | — |
 | Files / apps / GitHub connectors | **yes** (P4) | yes (fallback) | — |
-| Voice (whisper.cpp, Windows speech) | **yes** (P5: push-to-talk only) | yes (fallback) | — |
+| Voice (whisper.cpp, Windows speech) | **yes**: push-to-talk (P5) plus the Windows assistant (tray, shortcut, hands-free, opt-in Hey Arc) | yes (fallback) | — |
 | Scheduler | **daily briefing job** (P3, off by default) | daily briefing job (off by default) | — |
 | Grove UI, Clock, themes, planner | — | — | **yes** |
 
