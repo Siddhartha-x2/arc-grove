@@ -203,6 +203,8 @@ const service = await createArcService({
   port: sport,
   model: fixtureModel(),
   googleOptions: { enabled: true, clientId: CLIENT, fetchImpl: fake },
+  // The synthetic events are on 2026-11-04: use the test clock, not today's date.
+  now: () => clock,
 });
 await service.listen();
 const control = JSON.parse(fs.readFileSync(path.join(dataDir, 'control.json'), 'utf8'));
