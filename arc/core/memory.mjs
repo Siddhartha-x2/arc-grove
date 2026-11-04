@@ -86,7 +86,7 @@ export function createMemoryStore(dir, { limit = 200, now = Date.now } = {}) {
   return {
     file,
     list: () => serialize(read).then((d) => d.records),
-    add: ({ kind, text, share = true, reference = 'told ARC' }) =>
+    add: ({ kind, text, share = true, reference = 'told ARC', sourceKind = 'user' }) =>
       serialize(async () => {
         const d = await read();
         const record = {
@@ -95,7 +95,7 @@ export function createMemoryStore(dir, { limit = 200, now = Date.now } = {}) {
           text: String(text).trim(),
           status: 'confirmed',
           share,
-          source: { kind: 'user', reference },
+          source: { kind: sourceKind, reference },
           createdAt: at(),
           updatedAt: at(),
         };

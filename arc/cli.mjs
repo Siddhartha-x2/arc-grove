@@ -26,6 +26,13 @@ const call = async (method, route, body) => {
   return r.json();
 };
 const [command, value] = args;
+function describeImport(b) {
+  const lines = [`Import ${b.id} (${b.source}, ${b.status}): ${b.counts.accepted} accepted, ${b.counts.pending} pending, ${b.counts.skipped} skipped.`];
+  for (const i of b.items) lines.push(`  ${i.n}. [${i.decision}] (${i.kind}${i.share ? '' : ', private'}) ${i.text}`);
+  for (const s of b.skipped) lines.push(`  - skipped: ${s.text} (${s.reason})`);
+  lines.push(`Review: import-accept ${b.id} <numbers|all> · import-skip ${b.id} <numbers> · import-edit ${b.id} <n> "text" · import-commit ${b.id}`);
+  return lines.join('\n');
+}
 let out;
 if (command === 'confirm' || command === 'reject') out = await call('POST', `/v1/proposals/${value}/${command}`);
 else if (command === 'undo') out = await call('POST', `/v1/undo/${value}`);
@@ -35,6 +42,31 @@ else if (command === 'connect-grove') {
   const token = fs.readFileSync(0, 'utf8').trim(); // stdin: never on the command line
   out = await call('POST', '/v1/connectors/grove', { baseUrl: value, token });
 } else if (command === 'disconnect-grove') out = await call('DELETE', '/v1/connectors/grove');
+else if (command === 'memory-import') {
+  // Stage a Grove memory export (or {records:[...]}) for review; nothing is saved yet.
+  out = await call('POST', '/v1/memory/import', { file: fs.readFileSync(path.resolve(value), 'utf8') });
+  if (out.items) out.reply = describeImport(out);
+} else if (command === 'import-review') {
+  out = await call('GET', `/v1/memory/import/${value}`);
+  if (out.items) out.reply = describeImport(out);
+} else if (command === 'import-accept' || command === 'import-skip') {
+  const decision = command === 'import-accept' ? 'accept' : 'skip';
+  let batch = await call('GET', `/v1/memory/import/${value}`);
+  const picks = args[2] === 'all' ? (batch.items ?? []).map((i) => i.n) : args.slice(2).map(Number);
+  for (const n of picks) batch = await call('POST', `/v1/memory/import/${value}/items/${n}`, { decision });
+  out = batch;
+  if (out.items) out.reply = describeImport(out);
+} else if (command === 'import-edit') {
+  // import-edit <batch> <n> "new text": edit then accept one record.
+  out = await call('POST', `/v1/memory/import/${value}/items/${args[2]}`, { decision: 'accept', text: args.slice(3).join(' ') });
+  if (out.items) out.reply = describeImport(out);
+} else if (command === 'import-commit') {
+  out = await call('POST', `/v1/memory/import/${value}/commit`);
+  if (out.saved !== undefined) out.reply = `Saved ${out.saved} record(s) to ARC memory. Undo: node arc/cli.mjs import-undo ${value}`;
+} else if (command === 'import-undo') {
+  out = await call('POST', `/v1/memory/import/${value}/undo`);
+  if (out.removed !== undefined) out.reply = `Removed ${out.removed} imported record(s); kept ${out.kept} you edited since.`;
+}
 else if (command === 'connect-calendar') {
   // Prints Google's consent link; open it yourself. Read-only scope only.
   out = await call('POST', '/v1/connectors/google-calendar/connect');

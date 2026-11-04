@@ -8,6 +8,7 @@ import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { createMemoryStore } from './core/memory.mjs';
+import { createMemoryImports } from './core/memory-import.mjs';
 import { createSecretStore } from './core/secrets.mjs';
 import { createModel } from './core/model.mjs';
 import { createAgent } from './core/agent.mjs';
@@ -39,6 +40,7 @@ export async function createArcService({
   if (!Number.isInteger(port) || port <= 1024 || port >= 65536) throw new Error('Invalid ARC port.');
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const memory = createMemoryStore(dataDir, { now });
+  const imports = createMemoryImports(dataDir, memory, { now });
   const secrets = createSecretStore(dataDir, protectSecrets === undefined ? {} : { protect: protectSecrets });
   const configFile = path.join(dataDir, 'connectors.json');
   const readConfig = () => {
@@ -85,7 +87,8 @@ export async function createArcService({
       let raw = '';
       for await (const chunk of req) {
         raw += chunk;
-        if (raw.length > 20000) return send(413, { error: 'Too large.' });
+        // Memory import files may be larger than ordinary requests.
+        if (raw.length > (req.url === '/v1/memory/import' ? 300000 : 20000)) return send(413, { error: 'Too large.' });
       }
       try {
         body = raw ? JSON.parse(raw) : {};
@@ -112,6 +115,25 @@ export async function createArcService({
       m = /^\/v1\/undo\/([\w-]{36})$/.exec(url);
       if (req.method === 'POST' && m) return send(200, await agent.undo(m[1]));
       if (req.method === 'GET' && url === '/v1/memory') return send(200, await memory.export());
+      // Reviewed memory import: stage → decide each record → commit → optional undo.
+      if (req.method === 'POST' && url === '/v1/memory/import') {
+        try {
+          return send(200, await imports.stage(body.file));
+        } catch (e) {
+          return send(400, { error: e.message });
+        }
+      }
+      const im = /^\/v1\/memory\/import\/([\w-]{36})(?:\/(items\/(\d{1,3})|commit|undo))?$/.exec(url);
+      if (im) {
+        try {
+          if (req.method === 'GET' && !im[2]) return send(200, await imports.get(im[1]));
+          if (req.method === 'POST' && im[3]) return send(200, await imports.decide(im[1], im[3], body));
+          if (req.method === 'POST' && im[2] === 'commit') return send(200, await imports.commit(im[1]));
+          if (req.method === 'POST' && im[2] === 'undo') return send(200, await imports.undo(im[1]));
+        } catch (e) {
+          return send(400, { error: e.message });
+        }
+      }
       m = /^\/v1\/memory\/([\w-]{1,80})$/.exec(url);
       if (req.method === 'DELETE' && m) return send(200, { removed: await memory.remove(m[1]) });
       if (req.method === 'POST' && m) return send(200, await memory.update(m[1], body));
