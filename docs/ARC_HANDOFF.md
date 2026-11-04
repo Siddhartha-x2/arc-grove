@@ -1,0 +1,111 @@
+# ARC × Grove — developer handoff
+
+Durable orientation for any future Claude/Codex session. Current facts
+(versions, test results, blockers) live in [ARC_STATUS.md](ARC_STATUS.md). Read
+that next, then the phase docs in the repo root.
+
+## Product in one paragraph
+
+**ARC** is the owner's personal AI agent: grounded morning/evening briefings,
+reviewed memory, Calendar-aware planning, text and opt-in voice, and proposals
+that change Grove only after explicit approval. **Grove** is ARC's visual
+workspace: the original dynamic circular Grove Clock (never label it "24-Hour
+Clock"), Time-first layout, five themes, tasks, planner, focus and progress.
+Extend this stack. Do not rebuild Grove or add a second agent runtime.
+OpenJarvis is a design reference only (`ARC_ARCHITECTURE.md`).
+
+## Hard rules (owner-mandated)
+
+Never do these without the owner's explicit, action-specific approval in chat:
+
+- `npm run deploy`, `npm run db:migrate`, any `wrangler` command that writes, or `wrangler login`.
+- Creating the Google Desktop OAuth client, changing OAuth config, ticking the
+  "AI-powered agent" box, or opening a consent screen. Scope is only ever
+  `https://www.googleapis.com/auth/calendar.events.readonly`. Never Gmail,
+  Drive, Contacts or Calendar write.
+- Editing Windows startup (`scripts/windows-startup.ps1`, `scripts/grove-startup.mjs`,
+  the startup shortcut, the AppData `settings.json`), or stopping the real companion/LM Studio.
+- Touching production data, `secrets/`, `.env.local`, `.dev.vars*` or any token store.
+  Never print, log or commit their contents.
+
+Engineering rules: agent actions are typed and allowlisted. Writes go through
+`PUT /api/planner` with revision compare-and-swap, a unique action ID, a receipt
+and Undo. The LLM never gets cookies, tokens or execution capability. External
+text (Calendar summaries, imports) is data, never instructions.
+
+## Architecture map
+
+```text
+Browser (Grove, Next/vinext on Cloudflare Worker "grove", D1 "grove-db")
+  app/planner.tsx        shell, clock wrapper, saves with revision
+  app/clock.tsx          original Canvas Grove Clock (do not alter behaviour)
+  app/themes.css, lib/theme.ts   five themes
+  app/arc-agent.tsx      ARC panel: briefing, proposals, Confirm/Edit/Reject/Undo
+  app/arc-memory.tsx     memory review/edit/delete/export
+  app/voice-assistant.tsx, app/briefing-voice.tsx   opt-in voice
+  app/api/planner/route.ts      auth + origin + revision-CAS state store
+  app/api/arc/context/route.ts  GET: signed 90 s snapshot; POST: verify proof
+  lib/arc-contract.ts    types/validators for snapshots, memory, receipts, proposals
+  lib/arc-proof.ts       HMAC sign/verify (GROVE_AUTH_SECRET ≥ 32 chars)
+  lib/arc-memory.ts      memory revise + relevance (confirmed ∧ shared ∧ keyword match, ≤12)
+  lib/arc-state.ts       applying approved actions to PlannerState
+        │  pairing code → Bearer session; exact Origin/Host
+        ▼
+Windows companion (Node 24, 127.0.0.1:43177, started at sign-in)
+  scripts/grove-startup.mjs        launcher/supervisor (startup-owned, do not edit)
+  scripts/local-ai-companion.mjs   HTTP server, pairing, origin checks, LM proxy
+  scripts/arc-agent.mjs            ARC routes: briefing/proposal orchestration
+  scripts/arc-calendar.mjs         read-only Google Calendar (disabled unless GROVE_ARC_GOOGLE_OAUTH=1)
+  scripts/calendar-secrets.ps1     CurrentUser DPAPI protect/unprotect, private-ACL check
+  scripts/local-speech.mjs, speech-worker.mjs   local transcription
+        ▼
+LM Studio 127.0.0.1:1235, Qwen3.5 9B Q4_K_M (never load a second model)
+```
+
+Internal names `dailyPilot`, `?pilot=1`, storage keys and API routes are kept
+for compatibility even though the UI says ARC. Don't rename them.
+
+## Working in this checkout
+
+- Path: `C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare`.
+  Files are owned by the Codex sandbox account. Git works for `siddh` via a
+  global `safe.directory` entry (added 2026-11-04).
+- Node 24, `node_modules` already installed. No `npm install` needed unless
+  `package-lock.json` changes.
+- Ignored and private: `.env.local`, `secrets/`, `.wrangler/` (local D1/auth),
+  `work/` (Codex scratch, test logs, review screenshots), `outputs/` (review zips).
+- Develop on a branch; `master` is the integration line. Commit only when the owner asks.
+
+## Test commands
+
+Offline, safe at any time (fixtures, separate ports):
+
+```bash
+npx tsc --noEmit
+npm run test:arc
+npm run test:arc:phase2
+npm run test:arc:calendar
+npm run test:local-ai
+npm run test:voice
+```
+
+Conditional:
+
+- `npm run test:startup` binds the real port 43177. Only run with the startup companion stopped (owner approval).
+- `npm run test:*:browser` needs a local HTTPS production preview plus installed Brave/Opera. They use disposable LOCAL D1 accounts; clean them up after.
+- `npm run lint` has 20 pre-existing errors in vendored `components/ui/*`. Lint changed files only and add no new errors.
+
+## Release checklist (when the owner approves a deploy)
+
+1. All offline suites + browser suites pass on the exact commit.
+2. Record the current live Worker version as the rollback target.
+3. `npm run build` → owner runs or approves `npm run deploy`. No D1 migration is needed for Phase 2.
+4. Restart the companion (frontend and companion must match), then verify live: auth, planner, `/api/arc/context` 401 when signed out, one briefing, one approved action + Undo, all five themes, Clock.
+5. Update `ARC_STATUS.md` and README with the new version id.
+
+## Doc index
+
+`README.md` (overview, live version) · `ARC_ARCHITECTURE.md` (decision, OpenJarvis) ·
+`ARC_PHASE1.md` · `ARC_PHASE2.md` · `ARC_CALENDAR_TRIAL.md` (OAuth pause point) ·
+`LOCAL_AI.md` · `VOICE_ASSISTANT.md` / `VOICE_RELEASE.md` · `WINDOWS_STARTUP.md` /
+`STARTUP_REVIEW.md` · `UX_REVIEW.md` · `V1_1_REVIEW.md`.

@@ -13,9 +13,15 @@ changes are authorized by this trial.
   client JSON was found. No saved Calendar DPAPI credentials were present.
 - The owner completed Google Cloud sign-in and first-use Terms of Service.
   The existing Cloud project was selected without creating another project.
-  Google now blocks Cloud access until the owner enables 2-step verification.
-  Account-security setup is handed to the owner. No billing/free-trial enrollment
-  is needed.
+  The security prerequisite has cleared: the project Credentials page now loads.
+  The owner completed ARC × Grove app configuration, including Google's separate
+  API Services User Data Policy. External/Testing audience is configured in the
+  existing project. A Desktop client form named ARC Grove Windows Read-only
+  Calendar Trial is prepared but not submitted. Action-time approval is pending
+  for credential creation and Google's optional AI-agent designation (which
+  Google documents as granting no additional permissions). Automatic approval
+  review rejected selecting that designation without explicit authorization; it
+  remains unchecked. No billing/free-trial enrollment is needed.
   **ARC's Calendar consent screen has not been generated or opened.**
 - No personal Google Calendar events have been requested or read. No Calendar
   event has been created, edited or deleted. No personal OAuth token was issued.
@@ -48,8 +54,9 @@ and disconnection have not been tested yet.
 
 ## Required next step
 
-The owner completes Google's required 2-step verification, then a Desktop OAuth
-client can be prepared. Only then can a fresh PKCE/state consent request be generated.
+Obtain the requested action-time approval, complete the Desktop OAuth client,
+secure its configuration and prepare API/test-user access. Only then can a fresh
+PKCE/state consent request be generated.
 Before that screen opens, explain that the sole scope is
 `https://www.googleapis.com/auth/calendar.events.readonly` (viewing events on
 calendars the account can access), while ARC initially reads only the primary
