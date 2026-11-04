@@ -1,3 +1,4 @@
+import net from 'node:net';
 import './check-weekly-planner.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -191,17 +192,29 @@ fs.writeFileSync(
     lmsPath: '',
   }),
 );
+// A free OS-assigned loopback port: the real startup companion on 43177 stays untouched.
+const testPort = await new Promise((resolve, reject) => {
+  const probe = net.createServer();
+  probe.once('error', reject);
+  probe.listen(0, '127.0.0.1', () => {
+    const { port } = probe.address();
+    probe.close(() => resolve(port));
+  });
+});
+assert.notEqual(testPort, 43177);
+const testBase = `http://127.0.0.1:${testPort}`;
 const opened = [];
 let instance;
 try {
   instance = await runStartup({
     dataDir: dir,
+    port: testPort,
     openBrowser: async (url) => opened.push(url),
   });
   assert.equal(instance.companion.server.address().address, '127.0.0.1');
   assert.equal(opened.length, 1);
   await assert.rejects(
-    runStartup({ dataDir: dir, openBrowser: async (url) => opened.push(url) }),
+    runStartup({ dataDir: dir, port: testPort, openBrowser: async (url) => opened.push(url) }),
     (e) => e.code === 'EADDRINUSE',
   );
   assert.equal(opened.length, 1);
@@ -219,7 +232,7 @@ try {
   ]) {
     assert.equal(
       (
-        await fetch('http://127.0.0.1:43177/startup/stop', {
+        await fetch(`${testBase}/startup/stop`, {
           method: 'POST',
           headers,
         })
@@ -229,7 +242,7 @@ try {
   }
   assert.equal(
     (
-      await fetch('http://127.0.0.1:43177/startup/stop', {
+      await fetch(`${testBase}/startup/stop`, {
         method: 'OPTIONS',
         headers: {
           Origin: GROVE_ORIGIN,
@@ -244,14 +257,14 @@ try {
   assert.equal(opened.length, 2);
   const code = new URL(opened[1]).hash.match(/pair=(\d{8})/)[1];
   const paired = await (
-    await fetch('http://127.0.0.1:43177/pair', {
+    await fetch(`${testBase}/pair`, {
       method: 'POST',
       headers: { Origin: GROVE_ORIGIN, 'X-Grove-Pair-Code': code },
     })
   ).json();
   assert.equal(
     (
-      await fetch('http://127.0.0.1:43177/startup/stop', {
+      await fetch(`${testBase}/startup/stop`, {
         method: 'POST',
         headers: { Origin: GROVE_ORIGIN, 'X-Grove-Startup-Key': paired.token },
       })
@@ -268,6 +281,7 @@ try {
   assert(!fs.existsSync(path.join(dir, 'running.json')));
   instance = await runStartup({
     dataDir: dir,
+    port: testPort,
     noOpen: true,
     openBrowser: async (url) => opened.push(url),
   });

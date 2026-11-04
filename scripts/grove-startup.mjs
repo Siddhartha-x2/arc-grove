@@ -38,7 +38,9 @@ export function browserExecutable(browser = 'default', env = process.env) {
     throw new Error(`Install ${browser} or choose your default browser.`);
   return executable;
 }
-const endpoint = 'http://127.0.0.1:43177';
+// Production listener. Tests pass another loopback port so they never touch it.
+export const STARTUP_PORT = 43177;
+const endpoint = (port = STARTUP_PORT) => `http://127.0.0.1:${port}`;
 export function startupUrl(pair, now = Date.now()) {
   const hash = new URLSearchParams({
     'grove-startup': randomBytes(16).toString('hex'),
@@ -117,9 +119,15 @@ export async function startupControl(dataDir, action) {
   const file = JSON.parse(
     fs.readFileSync(path.join(dataDir, 'running.json'), 'utf8'),
   );
-  if (!/^[\w-]{43}$/.test(file.key))
+  const port = file.port ?? STARTUP_PORT;
+  if (
+    !/^[\w-]{43}$/.test(file.key) ||
+    !Number.isInteger(port) ||
+    port <= 1024 ||
+    port >= 65536
+  )
     throw new Error('Invalid local controller');
-  const r = await fetch(`${endpoint}/startup/${action}`, {
+  const r = await fetch(`${endpoint(port)}/startup/${action}`, {
     method: 'POST',
     redirect: 'error',
     headers: { Origin: GROVE_ORIGIN, 'X-Grove-Startup-Key': file.key },
@@ -130,6 +138,7 @@ export async function startupControl(dataDir, action) {
 }
 export async function runStartup({
   dataDir,
+  port = STARTUP_PORT,
   noOpen = false,
   noModelStart = false,
   openBrowser,
@@ -186,6 +195,7 @@ export async function runStartup({
   };
   const companion = createCompanion({
     dataDir,
+    port,
     lmPort: 1235,
     apiKey: process.env.GROVE_LM_API_KEY || '',
     log: () => {}, // Pairing codes and model output never go to the startup log.
@@ -203,7 +213,7 @@ export async function runStartup({
         const status = await companion.status();
         return {
           running: true,
-          listener: endpoint,
+          listener: endpoint(port),
           lmStudio: 'http://127.0.0.1:1235',
           model: status.state,
           autoConnect: settings.autoConnect,
@@ -213,7 +223,7 @@ export async function runStartup({
     },
   });
   await companion.listen(); // Exclusive fixed loopback bind prevents duplicate instances.
-  fs.writeFileSync(runningFile, JSON.stringify({ key, pid: process.pid }), {
+  fs.writeFileSync(runningFile, JSON.stringify({ key, pid: process.pid, port }), {
     mode: 0o600,
   });
   log('companion_ready');
