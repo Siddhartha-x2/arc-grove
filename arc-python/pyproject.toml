@@ -1,0 +1,22 @@
+[project]
+name = "arc-agent"
+version = "0.1.0"
+description = "ARC: a standalone, local-first personal AI agent (Python core)."
+requires-python = ">=3.11"
+# Standard library only for this milestone: sqlite3, urllib, http.server, ctypes, unittest.
+dependencies = []
+
+[project.optional-dependencies]
+# Full IANA time zones on Windows (Asia/Kolkata and UTC work without it).
+tz = ["tzdata"]
+
+[project.scripts]
+arc-agent = "arc_agent.__main__:main"
+arc = "arc_agent.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["arc_agent*"]

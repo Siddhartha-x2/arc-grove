@@ -1,0 +1,197 @@
+"""The ARC service: own process, data folder, identity, memory, credentials,
+tools, approvals and a loopback HTTP API. It needs neither Grove nor the Node
+companion. Clients authenticate with a local control token from the private
+ARC folder; any request with an Origin header (a browser) is refused."""
+
+from __future__ import annotations
+
+import json
+import logging
+import secrets as pysecrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from .agent import Agent
+from .approvals import ApprovalQueue
+from .config import Settings
+from .connectors import ConnectorRegistry
+from .connectors.grove import GroveConnector, valid_grove_url
+from .identity import load_or_create_profile
+from .llm import LMStudioProvider, ModelProvider
+from .memory import MemoryStore, MemoryStoreError
+from .secrets import SecretStore
+from .sessions import SessionStore
+
+log = logging.getLogger("arc")
+
+
+class ArcService:
+    def __init__(self, settings: Settings, model: ModelProvider | None = None, protect_secrets: bool | None = None) -> None:
+        self.settings = settings
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        self.profile = load_or_create_profile(settings.data_dir)
+        self.memory = MemoryStore(settings.data_dir / "memory.sqlite3", self.profile.profile_id)
+        self.secrets = SecretStore(settings.data_dir, protect_secrets)
+        self.connectors = ConnectorRegistry()
+        self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout)
+        self.approvals = ApprovalQueue(settings.data_dir)
+        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), settings.time_zone)
+        self.control_token = pysecrets.token_urlsafe(32)
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        self._load_grove()
+
+    # ---- connectors --------------------------------------------------------
+    def _config(self) -> dict[str, Any]:
+        try:
+            return json.loads((self.settings.data_dir / "connectors.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_config(self, cfg: dict[str, Any]) -> None:
+        path = self.settings.data_dir / "connectors.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2), "utf-8")
+        tmp.replace(path)
+
+    def _load_grove(self) -> None:
+        cfg = self._config().get("grove")
+        token = self.secrets.get("grove") if cfg else None
+        if cfg and token and valid_grove_url(cfg.get("base_url", "")):
+            self.connectors.connect(GroveConnector(cfg["base_url"], token))
+        else:
+            self.connectors.disconnect("grove")
+
+    def connect_grove(self, base_url: str, token: str) -> dict[str, Any]:
+        GroveConnector(base_url, token)  # validates before anything is stored
+        self.secrets.set("grove", token)
+        cfg = self._config()
+        cfg["grove"] = {"base_url": base_url}
+        self._save_config(cfg)
+        self._load_grove()
+        return self.connectors.status().get("grove", {})
+
+    def disconnect_grove(self) -> None:
+        self.secrets.remove("grove")
+        cfg = self._config()
+        cfg.pop("grove", None)
+        self._save_config(cfg)
+        self._load_grove()
+
+    def status(self) -> dict[str, Any]:
+        st = self.model.status()
+        connectors = self.connectors.status()
+        connectors.setdefault("grove", {"state": "not-connected"})
+        return {
+            "profile_id": self.profile.profile_id,
+            "model": {"state": st.state, "name": st.name},
+            "connectors": connectors,
+            "pending": self.approvals.pending(),
+            "memory_records": len(self.memory.list()),
+        }
+
+    # ---- HTTP --------------------------------------------------------------
+    def start(self) -> None:
+        service = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "ARC"
+
+            def log_message(self, fmt: str, *args: Any) -> None:  # no request content in logs
+                log.debug("request %s", self.command)
+
+            def _send(self, code: int, value: Any) -> None:
+                body = json.dumps(value).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _allowed(self) -> bool:
+                host_ok = self.headers.get("Host") in (f"127.0.0.1:{service.settings.port}", f"localhost:{service.settings.port}")
+                token = self.headers.get("Authorization", "")
+                return host_ok and not self.headers.get("Origin") and pysecrets.compare_digest(token, f"Bearer {service.control_token}")
+
+            def _body(self) -> dict[str, Any] | None:
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 20_000:
+                    return None
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                except ValueError:
+                    return None
+                return data if isinstance(data, dict) else None
+
+            def _route(self, method: str) -> None:
+                if not self._allowed():
+                    return self._send(403, {"error": "Not allowed."})
+                body = self._body() if method in ("POST", "DELETE") else {}
+                if body is None:
+                    return self._send(400, {"error": "Send a JSON object under 20 KB."})
+                path = self.path.split("?")[0]
+                try:
+                    if method == "GET" and path == "/v1/health":
+                        return self._send(200, {"ok": True})
+                    if method == "GET" and path == "/v1/status":
+                        return self._send(200, service.status())
+                    if method == "POST" and path == "/v1/message":
+                        return self._send(200, service.agent.handle(str(body.get("text", "")), body.get("session_id")))
+                    parts = path.strip("/").split("/")
+                    if method == "POST" and len(parts) == 4 and parts[:2] == ["v1", "proposals"] and parts[3] in ("confirm", "reject"):
+                        q = service.approvals
+                        return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
+                    if method == "GET" and path == "/v1/memory":
+                        return self._send(200, {"records": [r.__dict__ for r in service.memory.list()]})
+                    if method == "DELETE" and len(parts) == 3 and parts[:2] == ["v1", "memory"]:
+                        return self._send(200, {"removed": service.memory.remove(parts[2])})
+                    if path == "/v1/connectors/grove" and method == "POST":
+                        return self._send(200, {"grove": service.connect_grove(str(body.get("base_url", "")), str(body.get("token", "")))})
+                    if path == "/v1/connectors/grove" and method == "DELETE":
+                        service.disconnect_grove()
+                        return self._send(200, {"grove": {"state": "not-connected"}})
+                    return self._send(404, {"error": "Not found."})
+                except (ValueError, MemoryStoreError) as e:
+                    return self._send(400, {"error": str(e)})
+                except Exception:  # never leak internals or crash the service
+                    log.exception("request failed")
+                    return self._send(500, {"error": "ARC failed. Nothing was changed."})
+
+            def do_GET(self) -> None:
+                self._route("GET")
+
+            def do_POST(self) -> None:
+                self._route("POST")
+
+            def do_DELETE(self) -> None:
+                self._route("DELETE")
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", self.settings.port), Handler)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, name="arc-http", daemon=True)
+        self._thread.start()
+        control = self.settings.data_dir / "control.json"
+        tmp = control.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"port": self.settings.port, "token": self.control_token}), "utf-8")
+        tmp.replace(control)
+        log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
+
+    def stop(self) -> None:
+        if self._server:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+        control = self.settings.data_dir / "control.json"
+        try:
+            if json.loads(control.read_text("utf-8")).get("token") == self.control_token:
+                control.unlink()
+        except (OSError, ValueError):
+            pass
+        self.memory.close()
+
+
+def control_file(data_dir: Path) -> Path:
+    return data_dir / "control.json"

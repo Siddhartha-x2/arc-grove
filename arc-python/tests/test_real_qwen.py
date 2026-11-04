@@ -1,0 +1,96 @@
+"""Real-hardware checks against the already-loaded Qwen3.5 9B in LM Studio
+(127.0.0.1:1235). Opt-in with ARC_REAL_MODEL=1; never loads or downloads a
+model. Results are reported separately from the fixture suite."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+import unittest
+import uuid
+from pathlib import Path
+
+from arc_agent.agent import Agent
+from arc_agent.approvals import ApprovalQueue
+from arc_agent.connectors import ConnectorRegistry
+from arc_agent.connectors.grove import GroveConnector
+from arc_agent.llm import LMStudioProvider, ModelError
+from arc_agent.memory import MemoryStore
+from arc_agent.sessions import SessionStore
+
+from .fakes import SYNTHETIC_TASKS, TOKEN, FakeGrove
+
+REAL = os.environ.get("ARC_REAL_MODEL") == "1"
+
+
+@unittest.skipUnless(REAL, "set ARC_REAL_MODEL=1 to use the real local Qwen")
+class RealQwenTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.model = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=90)
+        st = cls.model.status()
+        if st.state != "ready":
+            raise unittest.SkipTest(f"Qwen3.5 9B is {st.state} in LM Studio")
+        cls.timings: dict[str, float] = {}
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.memory = MemoryStore(self.dir / "m.sqlite3", str(uuid.uuid4()))
+        self.addCleanup(self.memory.close)
+        self.grove = FakeGrove(SYNTHETIC_TASKS)
+        self.addCleanup(self.grove.close)
+        self.connectors = ConnectorRegistry()
+        self.connectors.connect(GroveConnector(self.grove.origin, TOKEN))
+        self.approvals = ApprovalQueue(self.dir)
+        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore())
+
+    def timed(self, name: str, text: str) -> dict:
+        t = time.perf_counter()
+        r = self.agent.handle(text)
+        self.timings[name] = round(time.perf_counter() - t, 2)
+        print(f"\n  [{name}] {self.timings[name]}s tool={r.get('tool')} reply={r.get('reply', '')[:120]!r}")
+        return r
+
+    def test_plain_reply(self) -> None:
+        r = self.timed("chat", "Say hello in one short sentence.")
+        self.assertEqual(r.get("tool"), "chat")
+        self.assertTrue(r["reply"])
+
+    def test_structured_routing_echo(self) -> None:
+        r = self.timed("echo", "Use the echo test tool to repeat: synthetic ping 42")
+        self.assertEqual(r.get("tool"), "system.echo")
+        self.assertIn("42", r["reply"])
+
+    def test_reads_grove_tasks(self) -> None:
+        r = self.timed("grove.list", "What tasks do I have in Grove?")
+        self.assertEqual(r.get("tool"), "grove.list_tasks")
+        self.assertIn("Synthetic Java assignment", r["reply"])
+
+    def test_proposes_reschedule_needing_confirmation(self) -> None:
+        r = self.timed("grove.reschedule", "Move my Java assignment to tomorrow")
+        self.assertEqual(r.get("tool"), "grove.reschedule_task")
+        self.assertIn("proposal", r, r)
+        self.assertEqual(self.grove.tasks[0]["due"], "2026-11-04", "nothing changes before confirm")
+        out = self.approvals.confirm(r["proposal"]["id"])
+        self.assertNotIn("failed", out, out)
+        self.assertEqual(self.grove.tasks[0]["due"], r["proposal"]["preview"]["after"]["due"])
+
+    def test_remember_needs_confirmation(self) -> None:
+        r = self.timed("memory.remember", "Remember that my synthetic demo is on Friday")
+        self.assertEqual(r.get("tool"), "memory.remember")
+        self.assertEqual(self.memory.list(), [])
+        self.approvals.confirm(r["proposal"]["id"])
+        self.assertEqual(len(self.memory.list()), 1)
+
+    def test_timeout_is_reported(self) -> None:
+        tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)
+        with self.assertRaises(ModelError) as e:
+            tiny.complete([{"role": "user", "content": "Write a long essay."}], max_tokens=200)
+        self.assertEqual(e.exception.code, "timeout")
+
+
+if __name__ == "__main__":
+    unittest.main()
