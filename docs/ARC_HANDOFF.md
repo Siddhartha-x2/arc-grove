@@ -55,34 +55,24 @@ Grove /api/connector/token (owner session) · /api/connector/v1/{tasks,actions,u
 lib/grove-connector.ts  token hashing, scopes, projections; grants hidden from the browser
 ```
 
-Legacy combined prototype (still in Grove, migrate in stages):
+Grove (independent app; Cloudflare Worker "grove", D1 "grove-db"):
 
 ```text
-Browser (Grove, Next/vinext on Cloudflare Worker "grove", D1 "grove-db")
-  app/planner.tsx        shell, clock wrapper, saves with revision
-  app/clock.tsx          original Canvas Grove Clock (do not alter behaviour)
-  app/themes.css, lib/theme.ts   five themes
-  app/arc-agent.tsx      ARC panel: briefing, proposals, Confirm/Edit/Reject/Undo
-  app/arc-memory.tsx     memory review/edit/delete/export
-  app/voice-assistant.tsx, app/briefing-voice.tsx   opt-in voice
-  app/api/planner/route.ts      auth + origin + revision-CAS state store
-  app/api/arc/context/route.ts  GET: signed 90 s snapshot; POST: verify proof
-  lib/arc-contract.ts    types/validators for snapshots, memory, receipts, proposals
-  lib/arc-proof.ts       HMAC sign/verify (GROVE_AUTH_SECRET ≥ 32 chars)
-  lib/arc-memory.ts      memory revise + relevance (confirmed ∧ shared ∧ keyword match, ≤12)
-  lib/arc-state.ts       applying approved actions to PlannerState
-        │  pairing code → Bearer session; exact Origin/Host
-        ▼
-Windows companion (Node 24, 127.0.0.1:43177, started at sign-in)
-  scripts/grove-startup.mjs        launcher/supervisor (startup-owned, do not edit)
-  scripts/local-ai-companion.mjs   HTTP server, pairing, origin checks, LM proxy
-  scripts/arc-agent.mjs            ARC routes: briefing/proposal orchestration
-  scripts/arc-calendar.mjs         read-only Google Calendar (disabled unless GROVE_ARC_GOOGLE_OAUTH=1)
-  scripts/calendar-secrets.ps1     CurrentUser DPAPI protect/unprotect, private-ACL check
-  scripts/local-speech.mjs, speech-worker.mjs   local transcription
-        ▼
-LM Studio 127.0.0.1:1235, Qwen3.5 9B Q4_K_M (never load a second model)
+app/planner.tsx        shell, Grove Clock wrapper, saves with revision
+app/clock.tsx          original Canvas Grove Clock (do not alter behaviour)
+app/themes.css, lib/theme.ts   five themes
+app/connect-arc.tsx    Settings → Connect ARC: scoped keys, revoke, legacy memory export
+app/local-coach.tsx, app/voice-assistant.tsx, app/briefing-voice.tsx   deployed Local Coach and voice (via companion)
+app/api/planner/route.ts       auth + origin + revision-CAS state store (hides connector grants)
+app/api/connector/...          connector token + v1 tasks/schedule/focus/actions/undo
+lib/grove-connector*.ts        scopes, token hashing, typed operations, receipts
+lib/arc-contract.ts, lib/arc-state.ts   validators that keep legacy state.arc data valid
+Windows companion 127.0.0.1:43177 (scripts/grove-startup.mjs, local-ai-companion.mjs)
+  serves the deployed site's Local Coach and voice only (/recommend, /voice/*, /pair, /status, /startup/*)
 ```
+
+The in-Grove ARC prototype (ARC panel, memory editor, signed-snapshot bridge,
+companion `/arc/*` routes) was retired in stage 7 (`3c1cf0e`, `5cd5549`).
 
 Internal names `dailyPilot`, `?pilot=1`, storage keys and API routes are kept
 for compatibility even though the UI says ARC. Don't rename them.
@@ -128,9 +118,14 @@ Offline, safe at any time (fixtures, separate ports):
 
 ```bash
 npx tsc --noEmit
-npm run test:arc
-npm run test:arc:phase2
-npm run test:arc:calendar
+npm run test:arc:standalone
+npm run test:arc:briefing
+npm run test:arc:google-calendar
+npm run test:arc:memory-import
+npm run test:arc:voice
+npm run test:arc:connectors
+npm run test:arc:scheduler
+npm run test:grove:connector-ops
 npm run test:arc:hardening
 npm run test:local-ai
 npm run test:voice
@@ -143,7 +138,7 @@ npm run build
 
 Conditional:
 
-- `npm run bench:arc:qwen` uses the already-loaded real Qwen (no model loading).
+- `npm run test:arc:grove-connector` needs a local Grove dev server; `ARC_REAL_MODEL=1` uses the loaded real Qwen.
 - Browser suites need a local HTTPS preview, Brave/Opera/Chrome and
   `GROVE_PLAYWRIGHT_MODULE` (`playwright-core` is enough). Exact recipe, including
   the QA-only `dist/server/.dev.vars` and `--upstream-protocol https`:

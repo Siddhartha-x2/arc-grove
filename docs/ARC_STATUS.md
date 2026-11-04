@@ -48,10 +48,18 @@ Verified locally on `arc/claude-handoff`:
   - **Scheduler:** an optional daily briefing at a time you set, shown and spoken in the voice window.
   - **Tests:** `test:arc:connectors` and `test:arc:scheduler` pass with a fake launcher, a trap folder and simulated GitHub. Real Qwen routed all new request types correctly.
   - **Not exercised:** real app launches and real GitHub calls.
+- **ARC stage 7 (2026-11-04, local):** the in-Grove ARC prototype is retired.
+  - **Removed:** the ARC panel, memory editor, `/api/arc/context` and the companion `/arc/*` routes.
+  - **Grove keeps:** Settings → Connect ARC, including export of legacy memory in ARC's import format. Local Coach and voice stay, as deployed, and legacy `state.arc` data stays valid.
+  - **Tests:** all remaining offline suites and the build pass. Browser suites pass: UX, Local Coach, startup and live connector + Settings in Chrome; briefing and voice in Brave and Opera.
+  - **Not done:** splitting `arc/` into its own repository (approval).
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
-## Headline (Phase 2 combined prototype)
+## History: Phase 2 combined prototype (retired in stage 7)
+
+Kept for the record. These Phase 2 results describe code removed in stage 7; the
+`test:arc`, `test:arc:phase2`, `test:arc:calendar` and `bench:arc:qwen` commands no longer exist.
 
 - **Phase 2 combined code: verified, but deployment is on hold** pending the architecture correction. Offline, build, real-Qwen and
   local browser suites (Brave, Opera, Chrome) pass. Not deployed. Physical

@@ -5,7 +5,7 @@ personal agent. Grove is one independent application that ARC reaches through
 a connector, exactly like Google Calendar. Neither needs the other to run.
 This supersedes "Grove is ARC's workspace" in older docs.
 
-## 1. Where ARC depends on Grove today (verified in code)
+## 1. Where ARC depended on Grove before this work (verified in code; resolved by stages 1–7)
 
 | # | Coupling | Where |
 | --- | --- | --- |
@@ -106,11 +106,11 @@ or block IDs.
 | `lib/arc-contract.ts` time and slot helpers, memory schema | **ARC core**: time and slot logic now in `arc/core/time.mjs` and `briefing.mjs`; memory schema in `arc/core/memory.mjs` |
 | `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: ported to `arc/connectors/google-calendar.mjs` (ARC profile, ARC DPAPI store, ARC callback). The original stays only for the legacy companion |
 | `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller**: used by the ARC service for `/v1/voice/*` now; move into `arc/voice/` at the repo split |
-| `/api/arc/context` snapshot bridge | **Retire** after the Grove connector covers briefing reads |
+| `/api/arc/context` snapshot bridge | **Retired** (stage 7) |
 | `state.arc.memory` in the planner | **Retire**: the reviewed, reversible import into ARC exists (`memory-import`); retire after the owner migrates |
 | `state.arc.actions` receipts, `applyArcAction`/`undoArcAction` | **Keep in Grove**: Grove's action semantics behind the connector API |
 | Grove Clock, themes, planner, tasks, focus, auth, D1 | **Keep in Grove**, unchanged |
-| `app/arc-agent.tsx`, `arc-memory.tsx`, `local-coach.tsx` | **Adapt**, then shrink to "Connect ARC" + status; keep for compatibility until ARC channels exist |
+| `app/arc-agent.tsx`, `arc-memory.tsx`, `local-coach.tsx` | **Retired** ARC panel and memory editor (stage 7); Local Coach kept as deployed; `app/connect-arc.tsx` is Grove's only ARC surface |
 | Companion on 43177, `grove-startup.mjs` | **Adapt for compatibility**: keep serving the deployed Grove (Local Coach, voice) until ARC's own startup replaces it (needs approval) |
 
 ## 6. Staged migration plan
@@ -167,8 +167,12 @@ or block IDs.
    - **Lists:** the app, folder and repo lists are owner-only (CLI); the model only names a target.
    - **Still open:** Windows toast notifications or a tray (approval), richer GitHub
      summaries, and write access anywhere (each needs its own review).
-7. **Retire** the snapshot bridge and the Grove-hosted ARC UI. Split `arc/` into an
-   `arc-agent` repository *(approval)*.
+7. **Done locally: retirement.** The ARC panel, memory editor, signed-snapshot bridge
+   (`/api/arc/context`) and the companion's `/arc/*` routes and Calendar copy are removed.
+   - **Grove keeps:** Settings → Connect ARC (keys, plus export of legacy memory for ARC
+     import), and the deployed Local Coach and voice.
+   - **Data:** legacy `state.arc` data stays valid.
+   - **Still to do:** splitting `arc/` into an `arc-agent` repository *(approval)*.
 
 **Deployment order (each needs approval):** the Grove connector API first (dormant
 until a token is issued), then ARC uses it against production Grove. The combined
