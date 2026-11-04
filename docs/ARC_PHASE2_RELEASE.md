@@ -12,6 +12,8 @@ Every step marked *(approval)* needs the owner's explicit go-ahead at the time i
 | `c2522bb` | Blocked automatic browser speech offers one-click "Use Windows voice and play". |
 | `4141638` | `npm run test:arc:hardening`. |
 | `a1f4a2b` | `npm run bench:arc:qwen` (real local model). |
+| `ca442ef` | **Bug fix:** a startup launch no longer auto-opens the ARC modal over Home's spoken-briefing controls (regression from Phase 1 `f5021cc`, never deployed). |
+| `5c10818` | Browser suites isolated from the live companion (`scripts/test-loopback.mjs`), updated for the ARC tab layout; new browser check for the Windows voice fallback. |
 
 No change to: Grove Clock, themes, Time-first layout, auth, D1 schema, Worker
 config, Windows startup registration or shortcut, LM Studio, Google Cloud.
@@ -64,31 +66,82 @@ which autoplay rules don't affect). The new button offers it in one click when
 browser speech is blocked. Mobile never shows laptop voice. Automated: native
 synthesis to RAM, lifecycle, consent and lease gates. **Physical speaker playback was not tested.**
 
-## 3. Owner-run checks still required before release
+## 3. Browser verification (2026-11-04, local only)
 
-1. **Browser regressions** (`test:arc:phase2:browser`, `test:arc:browser`, `test:ux:browser` where present).
-   Blocker found: the local preview needs `GROVE_PUBLIC_URL=https://localhost:3000`
-   in the build's local `.dev.vars`, which is generated from your local env file.
-   The assistant may not read or edit those. Either add that line to your
-   local-only `.env.local`, rebuild, and run:
-   ```bash
-   npx wrangler dev --config dist/server/wrangler.json --local --ip localhost --port 3000 --local-protocol https --persist-to .wrangler/state
-   ```
-   ```bash
-   GROVE_PLAYWRIGHT_MODULE=<path to playwright-core index.mjs> npm run test:arc:phase2:browser
-   ```
-   or explicitly allow the assistant to make that local-only edit. Remove the
-   line and rebuild before any deploy build.
-2. **Manual UI pass in Brave and Opera, desktop and phone width:** Grove Clock
-   drag/edit/save and animation, all five themes, Time-first home, tasks and
-   priorities, focus timer, ARC memory add/edit/delete/export, a briefing with
-   Calendar "none", a priority change and a focus reservation with Undo.
-3. **Physical voice:** Listen/Replay through the speakers, automatic startup
-   briefing with Windows voice selected after a real sign-in, Mute stays silent.
+Run against a local build with disposable `@grove.test` accounts in LOCAL D1
+(0 left afterwards). Real Qwen at 127.0.0.1:1235; test companions on their own
+ports (the live companion kept PID 37284 and was never contacted).
+Production, Google and `.env.local` were not changed (`.env.local` was restored
+byte for byte after a brief, unused QA edit).
 
-## 4. Release checklist *(approval required to execute)*
+| Suite | Browsers | Result |
+| --- | --- | --- |
+| `check-ux-browser` | Chrome (installed) | PASS: original Clock pointer and keyboard block editing, focus flow, all five themes persist, mobile Home, Undo, 320–1440 px layouts, 44 px tap targets, no browser errors |
+| `check-arc-browser` | Brave, Opera | PASS: signed Grove read, real-Qwen briefing, Edit/Reject/Confirm, CAS replay 409, safe Undo, model offline, failed save, reviewed draft, 390 px Clock/agent, Android fallback |
+| `check-arc-phase2-browser` | Brave | PASS: real-Qwen memory, full companion restart, local API actions/Undo, memory CRUD/export, session persistence, mobile layout |
+| `check-briefing-browser` | Brave, Opera | PASS after fix `ca442ef`: blocked autoplay never marks completion or loops, Replay, Stop, Mute, tab exclusion, visibility wait, Windows voice route, **new Windows fallback button**. Both browsers' native probe returned `not-allowed` without a user gesture. |
+| `check-voice-browser` | Brave, Opera | PASS: synthetic AudioWorklet capture, local CPU ASR, editable transcript, no automatic writes, denied-permission fallback, no real microphone grant |
+| `check-local-coach-ui` | Chrome | PASS (8 checks) |
+| `check-startup-browser` | Chrome, HTTP dev server | PASS with `GROVE_SKIP_SW_CACHE=1`. The service-worker cold-cache step needs the production server over plain-HTTP localhost; `sw.js`/`offline.html` are unchanged since the deployed `55e1fe4`. |
+| `check-local-ai-browser` | n/a | NOT RUN: by design it opens the production site and the live companion |
+| `check-v11-browser` | n/a | Wrapper around `check-ux-browser` (passed) |
 
-- [ ] Owner checks in section 3 complete; all offline suites PASS on the exact commit.
+**Bug found and fixed:** `ca442ef`, see section 1. The other two failures were
+stale test expectations (the dialog now opens on the Briefing tab), corrected in
+`5c10818` without weakening any assertion.
+
+**Recipe.** `npm run build`, then overwrite the build's local `dist/server/.dev.vars`
+with a random `GROVE_AUTH_SECRET` and `GROVE_PUBLIC_URL=https://localhost:3000`
+(gitignored, regenerated by the next build). Then run:
+
+```bash
+npx wrangler dev --config dist/server/wrangler.json --local --ip 127.0.0.1 --port 3000 --local-protocol https --upstream-protocol https --persist-to .wrangler/state
+```
+
+`--upstream-protocol https` is required: without it the local proxy hands the
+Worker `http://` URLs and Better Auth rejects the origin. Set
+`GROVE_PLAYWRIGHT_MODULE` to a `playwright-core` `index.mjs` and
+`GROVE_TEST_ORIGIN=https://localhost:3000`. `check-startup-browser` uses
+`npx vinext dev --port 3000` with `GROVE_TEST_ORIGIN=http://localhost:3000`.
+Rebuild before any deploy so `.dev.vars` returns to the local env file's values.
+
+**Leak check after the clean rebuild:** `.env.local` unchanged (83 bytes, no QA
+line); `dist/server/.dev.vars` has no QA value; the deploy config's
+`GROVE_PUBLIC_URL` is the production URL; the client bundle has no `localhost:3000`.
+The one server-bundle match is vinext's internal URL normaliser. `.dev.vars` is
+never uploaded by `wrangler deploy`.
+
+## 4. Remaining manual checks (owner, physical hardware)
+
+Automated tests used synthetic audio and RAM-only Windows synthesis. Not yet verified:
+
+1. **Speakers, browser voice:** open Grove, select Listen; hear the briefing; Stop
+   interrupts; Replay plays again; Mute stays silent. Check in Brave and Opera.
+2. **Windows voice fallback:** with the companion paired and browser output
+   selected, launch Grove from the Windows startup shortcut. Expect "Your browser
+   blocked automatic speech" plus **Use Windows voice and play**. Click it: the
+   briefing plays through the speakers, and the output setting now shows Windows.
+3. **Automatic startup briefing (Windows output):** sign out and back in to Windows.
+   The briefing should speak once without any click, and not again after a refresh
+   or a second launch that day. Disabled voice or automatic briefing stays silent.
+4. **Microphone:** Talk to ARC, record a short Indian-English request such as
+   "move my coding task to 6 PM". Check the editable transcript and that nothing
+   saves until you confirm. Deny the mic permission once: a typed fallback appears.
+5. **Phone:** Grove opens, there is no laptop voice or fake AI output, and tasks
+   and plans are usable.
+
+## 5. Deployment readiness
+
+**Code: ready for an approved deploy.** All offline suites, the build, real Qwen
+and every browser suite that can run locally pass, and the one real bug found is
+fixed. **Physical audio and microphone are unverified** (section 4). They don't
+block a frontend deploy because voice is opt-in and fails visibly, but run them
+before relying on startup speech. **Real Google Calendar is not verified** and
+stays disabled.
+
+## 6. Release checklist *(approval required to execute)*
+
+- [ ] Offline suites and section 3 browser suites PASS on the exact commit (done 2026-11-04 for `5c10818`); section 4 hardware checks done or accepted as pending.
 - [ ] Push `arc/claude-handoff` to the private remote (owner).
 - [ ] *(approval)* `npx wrangler login`, then record the current production version as the rollback target:
       `npx wrangler deployments list --name grove`.
@@ -104,7 +157,7 @@ synthesis to RAM, lifecycle, consent and lease gates. **Physical speaker playbac
       "use your laptop" with no fake AI output.
 - [ ] Update `ARC_STATUS.md` and `README.md` with the new version id and date.
 
-## 5. Rollback
+## 7. Rollback
 
 - **Worker:** `npx wrangler rollback <previous-version-id> --name grove` *(approval)*.
   This needs the version recorded before deploy. Not tested on this account yet.
@@ -118,7 +171,7 @@ synthesis to RAM, lifecycle, consent and lease gates. **Physical speaker playbac
   picks up the rolled-back assets. Sessions are D1 rows, so sign-ins survive.
 - **Unverified:** an actual production rollback, and session continuity across it.
 
-## 6. Memory privacy and deletion retention
+## 8. Memory privacy and deletion retention
 
 Deleting a record removes it from the planner row on the next successful save,
 so it is excluded from all future snapshots and model requests. Copies can remain in:
@@ -130,7 +183,7 @@ so it is excluded from all future snapshots and model requests. Copies can remai
 
 The companion audit file `arc-audit.jsonl` holds only run/action IDs, states and timestamps.
 
-## 7. Configuration (names only; never commit values)
+## 9. Configuration (names only; never commit values)
 
 | Where | Variable | Purpose |
 | --- | --- | --- |

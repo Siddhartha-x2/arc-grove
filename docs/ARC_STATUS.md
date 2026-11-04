@@ -6,8 +6,9 @@ prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.m
 
 ## Headline
 
-- **Phase 2 code: ready for a deployment decision**, pending the owner-run
-  browser regression pass listed in the release doc. Not deployed.
+- **Phase 2 code: ready for an approved deploy.** Offline, build, real-Qwen and
+  local browser suites (Brave, Opera, Chrome) pass. Not deployed. Physical
+  speaker/microphone checks remain (release doc section 4).
 - **Real Google Calendar: NOT verified.** OAuth paused by the owner; no client,
   consent or token exists. Only synthetic Calendar behaviour is verified.
 
@@ -52,7 +53,7 @@ prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.m
 | `test:startup` | PASS (now isolated on an OS-assigned port; live companion untouched) |
 | `bench:arc:qwen` (real Qwen) | PASS, numbers below |
 | Secret scan (pattern-based) | Client bundle: no secret names, Google token or private-key patterns. Tracked files: none. `secrets/` and `.env*` never committed. Actual secret values were **not** compared (reading secret files is prohibited). |
-| `test:arc:phase2:browser`, `test:arc:browser`, other `*:browser` | **NOT RUN.** Local HTTPS preview started, but sign-up returned Better Auth `INVALID_ORIGIN` because the build's local `dist/server/.dev.vars` sets the auth base URL, and that file may not be read or edited by the assistant. No local accounts were created. See the release doc for the owner-side fix. |
+| Browser suites | PASS in Brave/Opera/Chrome: ux, arc, arc-phase2, briefing, voice, local-coach-ui, startup (SW cold-cache step skipped). `check-local-ai-browser` not run (targets production and the live companion). Details and recipe: release doc section 3. |
 | Physical speaker / microphone | NOT TESTED |
 
 ### Real-model benchmark (2026-11-04, `npm run bench:arc:qwen`, 3 runs each)
@@ -79,7 +80,7 @@ Benchmark process RSS: 117 MiB. GPU/VRAM was not measured.
 | Phase 2 memory (account planner JSON, CRUD/export, private default, confirmed+shared+relevant ≤12) | Local, VERIFIED by tests; corrupt-record recovery added |
 | Phase 2 actions (create, reschedule, priority, reserve; review/edit/reject; CAS; receipts; Undo) | Local, VERIFIED by tests |
 | Calendar connector | Synthetic VERIFIED, including timezone/DST, retry and rate limits. Real OAuth disabled. |
-| Automatic spoken briefing | IMPROVED: blocked browser speech now offers one-click Windows voice. Root cause is browser policy (see release doc). Physical playback not tested. |
+| Automatic spoken briefing | FIXED in code: a startup launch no longer covers the voice controls with the ARC modal (`ca442ef`), and blocked browser speech offers one-click Windows voice. Root cause confirmed: Brave/Opera return `not-allowed` without a user gesture. Physical playback not tested. |
 | Real Google Calendar | BLOCKED: owner pause |
 | ChatGPT import, proactive monitoring, wake word, mobile cloud AI | Later phases, not started |
 
@@ -96,4 +97,4 @@ Google Cloud was not opened this session. Details: `ARC_CALENDAR_TRIAL.md`.
 2. Planner timezone is fixed to Asia/Kolkata (contract-pinned). Calendar events from any zone convert correctly, but Grove blocks remain IST wall-clock times. A per-account zone needs a contract change in both frontend and companion.
 3. Calendar titles reach Qwen as labelled untrusted data. The output is schema-constrained to supplied IDs and every write needs review, but re-evaluate before adding any model-selectable tool.
 4. Memory is D1 account data, not end-to-end encrypted. Deletion retention is described in the release doc.
-5. Browser regression suites need an owner-side local setup step before they can run again.
+5. Physical speaker/microphone behaviour is unverified; see release doc section 4.

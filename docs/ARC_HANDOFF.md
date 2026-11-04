@@ -122,11 +122,12 @@ npm run build
 Conditional:
 
 - `npm run bench:arc:qwen` uses the already-loaded real Qwen (no model loading).
-- `npm run test:*:browser` needs a local HTTPS preview on `https://localhost:3000`,
-  Brave/Opera and a Playwright module (`GROVE_PLAYWRIGHT_MODULE`; `playwright-core`
-  is enough, no browser download). The preview's auth base URL must be
-  `https://localhost:3000`; see `ARC_PHASE2_RELEASE.md` section 3. They use
-  disposable LOCAL D1 accounts and clean them up.
+- Browser suites need a local HTTPS preview, Brave/Opera/Chrome and
+  `GROVE_PLAYWRIGHT_MODULE` (`playwright-core` is enough). Exact recipe, including
+  the QA-only `dist/server/.dev.vars` and `--upstream-protocol https`:
+  `ARC_PHASE2_RELEASE.md` section 3. Test companions use free ports via
+  `scripts/test-loopback.mjs`. Never run `check-local-ai-browser` casually: it
+  targets production and the live companion.
 - `npm run lint` has 20 pre-existing errors in vendored `components/ui/*`. Lint changed files only and add no new errors.
 
 ## Release checklist
