@@ -1,0 +1,41 @@
+// Text client for the running ARC service.
+//   node arc/cli.mjs "what are my grove tasks?"
+//   node arc/cli.mjs confirm <id> | reject <id> | undo <receiptId> | status | memory
+//   node arc/cli.mjs connect-grove https://grove.example   (token read from stdin)
+//   node arc/cli.mjs disconnect-grove
+import fs from 'node:fs';
+import path from 'node:path';
+import { defaultDataDir } from './service.mjs';
+
+const at = process.argv.indexOf('--data-dir');
+const dataDir = at >= 0 ? path.resolve(process.argv[at + 1]) : defaultDataDir();
+const args = process.argv.slice(2).filter((_, i, a) => a[i - 1] !== '--data-dir' && a[i] !== '--data-dir');
+let control;
+try {
+  control = JSON.parse(fs.readFileSync(path.join(dataDir, 'control.json'), 'utf8'));
+} catch {
+  console.error('ARC is not running. Start it with: node arc/service.mjs');
+  process.exit(1);
+}
+const call = async (method, route, body) => {
+  const r = await fetch(`http://127.0.0.1:${control.port}${route}`, {
+    method,
+    headers: { Authorization: `Bearer ${control.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return r.json();
+};
+const [command, value] = args;
+let out;
+if (command === 'confirm' || command === 'reject') out = await call('POST', `/v1/proposals/${value}/${command}`);
+else if (command === 'undo') out = await call('POST', `/v1/undo/${value}`);
+else if (command === 'status') out = await call('GET', '/v1/status');
+else if (command === 'memory') out = await call('GET', '/v1/memory');
+else if (command === 'connect-grove') {
+  const token = fs.readFileSync(0, 'utf8').trim(); // stdin: never on the command line
+  out = await call('POST', '/v1/connectors/grove', { baseUrl: value, token });
+} else if (command === 'disconnect-grove') out = await call('DELETE', '/v1/connectors/grove');
+else out = await call('POST', '/v1/message', { text: args.join(' ') });
+console.log(out.reply ?? JSON.stringify(out, null, 2));
+if (out.proposal) console.log(`Proposal ${out.proposal.id}: node arc/cli.mjs confirm ${out.proposal.id}  (or reject)`);
+if (out.receiptId) console.log(`Undo: node arc/cli.mjs undo ${out.receiptId}`);
