@@ -6,11 +6,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { MEMORY_KINDS } from './memory.mjs';
+import { sameTask } from '../connectors/grove.mjs';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (d) =>
   DATE.test(d) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
-const STOP = new Set(['task', 'tasks', 'the', 'my', 'grove', 'and', 'for', 'move', 'set', 'priority', 'tomorrow', 'today', 'to', 'please', 'arc', 'hey']);
+const STOP = new Set(['task', 'tasks', 'the', 'my', 'grove', 'and', 'for', 'move', 'set', 'priority', 'tomorrow', 'today', 'to', 'please', 'arc', 'hey', 'mark', 'complete', 'done', 'delete', 'remove', 'block', 'schedule', 'clock', 'from', 'at']);
 const words = (s) =>
   (s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !STOP.has(w));
 export function localDate(ms, timeZone) {
@@ -23,6 +24,11 @@ export function localDate(ms, timeZone) {
 }
 const addDays = (d, n) =>
   new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const parseTime = (t) => {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(t ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
 
 export class ToolRegistry {
   #tools = new Map();
@@ -54,6 +60,7 @@ export function createAgent({
 }) {
   const proposals = new Map(),
     receipts = new Map();
+  const today = () => localDate(now(), timeZone);
   const audit = async (event, fields = {}) => {
     // IDs, tool names and outcomes only: no request text, task text or secrets.
     if (!dataDir) return;
@@ -77,13 +84,16 @@ export function createAgent({
       proposal: { id: proposal.id, tool: p.tool, summary: p.summary, preview: p.preview, expiresAt: proposal.expiresAt },
     };
   };
-  async function findTask(query) {
+  const grove = () => {
     const g = connector('grove');
-    if (!g) return { error: unavailable('grove') };
-    const { tasks, today } = await g.listTasks();
+    if (!g) throw Object.assign(new Error(unavailable('grove')), { code: 'not-connected' });
+    return g;
+  };
+  async function findTask(query, { includeDone = false } = {}) {
+    const { tasks } = await grove().listTasks();
     const q = words(query);
     const scored = tasks
-      .filter((t) => !t.done)
+      .filter((t) => includeDone || !t.done)
       .map((t) => ({ t, score: words(`${t.title} ${t.subject}`).filter((w) => q.includes(w)).length }))
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);
@@ -96,8 +106,41 @@ export function createAgent({
           .map((x) => `“${x.t.title}”`)
           .join(', ')}. Which one?`,
       };
-    return { task: scored[0].t, today };
+    return { task: scored[0].t };
   }
+  // Confirmation re-reads Grove and refuses if the task changed since the proposal.
+  async function groveTaskOp(before, makeOp, done) {
+    const g = grove();
+    const fresh = await g.listTasks();
+    const current = fresh.tasks.find((t) => t.id === before.id);
+    if (!current || !sameTask(current, before))
+      throw Object.assign(new Error('That Grove task changed since ARC proposed this. Nothing was saved.'), { code: 'conflict' });
+    const id = randomUUID();
+    await g.submit(id, fresh.revision, makeOp(current));
+    receipts.set(id, { connector: 'grove', at: now() });
+    return { reply: `${done} Undo is available.`, receiptId: id };
+  }
+  async function groveBlockOp(date, expected, makeOp, done) {
+    const g = grove();
+    const fresh = await g.schedule(date, 1);
+    const current = fresh.days[0].blocks.find((b) => b.id === (expected?.id ?? ''));
+    const view = current && blockInput(current);
+    if (JSON.stringify(view ?? null) !== JSON.stringify(expected ?? null))
+      throw Object.assign(new Error('That Clock block changed since ARC proposed this. Nothing was saved.'), { code: 'conflict' });
+    const id = randomUUID();
+    await g.submit(id, fresh.revision, makeOp());
+    receipts.set(id, { connector: 'grove', at: now() });
+    return { reply: `${done} Undo is available.`, receiptId: id };
+  }
+  const blockInput = (b) => ({
+    id: b.id,
+    s: b.start / 60,
+    e: b.end / 60,
+    title: b.title,
+    color: b.color,
+    ...(b.taskId ? { taskId: b.taskId } : {}),
+  });
+  const dateOr = (d) => (validDate(d) ? d : today());
   const tools = new ToolRegistry()
     .register({
       name: 'arc.status',
@@ -140,9 +183,7 @@ export function createAgent({
       connector: 'arc',
       effect: 'read',
       async run(_, text) {
-        const found = text.startsWith('/memory')
-          ? await memory.list()
-          : await memory.relevant(text);
+        const found = text.startsWith('/memory') ? await memory.list() : await memory.relevant(text);
         return {
           reply: found.length
             ? 'From your confirmed memory: ' + found.map((r) => `${r.text} (${r.kind})`).join('; ') + '.'
@@ -156,9 +197,7 @@ export function createAgent({
       connector: 'grove',
       effect: 'read',
       async run() {
-        const g = connector('grove');
-        if (!g) return { reply: unavailable('grove') };
-        const { tasks } = await g.listTasks();
+        const { tasks } = await grove().listTasks();
         const open = tasks.filter((t) => !t.done);
         return {
           reply: open.length
@@ -167,6 +206,31 @@ export function createAgent({
             : 'You have no unfinished Grove tasks.',
           data: { tasks: open },
         };
+      },
+    })
+    .register({
+      name: 'grove.create_task',
+      description: 'Create a Grove task with a title, optional due date and priority (needs confirmation).',
+      connector: 'grove',
+      effect: 'confirm',
+      async run({ title, due, priority }) {
+        const clean = title.trim();
+        if (!clean || clean.length > 200) return { reply: 'What should the task be called?' };
+        grove();
+        const task = { title: clean, due: dateOr(due), subject: '', priority: ['high', 'medium', 'low'].includes(priority) ? priority : 'medium' };
+        return propose({
+          tool: 'grove.create_task',
+          summary: `Create Grove task “${task.title}”, due ${task.due}, ${task.priority} priority.`,
+          preview: { connector: 'grove', create: task },
+          execute: async () => {
+            const g = grove();
+            const fresh = await g.listTasks();
+            const id = randomUUID();
+            await g.submit(id, fresh.revision, { type: 'task.create', task });
+            receipts.set(id, { connector: 'grove', at: now() });
+            return { reply: `Created “${task.title}” in Grove. Undo is available.`, receiptId: id };
+          },
+        });
       },
     })
     .register({
@@ -184,7 +248,8 @@ export function createAgent({
           tool: 'grove.reschedule_task',
           summary: `Move Grove task “${t.title}” from ${t.due} to ${due}.`,
           preview: { connector: 'grove', taskId: t.id, before: { due: t.due }, after: { due } },
-          execute: () => groveChange('reschedule', t, { due }),
+          execute: () =>
+            groveTaskOp(t, (c) => ({ type: 'task.update', taskId: c.id, expected: c, changes: { due } }), `Done in Grove: “${t.title}” is now due ${due}.`),
         });
       },
     })
@@ -203,8 +268,138 @@ export function createAgent({
           tool: 'grove.set_priority',
           summary: `Change Grove task “${t.title}” priority from ${t.priority} to ${priority}.`,
           preview: { connector: 'grove', taskId: t.id, before: { priority: t.priority }, after: { priority } },
-          execute: () => groveChange('priority', t, { priority }),
+          execute: () =>
+            groveTaskOp(t, (c) => ({ type: 'task.update', taskId: c.id, expected: c, changes: { priority } }), `Done in Grove: “${t.title}” is now ${priority} priority.`),
         });
+      },
+    })
+    .register({
+      name: 'grove.complete_task',
+      description: 'Mark a Grove task complete (needs confirmation).',
+      connector: 'grove',
+      effect: 'confirm',
+      async run({ taskQuery }) {
+        const found = await findTask(taskQuery);
+        if (found.error) return { reply: found.error };
+        const t = found.task;
+        return propose({
+          tool: 'grove.complete_task',
+          summary: `Mark Grove task “${t.title}” complete.`,
+          preview: { connector: 'grove', taskId: t.id, before: { done: false }, after: { done: true } },
+          execute: () =>
+            groveTaskOp(t, (c) => ({ type: 'task.complete', taskId: c.id, expected: c }), `Marked “${t.title}” complete in Grove.`),
+        });
+      },
+    })
+    .register({
+      name: 'grove.delete_task',
+      description: 'Delete a Grove task (needs explicit confirmation; requires the delete permission).',
+      connector: 'grove',
+      effect: 'confirm',
+      async run({ taskQuery }) {
+        const found = await findTask(taskQuery, { includeDone: true });
+        if (found.error) return { reply: found.error };
+        const t = found.task;
+        return propose({
+          tool: 'grove.delete_task',
+          summary: `Delete Grove task “${t.title}” (due ${t.due}). This removes it from Grove; Undo can restore it.`,
+          preview: { connector: 'grove', taskId: t.id, delete: true },
+          execute: () =>
+            groveTaskOp(t, (c) => ({ type: 'task.delete', taskId: c.id, expected: c }), `Deleted “${t.title}” from Grove.`),
+        });
+      },
+    })
+    .register({
+      name: 'grove.show_schedule',
+      description: 'Show the Grove Clock blocks for a date.',
+      connector: 'grove',
+      effect: 'read',
+      async run({ due }) {
+        const date = dateOr(due);
+        const data = await grove().schedule(date, 1);
+        const blocks = data.days[0].blocks;
+        return {
+          reply: blocks.length
+            ? `Grove Clock for ${date}: ` + blocks.map((b) => `${clock(b.start)}–${clock(b.end)} ${b.title}`).join('; ') + '.'
+            : `Your Grove Clock for ${date} is empty.`,
+          data: data.days[0],
+        };
+      },
+    })
+    .register({
+      name: 'grove.schedule_block',
+      description: 'Put a Grove task (or a named activity) on the Grove Clock at a time; moves its existing block that day (needs confirmation).',
+      connector: 'grove',
+      effect: 'confirm',
+      async run({ taskQuery, title, due, time, minutes }) {
+        const start = parseTime(time);
+        if (start === null) return { reply: 'What time should it start (for example 18:00)?' };
+        const length = Math.min(240, Math.max(5, Number(minutes) || 60));
+        const end = Math.min(1440, start + length);
+        const date = dateOr(due);
+        let task = null;
+        if (taskQuery.trim()) {
+          const found = await findTask(taskQuery);
+          if (found.error && !title.trim()) return { reply: found.error };
+          task = found.task ?? null;
+        }
+        const name = (task?.title ?? title).trim().slice(0, 80);
+        if (!name) return { reply: 'What should this block be called?' };
+        const day = (await grove().schedule(date, 1)).days[0];
+        const existing = task ? day.blocks.find((b) => b.taskId === task.id) : null;
+        const clash = day.blocks.filter((b) => b.id !== existing?.id && b.start < end && b.end > start);
+        if (clash.length)
+          return { reply: `${clock(start)}–${clock(end)} on ${date} overlaps ${clash.map((b) => `“${b.title}” (${clock(b.start)}–${clock(b.end)})`).join(', ')}. Choose another time.` };
+        const expected = existing ? blockInput(existing) : null;
+        const block = { id: existing?.id ?? randomUUID(), s: start / 60, e: end / 60, title: name, color: existing?.color ?? 2, ...(task ? { taskId: task.id } : {}) };
+        return propose({
+          tool: 'grove.schedule_block',
+          summary: existing
+            ? `Move “${name}” on your Grove Clock (${date}) from ${clock(existing.start)}–${clock(existing.end)} to ${clock(start)}–${clock(end)}.`
+            : `Add “${name}” to your Grove Clock on ${date}, ${clock(start)}–${clock(end)}.`,
+          preview: { connector: 'grove', date, before: expected, after: block },
+          execute: () =>
+            groveBlockOp(date, expected, () => ({ type: 'block.set', date, block, expected }), `Scheduled “${name}” at ${clock(start)} on ${date} in Grove.`),
+        });
+      },
+    })
+    .register({
+      name: 'grove.remove_block',
+      description: 'Remove a block from the Grove Clock on a date (needs confirmation).',
+      connector: 'grove',
+      effect: 'confirm',
+      async run({ taskQuery, title, due }) {
+        const date = dateOr(due);
+        const day = (await grove().schedule(date, 1)).days[0];
+        const q = words(`${taskQuery} ${title}`);
+        const matches = day.blocks
+          .map((b) => ({ b, score: words(b.title).filter((w) => q.includes(w)).length }))
+          .filter((x) => x.score > 0)
+          .sort((a, b) => b.score - a.score);
+        if (!matches.length) return { reply: `No Grove Clock block on ${date} matches that.` };
+        if (matches[1]?.score === matches[0].score) return { reply: 'More than one block matches. Which one?' };
+        const b = matches[0].b;
+        const expected = blockInput(b);
+        return propose({
+          tool: 'grove.remove_block',
+          summary: `Remove “${b.title}” (${clock(b.start)}–${clock(b.end)}) from your Grove Clock on ${date}.`,
+          preview: { connector: 'grove', date, remove: expected },
+          execute: () =>
+            groveBlockOp(date, expected, () => ({ type: 'block.delete', date, blockId: b.id, expected }), `Removed “${b.title}” from ${date} in Grove.`),
+        });
+      },
+    })
+    .register({
+      name: 'grove.focus_summary',
+      description: 'Summarise recorded Grove focus sessions this week.',
+      connector: 'grove',
+      effect: 'read',
+      async run() {
+        const f = await grove().focus(7);
+        return {
+          reply: `Grove recorded ${f.totalMinutes} focus minutes across ${f.sessions.length} session${f.sessions.length === 1 ? '' : 's'} in the last 7 days (daily goal ${f.dailyGoalMinutes} minutes).`,
+          data: f,
+        };
       },
     })
     .register({
@@ -216,7 +411,7 @@ export function createAgent({
         const c = connector('google-calendar');
         const s = c ? await c.status() : { state: 'not-connected' };
         if (!c || s.state !== 'connected') return { reply: unavailable('google-calendar') };
-        const date = validDate(due) ? due : localDate(now(), timeZone);
+        const date = dateOr(due);
         const events = await c.listEvents(date);
         return { reply: events.length ? events.map((e) => e.title).join('; ') : `No events on ${date}.` };
       },
@@ -242,39 +437,37 @@ export function createAgent({
         return { reply: reply.trim() || 'I’m here.' };
       },
     });
-  async function groveChange(kind, before, changes) {
-    const g = connector('grove');
-    if (!g) throw new Error(unavailable('grove'));
-    const result = await g.applyChange({ kind, before, changes });
-    receipts.set(result.receiptId, { connector: 'grove', at: now() });
-    return { reply: `Done in Grove: “${before.title}” updated. Undo is available.`, receiptId: result.receiptId };
-  }
+  const FIELDS = ['taskQuery', 'title', 'due', 'time', 'minutes', 'priority', 'memoryText', 'memoryKind'];
   const routerSchema = (names) => ({
     type: 'object',
     additionalProperties: false,
-    required: ['tool', 'taskQuery', 'due', 'priority', 'memoryText', 'memoryKind'],
+    required: ['tool', ...FIELDS],
     properties: {
       tool: { type: 'string', enum: names },
       taskQuery: { type: 'string' },
+      title: { type: 'string' },
       due: { type: 'string' },
+      time: { type: 'string' },
+      minutes: { type: 'string' },
       priority: { type: 'string', enum: ['', 'high', 'medium', 'low'] },
       memoryText: { type: 'string' },
       memoryKind: { type: 'string', enum: ['', ...MEMORY_KINDS] },
     },
   });
   async function route(text) {
-    const today = localDate(now(), timeZone);
+    const d = today();
     const catalog = tools.catalog();
     const out = await model.complete({
       schema: routerSchema(catalog.map((t) => t.name)),
-      maxTokens: 160,
+      maxTokens: 200,
       messages: [
         {
           role: 'system',
           content:
-            `You route requests for ARC, a personal assistant. Pick exactly one tool from the catalog. Today is ${today}; tomorrow is ${addDays(today, 1)}. ` +
-            'Fill only the fields the tool needs and leave the rest as "". taskQuery: the user’s own words naming the task. due: YYYY-MM-DD. ' +
-            'memoryText: only for memory.remember, the fact to save. Use chat for anything else. Return JSON only.',
+            `You route requests for ARC, a personal assistant. Pick exactly one tool from the catalog. Today is ${d}; tomorrow is ${addDays(d, 1)}. ` +
+            'Fill only the fields the tool needs and leave the rest as "". taskQuery: the user’s own words naming an existing task. title: the name for a new task or block. ' +
+            'due: YYYY-MM-DD. time: 24-hour HH:MM (6 PM is 18:00). minutes: a duration in minutes as digits. ' +
+            'memoryText: only for memory.remember, the fact to save. Use grove.schedule_block when the user gives a clock time for a task. Use chat for anything else. Return JSON only.',
         },
         { role: 'user', content: JSON.stringify({ catalog, request: text }) },
       ],
@@ -286,23 +479,24 @@ export function createAgent({
     '/status': 'arc.status',
     '/tasks': 'grove.list_tasks',
     '/memory': 'memory.recall',
+    '/schedule': 'grove.show_schedule',
   };
   return {
     tools,
     async message(text) {
       text = String(text ?? '').trim();
       if (!text || text.length > 2000) return { reply: 'Say something under 2000 characters.' };
-      let args = { taskQuery: '', due: '', priority: '', memoryText: '', memoryKind: '' },
+      let args = Object.fromEntries(FIELDS.map((f) => [f, ''])),
         name = slash[text.split(/\s+/)[0]];
       if (!name) {
         try {
-          args = await route(text);
+          args = { ...args, ...(await route(text)) };
           name = args.tool;
         } catch (e) {
           await audit('route-failed', { reason: e.code ?? 'error' });
           return {
             reply: e.code?.startsWith('model_')
-              ? 'My local model is unavailable right now. I can still answer /status, /tasks and /memory.'
+              ? 'My local model is unavailable right now. I can still answer /status, /tasks, /schedule and /memory.'
               : 'I could not understand that safely. Nothing was changed.',
           };
         }
