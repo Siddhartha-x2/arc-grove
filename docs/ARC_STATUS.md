@@ -26,6 +26,10 @@ Verified locally on `arc/claude-handoff`:
   sources are stated, conflicts flagged, and a free slot is offered as a Clock
   proposal. `test:arc:briefing` passes offline; the live Grove run passed with
   fixture and real Qwen, including confirming the suggested slot and Undo.
+- **ARC stage 3 (2026-11-04):** the Google Calendar connector now lives in ARC
+  (profile-keyed, ARC DPAPI store, callback on ARC's port, any IANA zone).
+  `test:arc:google-calendar` passes against simulated Google. Real sign-in is
+  still disabled and unverified.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 

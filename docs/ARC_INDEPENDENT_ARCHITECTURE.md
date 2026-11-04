@@ -104,7 +104,7 @@ or block IDs.
 | `scripts/arc-agent.mjs` orchestration, `ArcTools` | **Move to ARC core**: replaced by `arc/core/agent.mjs`; port the briefing composer next |
 | Model status/inference in the companion | **ARC core**: `arc/core/model.mjs` |
 | `lib/arc-contract.ts` time and slot helpers, memory schema | **ARC core**: time and slot logic now in `arc/core/time.mjs` and `briefing.mjs`; memory schema in `arc/core/memory.mjs` |
-| `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: move behind `arc/connectors/calendar.mjs`, keyed by ARC profile instead of Grove account |
+| `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: ported to `arc/connectors/google-calendar.mjs` (ARC profile, ARC DPAPI store, ARC callback). The original stays only for the legacy companion |
 | `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller** |
 | `/api/arc/context` snapshot bridge | **Retire** after the Grove connector covers briefing reads |
 | `state.arc.memory` in the planner | **Retire** after a reviewed, reversible export → ARC import |
@@ -134,8 +134,11 @@ or block IDs.
    - **Time:** helpers ported to `arc/core/time.mjs`.
    - **Settings:** `arc/core/settings.mjs` (time zone, waking window, focus length).
    - **Conversations:** bounded in-memory history in `arc/core/conversation.mjs`, used as router context.
-3. **Calendar connector:** move the tested OAuth/DPAPI code behind the ARC connector,
-   keyed by ARC profile. Still paused until the owner approves.
+3. **Done in code: Calendar connector.** `arc/connectors/google-calendar.mjs` now owns the
+   tested OAuth flow, keyed to the ARC profile, with credentials in ARC's DPAPI store
+   and the callback on ARC's port.
+   - **Still off:** real sign-in stays disabled until the owner approves it and a Desktop client exists.
+   - **Legacy copy:** the Grove prototype's companion version stays until that prototype retires.
 4. **Memory migration:** Grove export → ARC import with per-record review. Keep
    the Grove copy until the owner deletes it, so the step is reversible. Then stop
    Grove-side memory writes.

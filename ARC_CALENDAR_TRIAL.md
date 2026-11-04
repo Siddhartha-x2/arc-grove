@@ -68,6 +68,19 @@ disconnect stopping further reads and refreshes, account isolation, and
 prompt-injection text in event titles. **Real Google Calendar remains unverified**
 until an approved consent trial reads actual events.
 
+## Moved into ARC (2026-11-04, Claude)
+
+The Calendar connector now belongs to the standalone ARC agent
+(`arc/connectors/google-calendar.mjs`), not to Grove or its companion. Nothing
+about the pause changed: no client, consent or token exists, and Google Cloud
+was not opened. When the owner approves the trial, it will use ARC:
+
+- **Redirect URI:** `http://127.0.0.1:43190/oauth/google/callback`. That's ARC's own port; Desktop clients allow loopback redirects.
+- **Enable with:** `ARC_GOOGLE_OAUTH=1`, `ARC_GOOGLE_CLIENT_ID`, and `ARC_GOOGLE_CLIENT_SECRET` if Google issues one. Never commit these values.
+- **Connect:** `node arc/cli.mjs connect-calendar` prints the consent link for the owner to open. `disconnect-calendar` revokes.
+- **Scope:** still only `https://www.googleapis.com/auth/calendar.events.readonly`, and only the primary calendar is read.
+- **Simulated tests:** `npm run test:arc:google-calendar`.
+
 ## Required next step
 
 Leave Google setup unchanged. If the owner later explicitly resumes the trial,

@@ -21,6 +21,7 @@ node arc/cli.mjs "what are my grove tasks?"
   ```
 
   Production Grove has no connector API until it's deployed (approval required).
+- Google Calendar is read-only, owned by ARC, and off until the owner approves the trial (`ARC_GOOGLE_OAUTH=1` plus a Desktop client id). Then run `node arc/cli.mjs connect-calendar` and open the printed link; `disconnect-calendar` revokes.
 - Ask "what's my plan today?" (or `/today`) for a briefing from whatever is connected.
 - Settings (`GET`/`POST /v1/settings`): `timeZone`, `dayStart`/`dayEnd` (minutes from midnight), `focusMinutes`.
 - The model is the existing Qwen in LM Studio at `127.0.0.1:1235`. Without it, `/status`, `/today`, `/tasks`, `/schedule` and `/memory` still work.
