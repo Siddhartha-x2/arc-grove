@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 from . import VoiceError, wav_from_pcm
@@ -61,15 +61,17 @@ class ConversationSettings:
     inactivity_s: float = 20.0  # an active conversation ends after this much silence
     guard_ms: int = 450  # ignore the microphone this long after ARC speaks
     vad: VadSettings | None = None
+    speak_options: dict = field(default_factory=dict)  # voice, rate for spoken replies
+    speak: bool = True  # False: replies are shown, not spoken
 
 
 class Conversation:
     def __init__(self, api: Any, source_factory: Callable[[], Source], settings: ConversationSettings | None = None,
                  on_state: Callable[[str], None] = lambda s: None, on_line: Callable[[str], None] = lambda s: None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, on_pending: Callable[[dict], None] = lambda p: None) -> None:
         self.api, self.source_factory = api, source_factory
         self.settings = settings or ConversationSettings()
-        self.on_state, self.on_line, self.clock = on_state, on_line, clock
+        self.on_state, self.on_line, self.clock, self.on_pending = on_state, on_line, clock, on_pending
         self.segmenter = Segmenter(self.settings.vad)
         self.state = "idle"
         self.muted = False
@@ -256,6 +258,7 @@ class Conversation:
         self.session_id = r.get("session_id") or self.session_id
         if r.get("proposal"):
             self.pending = r["proposal"]
+            self.on_pending(r["proposal"])
             summary = r["proposal"]["summary"]
             ask = "Should I go ahead?" if r["proposal"].get("voice_ok", True) else "Please confirm this one on screen, in the ARC tray menu."
             return self._say(f"{summary} {ask}")
@@ -264,8 +267,14 @@ class Conversation:
     def _say(self, text: str) -> None:
         self.on_line(f"ARC: {text}")
         self.last_spoken = text
+        if not self.settings.speak:
+            self._guard_until = self.clock()
+            self._last_activity = self.clock()
+            if self.state in ("processing", "speaking"):
+                self._set("active" if not self.muted else "muted")
+            return
         self._set("speaking")
-        r = self.api.speak(text)
+        r = self.api.speak(text, **self.settings.speak_options)
         if r.get("state") == "error" or r.get("error"):
             self.on_line(f"(Could not speak: {r.get('error', 'audio output unavailable')}. The reply is shown above.)")
         self._guard_until = self.clock() + self.settings.guard_ms / 1000

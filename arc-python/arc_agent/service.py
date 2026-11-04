@@ -91,6 +91,7 @@ class ArcService:
         self.stt: SpeechToText = stt or WhisperEngine()
         self.tts: TextToSpeech = tts or WindowsSpeech()
         self._speaking: threading.Event | None = None
+        self.shutdown_requested = threading.Event()  # set by POST /v1/shutdown (control token)
         self._speak_lock = threading.Lock()
         self.control_token = pysecrets.token_urlsafe(32)
         self._server: ThreadingHTTPServer | None = None
@@ -279,6 +280,9 @@ class ArcService:
                         return self._send(200, service.agent.undo(parts[2]))
                     if method == "POST" and path == "/v1/voice/speak":
                         return self._send(200, service.speak(body.get("text", ""), body.get("volume", 0.9), body.get("rate"), body.get("voice")))
+                    if method == "POST" and path == "/v1/shutdown":
+                        service.shutdown_requested.set()
+                        return self._send(200, {"stopping": True})
                     if method == "POST" and path == "/v1/voice/stop":
                         return self._send(200, service.stop_speaking())
                     if method == "GET" and path == "/v1/voice/status":

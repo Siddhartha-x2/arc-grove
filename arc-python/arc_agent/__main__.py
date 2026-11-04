@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    while not stop.wait(0.5):
+    while not stop.wait(0.5) and not service.shutdown_requested.is_set():
         pass
     service.stop()
     print("ARC stopped.")

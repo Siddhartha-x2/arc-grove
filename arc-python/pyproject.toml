@@ -14,6 +14,7 @@ tz = ["tzdata"]
 arc-agent = "arc_agent.__main__:main"
 arc = "arc_agent.cli:main"
 arc-voice = "arc_agent.voice_client:main"
+arc-assistant = "arc_agent.assistant.__main__:main"
 
 [build-system]
 requires = ["setuptools>=68"]
