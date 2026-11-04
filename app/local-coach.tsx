@@ -19,9 +19,6 @@ import { type PlannerState, type Task } from '@/lib/planner';
 import { coachContext, localRequest, askCoach } from '@/lib/local-ai';
 import { setLocalToken } from '@/lib/local-connection';
 import VoiceAssistant, { type VoiceCommit } from './voice-assistant';
-import ArcAgent, { type ArcCommit } from './arc-agent';
-import type { ArcMemorySave } from './arc-memory';
-import { emptyArcMemory } from '@/lib/arc-memory';
 import type { VoiceResult } from '@/lib/voice-commands';
 import { readStartup, consumeStartupCode, windowsLaptop } from '@/lib/startup';
 import type {
@@ -58,9 +55,6 @@ export default function LocalCoach({
   onVoiceCommit,
   onVoiceNavigate,
   onVoicePlan,
-  onArcCommit,
-  onArcMemorySave,
-  accountId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -72,11 +66,8 @@ export default function LocalCoach({
   onEdit: (task: Task) => void;
   onPlan: () => void;
   onConnectionStatus: (message: string) => void;
-  mode: 'agent' | 'advice' | 'talk';
-  onModeChange: (mode: 'agent' | 'advice' | 'talk') => void;
-  onArcCommit: ArcCommit;
-  onArcMemorySave: ArcMemorySave;
-  accountId: string;
+  mode: 'advice' | 'talk';
+  onModeChange: (mode: 'advice' | 'talk') => void;
   revision: number;
   onVoiceCommit: VoiceCommit;
   onVoiceNavigate: (
@@ -385,7 +376,7 @@ export default function LocalCoach({
         aria-label="ARC"
         disabled={disabled}
         onClick={() => {
-          onModeChange('agent');
+          onModeChange('advice');
           setOpen(true);
         }}
       >
@@ -400,22 +391,13 @@ export default function LocalCoach({
                 <DialogTitle>
                   {mode === 'talk'
                     ? 'ARC conversation'
-                    : mode === 'agent'
-                      ? 'ARC briefing'
-                      : 'A little clarity for your next step.'}
+                    : 'A little clarity for your next step.'}
                 </DialogTitle>
                 <DialogDescription>
                   Advice from your laptop. Your tasks stay in your hands.
                 </DialogDescription>
               </DialogHeader>
               <fieldset className="voice-tabs" aria-label="ARC mode">
-                <button
-                  className="text-button"
-                  aria-pressed={mode === 'agent'}
-                  onClick={() => onModeChange('agent')}
-                >
-                  Briefing
-                </button>
                 <button
                   className="text-button"
                   aria-pressed={mode === 'advice'}
@@ -431,37 +413,6 @@ export default function LocalCoach({
                   Talk to ARC
                 </button>
               </fieldset>
-              {mode === 'agent' && (
-                <ArcAgent
-                  scope={accountId}
-                  revision={revision}
-                  now={now}
-                  disabled={disabled}
-                  paired={paired}
-                  mobile={mobile}
-                  onConnect={() => onModeChange('advice')}
-                  onCommit={onArcCommit}
-                  savedMemory={state.arc?.memory ?? emptyArcMemory()}
-                  onMemorySave={onArcMemorySave}
-                  receipts={state.arc?.actions ?? []}
-                  onTalk={() => onModeChange('talk')}
-                  onGrove={() => {
-                    changeOpen(false);
-                    onVoiceNavigate('today');
-                  }}
-                  onPlan={() => {
-                    changeOpen(false);
-                    onPlan();
-                  }}
-                  onFocus={(id, minutes) => {
-                    const task = state.tasks.find((t) => t.id === id);
-                    if (task) {
-                      changeOpen(false);
-                      onFocus(task, minutes);
-                    }
-                  }}
-                />
-              )}
               {mode === 'talk' && (
                 <VoiceAssistant
                   state={state}

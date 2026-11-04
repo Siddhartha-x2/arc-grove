@@ -124,16 +124,7 @@ export async function localRequest(
     | '/voice/status'
     | '/voice/transcribe'
     | '/voice/speak'
-    | '/voice/lease'
-    | '/arc/challenge'
-    | '/arc/status'
-    | '/arc/run'
-    | '/arc/draft'
-    | '/arc/propose'
-    | '/arc/review'
-    | '/arc/cancel'
-    | '/arc/calendar/connect'
-    | '/arc/calendar/disconnect',
+    | '/voice/lease',
   init: RequestInit,
 ) {
   const r = await fetch(endpoint + path, {

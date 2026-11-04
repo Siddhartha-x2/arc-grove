@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Copy, KeyRound, Unplug } from 'lucide-react';
+import { Copy, Download, KeyRound, Unplug } from 'lucide-react';
+import type { ArcMemory } from '@/lib/arc-contract';
 
 // Grove Settings: let the standalone ARC agent connect through Grove's
 // connector API with permissions the owner chooses. The key is shown once.
@@ -14,7 +15,14 @@ const PERMISSIONS = [
 ] as const;
 type Status = { connected: boolean; scopes?: string[]; createdAt?: string };
 
-export default function ConnectArc({ disabled }: { disabled: boolean }) {
+export default function ConnectArc({
+  disabled,
+  memory,
+}: {
+  disabled: boolean;
+  // Memory saved by the retired in-Grove prototype; export it into ARC.
+  memory?: ArcMemory;
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [chosen, setChosen] = useState<string[]>(
     PERMISSIONS.filter((p) => p[2]).map((p) => p[0]),
@@ -124,6 +132,30 @@ export default function ConnectArc({ disabled }: { disabled: boolean }) {
               <Unplug size={15} /> Disconnect ARC
             </button>
           ))}
+        {!!memory?.records.length && (
+          <div className="connect-arc-key">
+            <button
+              className="text-button"
+              onClick={() => {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(
+                  new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), memory }, null, 2)], {
+                    type: 'application/json',
+                  }),
+                );
+                a.download = 'arc-memory.json';
+                a.click();
+                URL.revokeObjectURL(a.href);
+              }}
+            >
+              <Download size={14} /> Export {memory.records.length} saved ARC memor{memory.records.length === 1 ? 'y' : 'ies'}
+            </button>
+            <small>
+              Saved by the earlier in-Grove ARC. Import it into ARC with{' '}
+              <code>node arc/cli.mjs memory-import arc-memory.json</code>; you review each record. Grove keeps its copy.
+            </small>
+          </div>
+        )}
         {error && <output className="startup-voice-error">{error}</output>}
       </div>
     </section>

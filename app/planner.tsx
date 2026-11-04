@@ -77,10 +77,6 @@ import DailyPilot, {
 import WeeklyPlanner from './weekly-planner';
 import InstallGrove from './install-grove';
 import LocalCoach from './local-coach';
-import { applyArcAction, undoArcAction } from '@/lib/arc-state';
-import type { ArcAction } from '@/lib/arc-contract';
-import { emptyArcMemory, reviseArcMemory } from '@/lib/arc-memory';
-import type { ArcMemorySave } from './arc-memory';
 import {
   applyVoiceProposal,
   undoVoiceState,
@@ -273,9 +269,7 @@ export default function Planner({
   const [homeTaskId, setHomeTaskId] = useState('');
   const [coachOpen, setCoachOpen] = useState(false);
   const [voiceRevision, setVoiceRevision] = useState(0);
-  const [coachMode, setCoachMode] = useState<'agent' | 'advice' | 'talk'>(
-    'agent',
-  );
+  const [coachMode, setCoachMode] = useState<'advice' | 'talk'>('advice');
   const [coachStatus, setCoachStatus] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
@@ -880,26 +874,6 @@ export default function Planner({
       },
     };
   };
-  const commitArc = async (action: ArcAction) => {
-    const okay = await save(
-      (s) => applyArcAction(s, action, revision.current, Date.now()),
-      'ARC change saved in Grove.',
-    );
-    if (!okay) return false as const;
-    const savedRevision = revision.current;
-    return {
-      undo: async () =>
-        revision.current !== savedRevision
-          ? false
-          : save(
-              (s) => undoArcAction(s, action.id, revision.current),
-              'ARC change undone; audit receipt retained.',
-            ),
-    };
-  };
-  const saveArcMemory: ArcMemorySave = (record, id) => save((s) => ({
-    ...s, arc: {version:1,actions:s.arc?.actions ?? [],memory:reviseArcMemory(s.arc?.memory ?? emptyArcMemory(),record,id)},
-  }), record ? 'ARC memory saved.' : 'ARC memory deleted.');
   const postponeTask = (task: Task) => {
     void changeTask(task.id, true);
   };
@@ -1150,9 +1124,6 @@ export default function Planner({
           </div>
           <div className="topbar-right">
             <LocalCoach
-              accountId={account.id}
-              onArcCommit={commitArc}
-              onArcMemorySave={saveArcMemory}
               mode={coachMode}
               onModeChange={setCoachMode}
               revision={voiceRevision}
@@ -2011,7 +1982,7 @@ export default function Planner({
                 </button>
               </section>
               <InstallGrove accountId={account.id} />
-              <ConnectArc disabled={!ready || busy} />
+              <ConnectArc disabled={!ready || busy} memory={state.arc?.memory} />
             </div>
           )}
           {view === 'insights' && progressSection === 'reports' && ready && (
