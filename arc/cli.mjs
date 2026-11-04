@@ -73,6 +73,20 @@ else if (command === 'connect-calendar') {
   if (out.authorizationUrl) out.reply = `Open this link to allow read-only Calendar access (${out.scope}):
 ${out.authorizationUrl}`;
 } else if (command === 'disconnect-calendar') out = await call('DELETE', '/v1/connectors/google-calendar');
+// Lists only you manage: apps ARC may open, folders it may read, repos it may read.
+else if (command === 'notifications') {
+  const n = await call('GET', '/v1/notifications');
+  out = { reply: n.notifications.map((x) => `${x.at.slice(0, 16)} ${x.kind}: ${x.text}`).join('\n') || 'No notifications.' };
+} else if (command === 'apps') out = { reply: (await call('GET', '/v1/apps')).map((a) => `${a.name}: ${a.path}`).join('\n') || 'No apps available.' };
+else if (command === 'app-add') out = await call('POST', '/v1/apps', { name: value, path: args[2] });
+else if (command === 'app-remove') out = await call('DELETE', '/v1/apps', { name: value });
+else if (command === 'folders') out = { reply: (await call('GET', '/v1/folders')).join('\n') || 'No folders shared.' };
+else if (command === 'files-allow') out = await call('POST', '/v1/folders', { path: path.resolve(value) });
+else if (command === 'files-deny') out = await call('DELETE', '/v1/folders', { path: path.resolve(value) });
+else if (command === 'github-add') out = await call('POST', '/v1/github/repos', { repo: value });
+else if (command === 'github-remove') out = await call('DELETE', '/v1/github/repos', { repo: value });
+else if (command === 'github-token') out = await call('POST', '/v1/github/token', { token: fs.readFileSync(0, 'utf8').trim() }); // stdin only
+else if (command === 'github-token-remove') out = await call('DELETE', '/v1/github/token');
 else {
   // Keep one conversation per CLI profile so follow-ups have context.
   const convFile = path.join(dataDir, 'cli-conversation.json');

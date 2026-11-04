@@ -16,6 +16,10 @@ import { createGroveConnector, validGroveUrl } from './connectors/grove.mjs';
 import { createCalendarConnector } from './connectors/calendar.mjs';
 import { createGoogleCalendar, calendarStore, CALLBACK_PATH } from './connectors/google-calendar.mjs';
 import { createSettings } from './core/settings.mjs';
+import { createScheduler } from './core/scheduler.mjs';
+import { createDesktopConnector } from './connectors/desktop.mjs';
+import { createFilesConnector } from './connectors/files.mjs';
+import { createGithubConnector } from './connectors/github.mjs';
 import { createSpeechEngine } from '../scripts/local-speech.mjs';
 import { createWindowsSpeech } from '../scripts/windows-speech.mjs';
 
@@ -40,6 +44,9 @@ export async function createArcService({
   // Local voice engines: whisper.cpp speech-to-text and Windows speech output.
   stt = createSpeechEngine(),
   tts = createWindowsSpeech(),
+  // Tests replace the real app launcher and GitHub transport.
+  desktopOptions = {},
+  githubFetch = fetch,
   now = Date.now,
 } = {}) {
   if (!Number.isInteger(port) || port <= 1024 || port >= 65536) throw new Error('Invalid ARC port.');
@@ -59,6 +66,9 @@ export async function createArcService({
   const google = createGoogleCalendar({ ...googleOptions, port, store: calendarStore(secrets), now });
   const connectors = {
     'google-calendar': createCalendarConnector({ reader: calendarReader, google: calendarReader ? null : google }),
+    desktop: createDesktopConnector({ dataDir, ...desktopOptions }),
+    files: createFilesConnector({ dataDir }),
+    github: createGithubConnector({ dataDir, secrets, fetchImpl: githubFetch, now }),
   };
   async function loadGrove() {
     const cfg = readConfig().grove;
@@ -69,6 +79,18 @@ export async function createArcService({
   }
   await loadGrove();
   const agent = createAgent({ model, memory, connectors, dataDir, settings: settings.get, now });
+  // Daily briefing at the time set in settings (off by default). It only reads.
+  const scheduler = createScheduler({
+    dataDir,
+    settings: settings.get,
+    now,
+    run: async () => {
+      // Nobody may be there to answer, so a scheduled briefing proposes nothing.
+      const r = await agent.message('/today');
+      if (r.proposal) await agent.reject(r.proposal.id);
+      return r.reply.replace(/ I can add it to your Grove Clock: confirm or reject\.$/, ' Ask “what’s my plan today?” to schedule it.');
+    },
+  });
   const control = randomBytes(32).toString('base64url');
   let speaking = null;
   const same = (a, b) => {
@@ -105,7 +127,7 @@ export async function createArcService({
       }
     }
     let body = {};
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'DELETE') {
       let raw = '';
       for await (const chunk of req) {
         raw += chunk;
@@ -150,6 +172,10 @@ export async function createArcService({
         speaking?.abort();
         return send(200, { stopped: was });
       }
+      if (req.method === 'GET' && url.startsWith('/v1/notifications')) {
+        const after = new URL(url, 'http://x').searchParams.get('after') || undefined;
+        return send(200, { notifications: scheduler.notifications(after), briefing: scheduler.receipt() });
+      }
       if (req.method === 'GET' && url === '/v1/voice/status') return send(200, { stt: stt.status(), speaking: !!speaking });
       if (url === '/v1/settings') {
         if (req.method === 'GET') return send(200, settings.get());
@@ -187,6 +213,32 @@ export async function createArcService({
         return send(200, google.begin());
       }
       if (req.method === 'DELETE' && url === '/v1/connectors/google-calendar') return send(200, await google.disconnect());
+      // Owner-managed lists: only these local, token-authenticated routes change them.
+      if (url === '/v1/apps') {
+        if (req.method === 'GET') return send(200, connectors.desktop.list());
+        if (req.method === 'POST') return send(200, connectors.desktop.add(body.name, body.path));
+        if (req.method === 'DELETE') return send(200, { removed: connectors.desktop.remove(body.name) });
+      }
+      if (url === '/v1/folders') {
+        if (req.method === 'GET') return send(200, connectors.files.folders());
+        if (req.method === 'POST') return send(200, connectors.files.allow(body.path));
+        if (req.method === 'DELETE') return send(200, connectors.files.deny(body.path));
+      }
+      if (url === '/v1/github/repos') {
+        if (req.method === 'GET') return send(200, connectors.github.repos());
+        if (req.method === 'POST') return send(200, connectors.github.add(body.repo));
+        if (req.method === 'DELETE') return send(200, connectors.github.remove(body.repo));
+      }
+      if (url === '/v1/github/token') {
+        if (req.method === 'POST') {
+          await connectors.github.setToken(body.token);
+          return send(200, { saved: true });
+        }
+        if (req.method === 'DELETE') {
+          await connectors.github.removeToken();
+          return send(200, { removed: true });
+        }
+      }
       if (url === '/v1/connectors/grove') {
         if (req.method === 'POST') {
           if (!validGroveUrl(body.baseUrl) || typeof body.token !== 'string' || !/^gv1\.[\w.-]{40,500}$/.test(body.token))
@@ -223,8 +275,11 @@ export async function createArcService({
       });
       // Local clients read the control token from the private ARC folder.
       fs.writeFileSync(path.join(dataDir, 'control.json'), JSON.stringify({ port, token: control, pid: process.pid }), { mode: 0o600 });
+      scheduler.start();
     },
+    scheduler,
     async close() {
+      scheduler.stop();
       speaking?.abort();
       stt.close?.();
       google.close();
