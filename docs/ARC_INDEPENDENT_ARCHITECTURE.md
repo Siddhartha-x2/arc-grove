@@ -54,25 +54,48 @@ ARC service (own process, 127.0.0.1:43190, own %LOCALAPPDATA%\ARC profile)
 Grove keeps its own UI, auth, D1, revision protection and Undo semantics, and
 exposes a documented connector API. ARC never touches Grove's database.
 
-## 4. Grove connector interface v1 (implemented)
+## 4. Grove connector interface v1 (stage 1 implemented)
 
 | Endpoint | Auth | Purpose |
 | --- | --- | --- |
-| `POST /api/connector/token` `{scopes}` | Grove session + same Origin | Issue (rotate) the ARC grant; token shown once |
-| `GET /api/connector/token` | Grove session | Grant status (no secret) |
+| `POST /api/connector/token` `{scopes}` | Grove session + same Origin | Issue (rotate) the ARC key; shown once. Also in **Settings → Connect ARC** |
+| `GET /api/connector/token` | Grove session | Key status (no secret) |
 | `DELETE /api/connector/token` | Grove session + same Origin | Revoke |
-| `GET /api/connector/v1/tasks` | Bearer, `tasks:read` | `{revision, today, timezone, tasks[]}` |
-| `POST /api/connector/v1/actions` `{action}` | Bearer, `tasks:write` | Apply one typed action (`reschedule`, `priority`, `create`, `reserve`) with expected revision; returns `{revision, receipt}` |
-| `POST /api/connector/v1/undo` `{id}` | Bearer, `tasks:write` | Undo a receipt only if nothing changed since |
+| `GET /api/connector/v1/tasks` | `tasks:read` | `{revision, today, timezone, tasks[]}` |
+| `GET /api/connector/v1/schedule?from&days≤14` | `schedule:read` | Grove Clock blocks per day (minutes from midnight; `source` day or routine) |
+| `GET /api/connector/v1/focus?days≤30` | `focus:read` | Focus sessions, totals, daily goal, focus length, timer |
+| `POST /api/connector/v1/actions` `{id, revision, op}` | scope of `op` | Apply one typed operation; the same `id` again returns the original receipt |
+| `POST /api/connector/v1/undo` `{id}` | scope of the original op | Undo only if the task or day is exactly as the operation left it |
 
-- **Token format:** `gv1.<base64url(planner user id)>.<grant id>.<secret>`.
-- **Storage:** only the secret's SHA-256 is kept, under `connectors.arc` in the owner's planner row (no migration). `/api/planner` hides it and re-attaches it on every save.
-- **Errors:** 401 for a bad token, 403 for a missing scope or any request carrying an `Origin` header (browsers are refused), 409 for a stale revision or changed task.
-- **Not yet built:** rate limiting, multiple named grants, grant expiry, and a Settings UI.
+**Operations and the permission each needs:**
 
-ARC side: `arc/connectors/grove.mjs` re-reads tasks when the user confirms and builds
-the action from that fresh data. The model never supplies task IDs; ARC matches
-the user's words against the connector's task list and asks when it's ambiguous.
+| Operation | Permission |
+| --- | --- |
+| `task.create`, `task.update` (title, due, subject, priority), `task.complete` | `tasks:write` |
+| `task.delete` | `tasks:delete` (separate; off by default in the UI) |
+| `block.set` (add or move a Clock block, optionally linked to a task), `block.delete` | `schedule:write` |
+
+Every update or delete carries the expected current task or block. Grove applies
+its own rules:
+- Completion and postponement history go through `togglePilotTask`/`recordTask`.
+- `blockError` refuses overlapping blocks.
+- The first change to a day that follows the routine turns that day into its own copy; Undo returns it to the routine.
+
+Receipts (max 100) and the key hash live in the owner's planner row under
+`connectors`. They're never sent to or accepted from the browser, and rotating
+or revoking a key keeps the receipts.
+
+**Errors:** 401 for a bad, revoked or replaced key; 403 for a missing permission
+or any request with an `Origin` header (browsers are refused); 409 for a stale
+revision or changed target; 429 past a per-key limit (120 reads and 30 writes per
+minute, per Worker isolate, so best-effort; a durable limit needs the Workers
+Rate Limiting binding and approval).
+
+**ARC side:** `arc/connectors/grove.mjs` and the `grove.*` tools in
+`arc/core/agent.mjs` (list, create, reschedule, set priority, complete, delete,
+show schedule, schedule a block, remove a block, focus summary). On confirm, ARC
+re-reads Grove and refuses if the target changed. The model never supplies task
+or block IDs.
 
 ## 5. What happens to each existing component
 
@@ -94,12 +117,13 @@ the user's words against the connector's task list and asks when it's ambiguous.
 
 0. **Done:** standalone ARC service, ARC-owned memory, DPAPI credentials, Grove
    connector v1 (read, reschedule, priority, Undo), independent Calendar state, tests.
-1. **Grove connector completion:**
-   - task create, complete and delete (explicit confirmation)
-   - Clock blocks: read, and propose/modify
-   - focus sessions and planning reads
-   - Settings "Connect ARC" UI with scopes and revoke
-   - rate limits
+1. **Done: Grove connector stage 1.**
+   - Task create, complete and delete (delete has its own permission).
+   - Clock: read, add, move and remove blocks.
+   - Focus and planning reads.
+   - Settings "Connect ARC" with chosen permissions and revoke.
+   - Best-effort rate limits.
+   - Still open: a durable rate limit (needs a config change and approval), multiple named keys and key expiry.
 2. **ARC capabilities:** a "what's my day" briefing tool combining the Grove and
    Calendar connectors with memory; port the slot and timezone helpers; a
    conversation history store.

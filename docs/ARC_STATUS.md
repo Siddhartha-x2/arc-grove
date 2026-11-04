@@ -15,6 +15,12 @@ Verified locally on `arc/claude-handoff`:
   refusals, revocation. This passed with the fixture model and with real Qwen
   routing (`test:arc:grove-connector`).
 - Grove works with ARC stopped (`check-ux-browser`, 16 checks, local dev server).
+- **Grove connector stage 1 (2026-11-04):** ARC can create, complete and delete
+  tasks, put a task on the Grove Clock at a time and move or remove it, and read
+  focus records. Each change needs your confirmation, has a receipt and can be
+  undone. Delete needs its own permission. Settings → Connect ARC issues and
+  revokes keys. 15 live checks passed with the fixture model and with real Qwen
+  (`test:arc:grove-connector`), plus `test:grove:connector-ops`.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 

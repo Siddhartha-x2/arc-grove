@@ -14,7 +14,7 @@ node arc/cli.mjs "what are my grove tasks?"
 
 - The profile lives in `%LOCALAPPDATA%\ARC`: `memory.json`, DPAPI-protected `credentials/`, `audit.jsonl`, and `control.json` (local client token).
 - Listens on `127.0.0.1:43190` only. Requests need the control token, and anything with an `Origin` header is refused.
-- Connect Grove: in Grove, issue a token (`POST /api/connector/token`, a UI is planned), then pipe it to the CLI. The token is read from stdin:
+- Connect Grove: in Grove, open **Settings → Connect ARC**, choose permissions and create a key. Then run this and paste the key; it's read from stdin, never the command line:
 
   ```bash
   node arc/cli.mjs connect-grove https://grove.studyhaven.workers.dev
