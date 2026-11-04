@@ -1,0 +1,26 @@
+# ARC agent (standalone)
+
+ARC's own service. It runs without Grove and reaches Grove, Google Calendar and
+future apps through connectors. Nothing here imports Grove's `app/` or `lib/`;
+this folder is the future `arc-agent` repository.
+
+```bash
+npm run arc:start
+```
+
+```bash
+node arc/cli.mjs "what are my grove tasks?"
+```
+
+- The profile lives in `%LOCALAPPDATA%\ARC`: `memory.json`, DPAPI-protected `credentials/`, `audit.jsonl`, and `control.json` (local client token).
+- Listens on `127.0.0.1:43190` only. Requests need the control token, and anything with an `Origin` header is refused.
+- Connect Grove: in Grove, issue a token (`POST /api/connector/token`, a UI is planned), then pipe it to the CLI. The token is read from stdin:
+
+  ```bash
+  node arc/cli.mjs connect-grove https://grove.studyhaven.workers.dev
+  ```
+
+  Production Grove has no connector API until it's deployed (approval required).
+- The model is the existing Qwen in LM Studio at `127.0.0.1:1235`. Without it, `/status`, `/tasks` and `/memory` still work.
+
+Design and migration plan: `docs/ARC_INDEPENDENT_ARCHITECTURE.md`.

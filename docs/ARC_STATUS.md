@@ -4,9 +4,23 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
-## Headline
+## Architecture correction (2026-11-04)
 
-- **Phase 2 code: ready for an approved deploy.** Offline, build, real-Qwen and
+ARC is now being separated from Grove (see `ARC_INDEPENDENT_ARCHITECTURE.md`).
+Verified locally on `arc/claude-handoff`:
+
+- The standalone ARC service runs, remembers and converses with no Grove (`test:arc:standalone`).
+- Grove connector API v1 works end to end with a separate ARC process: headless read,
+  proposal, confirmation, saved in Grove with a receipt, Undo, stale and scope
+  refusals, revocation. This passed with the fixture model and with real Qwen
+  routing (`test:arc:grove-connector`).
+- Grove works with ARC stopped (`check-ux-browser`, 16 checks, local dev server).
+- Not deployed. Production Grove has no connector API yet. The combined Phase 2
+  Grove UI is **on hold**: it should not be deployed as-is.
+
+## Headline (Phase 2 combined prototype)
+
+- **Phase 2 combined code: verified, but deployment is on hold** pending the architecture correction. Offline, build, real-Qwen and
   local browser suites (Brave, Opera, Chrome) pass. Not deployed. Physical
   speaker/microphone checks remain (release doc section 4).
 - **Real Google Calendar: NOT verified.** OAuth paused by the owner; no client,
