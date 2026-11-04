@@ -625,7 +625,10 @@ try {
   // Forged / replayed / malformed requests.
   const forged = await call('/arc/run', {
     requestId: randomUUID(),
-    proof: (await proof()).replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')),
+    // Flip a fully significant MAC character (the last base64url char is partly padding).
+    proof: ((p) => p.slice(0, -10) + (p.at(-10) === 'A' ? 'B' : 'A') + p.slice(-9))(
+      await proof(),
+    ),
     memory: { version: 1, records: [] },
     approvedMemory: false,
     calendarMode: 'none',
