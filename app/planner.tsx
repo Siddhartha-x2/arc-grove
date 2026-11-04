@@ -93,6 +93,7 @@ import {
 } from '@/lib/daily-pilot';
 import { startTaskFocus, filterTasks, moveTaskToNextDay } from '@/lib/agenda';
 import AccountMenu from './account-menu';
+import ConnectArc from './connect-arc';
 import { applyTheme } from '@/lib/theme';
 import {
   initialState,
@@ -2010,6 +2011,7 @@ export default function Planner({
                 </button>
               </section>
               <InstallGrove accountId={account.id} />
+              <ConnectArc disabled={!ready || busy} />
             </div>
           )}
           {view === 'insights' && progressSection === 'reports' && ready && (
