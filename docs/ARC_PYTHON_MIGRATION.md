@@ -1,0 +1,130 @@
+# ARC → Python: architecture and staged migration
+
+**Started:** 2026-11-04 (IST), branch `arc/claude-handoff`. The code is in `arc-python/`, which will become the
+future `arc-agent` repository. **ARC is a standalone agent; Grove is one optional connector.** Nothing in
+`arc-python/` imports Grove code, reads Grove's database, or needs Grove, the Node companion or the Node ARC to
+run.
+
+## 1. Architecture
+
+```mermaid
+flowchart LR
+  subgraph PC["This PC (loopback only)"]
+    CLI["arc CLI / future voice + UI clients"] -- "Bearer control token<br/>no Origin, Host checked" --> SVC
+    subgraph PY["Python ARC — 127.0.0.1:43191 — %LOCALAPPDATA%/ARC/python"]
+      SVC["service.py<br/>HTTP API"] --> AG["agent.py<br/>orchestration"]
+      AG --> TR["tools.py<br/>typed registry"]
+      AG --> AP["approvals.py<br/>propose → confirm, audit"]
+      AG --> SE["sessions.py"]
+      AG --> MEM[("memory.py<br/>SQLite, per profile")]
+      AG --> LLM["llm.py<br/>LMStudioProvider"]
+      SVC --> ID["identity.py<br/>ARC profile"]
+      SVC --> SEC["secrets.py<br/>DPAPI"]
+      SVC --> CR["connectors/<br/>registry"]
+      CR --> GC["connectors/grove.py"]
+      SCH["scheduler.py (no jobs yet)"]
+      MIG["migration.py<br/>dry run · apply · rollback"] --> MEM
+    end
+    LLM -- "OpenAI-compatible" --> LMS["LM Studio :1235<br/>Qwen3.5 9B Q4_K_M"]
+    NODE["Node ARC :43190 (arc/)<br/>voice, briefing, Calendar,<br/>files, apps, GitHub"]
+    COMP["Grove companion :43177<br/>(untouched)"]
+  end
+  GC -- "https + scoped gv1 key<br/>/api/connector/v1" --> GROVE["Grove (Cloudflare Worker)<br/>independent app"]
+  NODE -. "same connector API" .-> GROVE
+```
+
+Rules the design enforces:
+
+- **Model output only selects a tool and fills typed fields.** The router's JSON schema is an enum of
+  registered tools plus four string fields. Record IDs come from connector reads, never from the model.
+  Unknown tools, unknown arguments, wrong types and over-long values are refused before anything runs.
+- **Every change is a proposal.** It is previewed with before and after, single-use, and expires after 10
+  minutes. It runs only on an explicit confirm. Grove changes re-read the task and send Grove's
+  `expected` state and `revision`, so a stale proposal is refused and nothing is saved. Grove's receipt
+  enables Undo.
+- **Memory is ARC-owned.** It lives in SQLite under ARC's own profile id, and every query is scoped to that
+  profile. The database's CHECK constraints refuse anything not `confirmed`. A corrupt file is set aside and
+  a clean store is opened. A newer schema is refused.
+- **Credentials** are stored with Windows DPAPI (CurrentUser plus ARC entropy). The Grove key is never written
+  to `connectors.json`, logs or the audit file. The audit file holds IDs, tool names and outcomes only.
+- **Coexistence.** Ports 43177 (companion) and 43190 (Node ARC) are refused in config. Python ARC uses its own
+  data folder, `%LOCALAPPDATA%\ARC\python`, separate from the Node ARC profile.
+- **Degradation, not failure.** If LM Studio is off, `/status`, `/memory`, `/tasks` and `/echo` still work. If
+  Grove is down or its key is revoked, connector status shows it and the rest of ARC keeps working.
+
+OpenJarvis was studied for patterns only, and its runtime was not adopted. The patterns used are the
+registry-of-specs tool model, the engine protocol behind one provider interface, the SQLite memory backend,
+the audit log, and the scheduler with a persisted store. It has no LM Studio engine, and its Google consent
+asks for broad scopes.
+
+## 2. Who owns what during the migration
+
+| Responsibility | Python ARC (`arc-python/`) | Node ARC (`arc/`) | Grove |
+|---|---|---|---|
+| Process, port, data folder | **43191**, `ARC\python` | 43190, `ARC\` | Worker + D1 |
+| Identity / profile | **own profile.json** | own profile | Grove accounts |
+| Orchestration, routing, tool registry | **yes** (vertical slice) | yes (full feature set) | — |
+| LLM provider (LM Studio Qwen) | **yes** | yes | — |
+| Persistent memory | **SQLite, new** | JSON (current source of truth) | legacy `state.arc.memory` export only |
+| Approvals / audit | **yes** | yes | receipts for its own data |
+| Grove connector | **tasks read + reschedule** | full v1 (tasks, Clock, focus) | owns `/api/connector/v1` |
+| Briefing | no (stage P3) | **yes** | — |
+| Google Calendar connector | no (stage P4) | **yes** (OAuth trial paused) | — |
+| Files / apps / GitHub connectors | no (stage P4) | **yes** | — |
+| Voice (whisper.cpp, Windows speech) | interface only | **yes** | — |
+| Scheduler | engine, no jobs | **owns daily briefing** | — |
+| Grove UI, Clock, themes, planner | — | — | **yes** |
+
+## 3. Staged plan (TS/Node → Python)
+
+Each stage ends with both services working. Node ARC is the fallback until stage P6, and none of these stages
+changes Grove.
+
+| Stage | Scope | Done when |
+|---|---|---|
+| **P1 — vertical slice** *(this session, done)* | core modules, real Qwen, SQLite memory, approvals, Grove tasks read + reschedule, migration tooling with synthetic data | Python suite plus real-Qwen and live-Grove runs pass; Node and Grove regressions still pass |
+| P2 — full Grove connector | task create/complete/delete, Clock blocks, focus read, Undo command; port `check-arc-grove-connector.mjs` cases | Python passes the same 15 live checks as Node |
+| P3 — briefing + scheduler job | port `briefing.mjs`, `time.mjs`; daily job via `scheduler.py` | `test:arc:briefing` cases pass in Python; Node job switched off only with owner approval |
+| P4 — other connectors | Calendar (same single read-only scope, ARC-owned OAuth, no new consent without approval), files, apps, GitHub | each connector's Node test cases pass in Python |
+| P5 — voice | whisper.cpp and Windows speech behind `voice.py`; push-to-talk only | `test:arc:voice` cases pass; no background listening |
+| P6 — real memory migration | owner-approved run of `migration.py` on real Node `memory.json`: dry run reviewed by owner, apply, verify, keep Node file read-only as backup | owner signs off; rollback rehearsed on a copy first |
+| P7 — cutover | Python ARC becomes the default ARC (startup entry only with owner approval), Node `arc/` frozen, then removed; move `arc-python/` to the `arc-agent` repo (creating it needs approval) | a week of daily use with no fallback to Node |
+
+## 4. Memory migration status
+
+- **Built and tested with synthetic records only:**
+  - It reads the Node ARC `memory.json` (v1) and the Grove memory export (`{memory:{version:1}}`).
+  - A dry run reports what would be imported and why each record is skipped: unconfirmed, unknown kind,
+    too long or control characters, duplicate, or a Grove synthetic example.
+  - Kinds are mapped (`milestone→project`, `progress→context`).
+  - Privacy defaults are kept: Grove records are private unless shared; Node records are shared unless
+    marked private.
+- **Identity mapping.** `migrations.json` maps each source identity (`node-arc:<profile>`,
+  `grove:<account>`) to exactly one ARC profile. Mapping an identity to a second profile is refused.
+- **Apply** writes the whole batch in one SQLite transaction, tagged `source_ref = migration:<batch>`. If any
+  record fails, nothing is written. Re-applying the same content is refused.
+- **Rollback** removes the batch's records unless the user has edited them since. Records the user added
+  later are kept.
+- **Isolation.** A plan made for profile A can't be applied to B, and B can't roll back A's batch or see A's
+  records.
+- **The source file is never modified.**
+- **Not done:** no real user memory has been read, migrated or deleted. That is stage P6 and needs owner
+  approval.
+
+## 5. Running it
+
+```bash
+cd arc-python
+python -m arc_agent                         # start (port 43191, %LOCALAPPDATA%\ARC\python)
+python -m arc_agent.cli "/echo hello"       # in another terminal
+python -m arc_agent.cli "what are my grove tasks?"
+python -m arc_agent.cli confirm <proposal-id>
+python -m unittest discover -s tests -t .   # offline suite
+```
+
+Opt-in real-hardware runs, reported separately:
+
+- `ARC_REAL_MODEL=1 python -m unittest tests.test_real_qwen`
+- `ARC_GROVE_TEST_ORIGIN=http://localhost:3000 python -m unittest tests.test_live_grove`. This needs
+  `npx vinext dev --port 3000`. It creates and removes disposable `@grove.test` accounts in local D1 only.
+  Grove allows 4 sign-ups per minute, so space it at least a minute away from the Node live test.

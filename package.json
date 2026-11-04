@@ -17,6 +17,7 @@
     "speech:setup": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-speech.ps1",
     "test:voice": "node scripts/check-voice.mjs",
     "test:arc:hardening": "node scripts/check-arc-hardening.mjs",
+    "test:arc:python": "cd arc-python && python -m unittest discover -s tests -t .",
     "arc:start": "node arc/service.mjs",
     "arc:voice": "node arc/voice-client.mjs",
     "test:arc:standalone": "node scripts/check-arc-standalone.mjs",

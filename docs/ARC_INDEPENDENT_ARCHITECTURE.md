@@ -5,6 +5,11 @@ personal agent. Grove is one independent application that ARC reaches through
 a connector, exactly like Google Calendar. Neither needs the other to run.
 This supersedes "Grove is ARC's workspace" in older docs.
 
+**Python migration (started 2026-11-04):** ARC's core is moving to Python in
+`arc-python/` (future `arc-agent` repo). Architecture diagram, ownership table
+and stages P1–P7: [ARC_PYTHON_MIGRATION.md](ARC_PYTHON_MIGRATION.md). The Node
+`arc/` service below stays the full-featured ARC until cutover.
+
 ## 1. Where ARC depended on Grove before this work (verified in code; resolved by stages 1–7)
 
 | # | Coupling | Where |

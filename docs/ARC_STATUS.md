@@ -56,6 +56,26 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python ARC, stage P1 vertical slice (2026-11-04)
+
+`arc-python/` is a standalone Python ARC core using the standard library only. It runs on 127.0.0.1:43191 with
+its own data folder. Architecture and plan: [ARC_PYTHON_MIGRATION.md](ARC_PYTHON_MIGRATION.md). Everything below
+was VERIFIED on 2026-11-04.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` (offline: core, LLM adapter vs fake LM Studio, Grove connector vs fake Grove, agent, service, real process and CLI, migration) | PASS, 47 tests (7 opt-in tests skipped) |
+| Real Qwen, `ARC_REAL_MODEL=1 python -m unittest tests.test_real_qwen` | PASS 6/6: chat, echo routing, Grove read, reschedule proposal then confirm, remember then confirm, timeout code |
+| Live local Grove, `ARC_GROVE_TEST_ORIGIN=http://localhost:3000 python -m unittest tests.test_live_grove` | PASS with the fixture router and with real Qwen. Covers: scoped key, read limited to the authorizing account, confirmed reschedule, other account untouched, stale proposal refused, Undo, revoked key reported while ARC keeps working, Grove saves with ARC stopped. Disposable accounts removed (0 left over). |
+| Coexistence | The live companion on 43177 kept answering; ports 43177 and 43190 are refused by config |
+| Node and Grove regressions after the Python work | `test:grove:connector-ops`, `test:arc:connectors`, `test:arc:standalone`, `test:arc:hardening`, `test:startup`, `test:arc:grove-connector` (live local Grove, run after waiting out the sign-up rate limit) PASS |
+
+Real-hardware timings for the Python vertical slice: the first chat reply took 8.4 s on a cold call; routed
+tool calls took 1.1–1.8 s.
+
+Memory migration: tooling is built and tested on synthetic records only. No real memory was read, moved or
+deleted.
+
 ## History: Phase 2 combined prototype (retired in stage 7)
 
 Kept for the record. These Phase 2 results describe code removed in stage 7; the
