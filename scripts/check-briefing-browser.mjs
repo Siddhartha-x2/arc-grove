@@ -376,6 +376,38 @@ try {
     summary.checks.push(
       'Fresh signed-out startup survives sign-in and speaks exactly once after account/preferences/briefing are ready',
     );
+    // Browser speech blocked while paired: one click switches to Windows voice.
+    c = await context({ mode: 'blocked' });
+    p = await open(c, handoff(companion.startupPairing().code));
+    await p
+      .getByText('Your browser blocked automatic speech.', { exact: false })
+      .waitFor();
+    assert.equal(await completed(p), null);
+    const blockedAttempts = await count(p);
+    await p
+      .getByRole('button', { name: 'Use Windows voice and play', exact: true })
+      .click();
+    await done(p);
+    assert.equal(
+      await count(p),
+      blockedAttempts,
+      'Windows fallback does not retry browser speech',
+    );
+    assert.equal(
+      await p.evaluate(
+        (s) => JSON.parse(localStorage.getItem(`grove.voice.v1.${s}`)).output,
+        await p.evaluate(() =>
+          Object.keys(localStorage)
+            .find((k) => k.startsWith('grove.voice.v1.'))
+            .slice('grove.voice.v1.'.length),
+        ),
+      ),
+      'windows',
+    );
+    await c.close();
+    summary.checks.push(
+      'Blocked browser speech with a paired companion offers Use Windows voice and play; one click completes through Windows synthesis and saves that output',
+    );
     c = await context({ prefs: { output: 'windows' } });
     p = await open(c, handoff(companion.startupPairing().code));
     await done(p);

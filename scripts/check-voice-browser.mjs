@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createCompanion } from './local-ai-companion.mjs';
+import { freePort, isolateCompanion } from './test-loopback.mjs';
+const TEST_PORT = await freePort();
 const { chromium } = await import(
   process.env.GROVE_PLAYWRIGHT_MODULE || 'playwright'
 );
@@ -24,6 +26,7 @@ const browsers = [],
 let mode = 'real',
   inference = 0;
 const companion = createCompanion({
+  port: TEST_PORT,
   development: true,
   log: () => {},
   fetchImpl: async (url, init) => {
@@ -122,6 +125,7 @@ try {
       headless: process.env.GROVE_VISIBLE_TESTS !== '1',
       args: ['--mute-audio'],
     });
+    isolateCompanion(browser, TEST_PORT);
     browsers.push(browser);
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,

@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createCompanion } from './local-ai-companion.mjs';
+import { freePort, isolateCompanion } from './test-loopback.mjs';
+const TEST_PORT = await freePort();
 const { chromium } = await import(
   process.env.GROVE_PLAYWRIGHT_MODULE || 'playwright'
 );
@@ -11,7 +13,10 @@ const origin = process.env.GROVE_TEST_ORIGIN || 'http://localhost:3000';
 assert(['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
 const email = `startup-${randomBytes(8).toString('hex')}@grove.test`,
   password = randomBytes(24).toString('base64url');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = isolateCompanion(
+  await chromium.launch({ channel: 'chrome', headless: true }),
+  TEST_PORT,
+);
 const skipCache = process.env.GROVE_SKIP_SW_CACHE === '1';
 const dir = 'work/startup-review';
 fs.mkdirSync(dir, { recursive: true });
@@ -21,6 +26,7 @@ let modelMode = 'offline',
   writes = 0;
 const makeCompanion = () =>
   createCompanion({
+    port: TEST_PORT,
     development: true,
     log: () => {},
     fetchImpl: async (url, options) => {
@@ -218,6 +224,12 @@ try {
   companion.server.closeAllConnections();
   await new Promise((resolve) => companion.server.close(resolve));
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Ask ARC', exact: true })

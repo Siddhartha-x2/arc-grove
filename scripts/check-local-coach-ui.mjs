@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createCompanion } from './local-ai-companion.mjs';
+import { freePort, isolateCompanion } from './test-loopback.mjs';
+const TEST_PORT = await freePort();
 const { chromium } = await import(
   process.env.GROVE_PLAYWRIGHT_MODULE || 'playwright'
 );
@@ -17,6 +19,7 @@ let code = '',
   mode = 'real',
   network = 0;
 const companion = createCompanion({
+  port: TEST_PORT,
   development: true,
   lmPort: 1235,
   apiKey: process.env.GROVE_LM_API_KEY || '',
@@ -73,7 +76,10 @@ const companion = createCompanion({
   },
 });
 await companion.listen();
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = isolateCompanion(
+  await chromium.launch({ channel: 'chrome', headless: true }),
+  TEST_PORT,
+);
 fs.mkdirSync('work/local-ai-review', { recursive: true });
 const results = { checks: [], realAdvice: null };
 const desktop = await browser.newContext({
@@ -142,6 +148,12 @@ try {
   await page
     .getByRole('button', { name: 'Open ARC', exact: true })
     .click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   const dialog = page.getByRole('dialog');
   await dialog
     .getByText('ARC’s local model is not connected', { exact: true })
@@ -186,6 +198,12 @@ try {
   assert.equal(writes, 0);
   await page.screenshot({ path: 'work/local-ai-review/desktop-home.png' });
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await dialog
     .getByRole('button', { name: 'Modify', exact: true })
     .first()
@@ -197,6 +215,12 @@ try {
     .getByRole('button', { name: 'Close', exact: true })
     .click();
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await dialog.getByRole('button', { name: 'Reject', exact: true }).click();
   assert.equal(writes, 0);
   results.checks.push(
@@ -262,6 +286,12 @@ try {
   );
   mode = 'draft';
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await dialog
     .getByLabel('ARC request', { exact: true })
     .selectOption('breakdown');
@@ -294,6 +324,12 @@ try {
   );
   mode = 'real';
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await dialog.getByLabel('ARC pairing code').fill(code);
   await dialog
@@ -305,6 +341,12 @@ try {
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
   await page.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await dialog.getByLabel('ARC pairing code').waitFor();
   assert.equal((await read()).state.timer.id, focused.timer.id);
   assert.equal(
@@ -343,6 +385,12 @@ try {
   });
   await phone.goto(origin);
   await phone.getByRole('button', { name: 'ARC', exact: true }).click();
+  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await phone
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Advice & connection', exact: true })
+    .first()
+    .click();
   await phone
     .getByText('ARC on your laptop, when you need it.', { exact: true })
     .waitFor();
