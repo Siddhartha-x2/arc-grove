@@ -39,6 +39,10 @@ from .voice.windows_speech import WindowsSpeech
 
 log = logging.getLogger("arc")
 
+# whisper.cpp prompt while listening for "Hey Arc": names the assistant without
+# repeating the phrase (a repeated phrase is treated as already said and dropped).
+WAKE_PROMPT = "Voice commands for an assistant named Arc."
+
 # Proposals a spoken "yes" may confirm: reversible, clearly described changes.
 # Everything else (deletions, removals) needs a visible confirmation.
 VOICE_CONFIRMABLE = frozenset({
@@ -246,7 +250,7 @@ class ArcService:
                     wav = self.rfile.read(length)
                     try:
                         wake = "purpose=wake" in (urlparse(self.path).query or "")
-                        return self._send(200, service.stt.transcribe(wav, threading.Event(), "Hey Arc." if wake else None))
+                        return self._send(200, service.stt.transcribe(wav, threading.Event(), WAKE_PROMPT if wake else None))
                     except VoiceError as e:
                         return self._send(400, {"error": str(e)})
                     except Exception:

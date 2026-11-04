@@ -18,6 +18,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -317,6 +318,85 @@ class LiveGroveTests(unittest.TestCase):
         a.save(p)
         check("Grove planner saves normally with ARC stopped")
         self.assertEqual(len(self.checks), 15)
+
+    @unittest.skipUnless(REAL and sys.platform == "win32", "voice scenario needs ARC_REAL_MODEL=1 (real Qwen), Windows speech and whisper.cpp")
+    def test_voice_conversation_with_real_grove(self) -> None:
+        """The acceptance flow with synthetic speech (Windows voice, played in
+        real time as microphone frames): local whisper.cpp → real Qwen →
+        real local Grove → silent spoken replies. Not a human or a microphone."""
+        from arc_agent.voice.conversation import Conversation, ConversationSettings, LiveWavSource
+        from arc_agent.voice.session import ArcApi
+        from arc_agent.voice.whisper import find_runtime_dir
+        from arc_agent.voice.windows_speech import WindowsSpeech
+
+        from .speech_synth import noise, synth_pcm
+
+        if find_runtime_dir() is None:
+            self.skipTest("whisper.cpp runtime not found")
+        b = self.accounts[1]
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        port = free_port()
+        svc = ArcService(Settings(data_dir=Path(tmp.name), port=port), tts=WindowsSpeech(silent=True))
+        svc.start()
+        self.addCleanup(lambda: svc._server and svc.stop())
+        timings: dict[str, list[float]] = {"transcribe": [], "arc": [], "speak": []}
+
+        class TimedApi(ArcApi):
+            def _timed(self, key, fn, *a, **k):
+                t = time.perf_counter()
+                try:
+                    return fn(*a, **k)
+                finally:
+                    timings[key].append(time.perf_counter() - t)
+
+            def transcribe(self, wav, wake=False):
+                return self._timed("transcribe", super().transcribe, wav, wake)
+
+            def message(self, text, sid=None):
+                return self._timed("arc", super().message, text, sid)
+
+            def confirm(self, pid, via=None):
+                return self._timed("arc", super().confirm, pid, via)
+
+            def speak(self, text, **kw):
+                return self._timed("speak", super().speak, text, **kw)
+
+        def talk(*phrases: str, gap_ms: int = 9000) -> list[str]:
+            # Like a person at a live microphone: speak, then wait for ARC's answer.
+            pcm = noise(800)
+            for ph in phrases:
+                pcm += synth_pcm(ph) + noise(gap_ms)
+            lines: list[str] = []
+            c = Conversation(TimedApi(port, svc.control_token), lambda: LiveWavSource(pcm), ConversationSettings(wake_word=True), on_line=lines.append)
+            c.start()
+            c._thread.join(300)
+            print("\n" + "\n".join("    " + x.encode("ascii", "replace").decode() for x in lines))
+            return lines
+
+        def portfolio_blocks() -> list[dict]:
+            return [x for x in b.blocks() if x.get("taskId") == "b-portfolio"]
+
+        # Scenario A/B: Grove not connected; ARC answers with local Qwen.
+        lines = talk("Hey Arc, what is the capital of France?")
+        self.assertTrue(any(x.startswith("ARC:") and "Paris" in x for x in lines), lines)
+        # Scenario C/D: Grove connected; read, propose, edit, confirm by voice, verify.
+        st = svc.connect_grove(ORIGIN, b.key(ALL))
+        self.assertEqual(st["state"], "connected")
+        lines = talk("Hey Arc.", "What tasks do I have in Grove?", "Move my portfolio research task to seven.", "Change it to eight.", "Yes.")
+        self.assertTrue(any("Synthetic b portfolio research" in x and x.startswith("ARC:") for x in lines[:5]), lines)
+        blocks = portfolio_blocks()
+        self.assertEqual(len(blocks), 1, lines)
+        self.assertEqual((blocks[0]["s"], blocks[0]["e"]), (20, 21), "the edited time (eight) was saved, not seven")
+        self.assertTrue(any(x.startswith("ARC: Scheduled") or x.startswith("ARC: Done") for x in lines), lines)
+        # Disconnect Grove: ARC keeps working.
+        svc.disconnect_grove()
+        lines = talk("Hey Arc, what tasks do I have in Grove?", "What is two plus two?")
+        self.assertTrue(any("not connected" in x for x in lines), lines)
+        self.assertTrue(any(x.startswith("ARC:") and ("4" in x or "four" in x.lower()) for x in lines), lines)
+        avg = {k: round(sum(v) / len(v), 2) for k, v in timings.items() if v}
+        print(f"\n  [voice timings, seconds, mean] {avg} over {[len(v) for v in timings.values()]} calls")
+        self.checks.append("voice: synthetic speech -> whisper.cpp -> real Qwen -> Grove read, propose, edit by voice, spoken yes, verified; Grove disconnected and ARC still answers")
 
 
 if __name__ == "__main__":

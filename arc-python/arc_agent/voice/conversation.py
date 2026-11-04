@@ -7,7 +7,7 @@ speaking, muted (microphone closed) and error.
 * Half-duplex: while ARC is thinking or speaking, microphone frames are
   discarded, and a short guard follows each reply, so ARC never hears itself.
 * "Hey Arc" is detected by transcribing short utterances locally with
-  whisper.cpp (biased toward the phrase) - not a trained wake-word model.
+  whisper.cpp (prompted with the assistant's name) - not a trained wake-word model.
 * Follow-ups share one ARC session. A spoken "yes" or "no" applies only to
   the single pending proposal ARC just described; anything else replaces it.
   The ARC service decides which actions may be confirmed by voice; others
@@ -281,6 +281,34 @@ class Conversation:
         self._last_activity = self.clock()
         if self.state == "speaking":
             self._set("active" if not self.muted else "muted")
+
+
+class LiveWavSource:
+    """Behaves like a real microphone fed by a recording: frames follow the wall
+    clock from open(), so audio that arrives while ARC is busy is lost, exactly
+    as with a live device. Tests and demos; no device."""
+
+    def __init__(self, pcm: bytes, tail_ms: int = 1500) -> None:
+        self.frames = [pcm[i : i + 960] for i in range(0, len(pcm), 960)] + [b"\0" * 960] * (tail_ms // FRAME_MS)
+        self._t0 = 0.0
+        self._last = -1
+
+    def open(self) -> "LiveWavSource":
+        self._t0 = time.monotonic()
+        return self
+
+    def read(self, timeout: float = 1.0) -> bytes:
+        due = max(self._last + 1, int((time.monotonic() - self._t0) * 1000 // FRAME_MS))
+        if due >= len(self.frames):
+            raise StopIteration
+        wait = self._t0 + (due + 1) * FRAME_MS / 1000 - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        self._last = due
+        return self.frames[due]
+
+    def close(self) -> None:
+        pass
 
 
 class WavSource:
