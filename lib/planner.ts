@@ -3,6 +3,7 @@ import type { Theme } from './theme';
 import type { PilotState } from './daily-pilot';
 import type { ArcReceipt, ArcMemory } from './arc-contract';
 import { validArcState, repairArcState } from './arc-contract';
+import type { GroveConnectors } from './grove-connector';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
   taskId?: string;
@@ -45,6 +46,8 @@ export type Timer = {
 };
 export type PlannerState = {
   arc?: { version: 1; actions: ArcReceipt[]; memory?: ArcMemory };
+  // Server-only: scoped external connector grants. Never sent to the browser.
+  connectors?: GroveConnectors;
   dailyPilot?: PilotState;
   theme?: Theme;
   routine: Routine;

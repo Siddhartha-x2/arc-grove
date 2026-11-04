@@ -2,6 +2,7 @@ import { blockError, type Block, type PlannerState } from './planner';
 import { validAcademy, validStudyLink } from './academy-validation';
 import { isTheme } from './theme';
 import { validArcState } from './arc-contract';
+import { validConnectors } from './grove-connector';
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, max: number) =>
@@ -92,6 +93,8 @@ export function validPlanningPreferences(v: unknown): boolean {
 }
 export function validState(v: unknown): v is PlannerState {
   if (record(v) && v.arc !== undefined && !validArcState(v.arc)) return false;
+  if (record(v) && v.connectors !== undefined && !validConnectors(v.connectors))
+    return false;
   if (record(v) && v.dailyPilot !== undefined) {
     const p = v.dailyPilot;
     if (

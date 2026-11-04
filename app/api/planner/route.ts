@@ -2,6 +2,7 @@ import { getGroveUser } from '@/app/grove-auth';
 import { plannerDb } from '@/db/raw';
 import { initialState, normalizeState } from '@/lib/planner';
 import { validState } from '@/lib/validation';
+import { withoutConnectors } from '@/lib/grove-connector';
 
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -23,7 +24,8 @@ export async function GET() {
       .bind(user.userId)
       .first<{ data: string; revision: number }>();
     if (!row) throw new Error('Planner row missing');
-    const state = normalizeState(JSON.parse(row.data));
+    // Connector grants are server-only; the browser never receives them.
+    const state = withoutConnectors(normalizeState(JSON.parse(row.data)));
     return json({
       state,
       showExample:
@@ -53,6 +55,18 @@ export async function PUT(request: Request) {
     if (text.length > 5_000_000)
       return json({ error: 'Your planner is too large to save.' }, 413);
     const body = JSON.parse(text);
+    const db = plannerDb();
+    // Re-attach stored connector grants; a browser save cannot add, alter or drop them.
+    const stored = await db
+      .prepare('SELECT data FROM planners WHERE user_id=?')
+      .bind(user.userId)
+      .first<{ data: string }>();
+    const connectors = stored ? JSON.parse(stored.data).connectors : undefined;
+    if (body.state && typeof body.state === 'object')
+      body.state = {
+        ...withoutConnectors(body.state),
+        ...(connectors !== undefined ? { connectors } : {}),
+      };
     if (
       !Number.isInteger(body.revision) ||
       body.revision < 0 ||
@@ -65,7 +79,7 @@ export async function PUT(request: Request) {
         },
         400,
       );
-    const result = await plannerDb()
+    const result = await db
       .prepare(
         'UPDATE planners SET data=?,revision=revision+1 WHERE user_id=? AND revision=?',
       )
