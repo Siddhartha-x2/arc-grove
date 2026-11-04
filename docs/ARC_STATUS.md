@@ -73,8 +73,10 @@ and never leaves a proposal waiting. Everything below was VERIFIED on 2026-11-05
 | Real Qwen unit run | PASS 7/7. The briefing took 5.2 s; other routed calls took 2.2–4.3 s. |
 | Regressions | `test:arc:grove-connector` (Node, live), `test:arc:briefing`, `test:arc:scheduler`, `test:grove:connector-ops`, `test:arc:connectors`, `test:arc:standalone`, `test:arc:hardening`, `test:startup` and `tsc` PASS; 0 test accounts left in local D1; companion untouched |
 
-Gap: Windows Python has no time-zone database. Asia/Kolkata and UTC work through a fixed offset. Zones with
-daylight saving, such as New York, need `pip install tzdata`, which was not installed, so 2 DST tests skip.
+Time zones: Windows Python has no time-zone database of its own. With the owner's approval, `tzdata` 2026.6
+was installed for the current user on 2026-11-05 (`python -m pip install --user tzdata`). The New York DST
+tests now pass, and the suite is 72 passing with 8 opt-in tests skipped. Without `tzdata`, Asia/Kolkata and UTC
+still work through a fixed offset; zones with daylight saving need `pip install arc-agent[tz]`.
 
 ## Python ARC, stage P2: full Grove connector (2026-11-05)
 
