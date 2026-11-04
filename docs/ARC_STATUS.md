@@ -41,6 +41,13 @@ Verified locally on `arc/claude-handoff`:
   - **Safety:** proposals are confirmed by key only, `m` mutes the microphone, and the microphone is open only while you talk. No audio is stored.
   - **Tests:** `test:arc:voice` passes with a synthetic recording and silent synthesis.
   - **Not tested:** a physical microphone and speakers.
+- **ARC stage 6 (2026-11-04):**
+  - **Apps:** an allowlisted launcher ("open VS Code" → confirm).
+  - **Files:** read-only, in folders you share.
+  - **GitHub:** read-only commits and pull requests.
+  - **Scheduler:** an optional daily briefing at a time you set, shown and spoken in the voice window.
+  - **Tests:** `test:arc:connectors` and `test:arc:scheduler` pass with a fake launcher, a trap folder and simulated GitHub. Real Qwen routed all new request types correctly.
+  - **Not exercised:** real app launches and real GitHub calls.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 

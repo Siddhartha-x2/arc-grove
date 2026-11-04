@@ -155,11 +155,18 @@ or block IDs.
    - **Not yet tested:** a physical microphone and speakers.
    - **Still to do:** a tray with mute/disable, an ARC startup entry *(approval)*,
      and an opt-in "Hey Arc" wake word *(approval; no background microphone before that)*.
-6. **More connectors:**
-   - Windows desktop: an allowlisted app launcher such as VS Code, with confirmation
-   - read-only files
-   - GitHub
-   - scheduler with run receipts for proactive briefings
+6. **Done: more connectors.**
+   - **Desktop** (`arc/connectors/desktop.mjs`): opens only allowlisted apps, by name, with
+     confirmation, and never through a shell.
+   - **Files** (`files.mjs`): read-only, limited to folders the owner shares. Secret-looking
+     files are hidden, files must be small and text, and links can't lead outside a folder.
+   - **GitHub** (`github.mjs`): read-only commits and pull requests for listed repos, with an
+     optional DPAPI-protected token.
+   - **Scheduler** (`arc/core/scheduler.mjs`): an optional daily briefing with run receipts.
+     It never repeats, never replays missed days, and proposes nothing.
+   - **Lists:** the app, folder and repo lists are owner-only (CLI); the model only names a target.
+   - **Still open:** Windows toast notifications or a tray (approval), richer GitHub
+     summaries, and write access anywhere (each needs its own review).
 7. **Retire** the snapshot bridge and the Grove-hosted ARC UI. Split `arc/` into an
    `arc-agent` repository *(approval)*.
 
