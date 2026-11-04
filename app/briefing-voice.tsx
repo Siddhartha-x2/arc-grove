@@ -154,6 +154,7 @@ export default function BriefingVoice({
   const [supported, setSupported] = useState(false);
   const [phase, setPhase] = useState<SpeechPhase>('idle');
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const current = useRef<(() => void) | null>(null);
   const latest = useRef(text);
@@ -179,9 +180,13 @@ export default function BriefingVoice({
     queueMicrotask(() => setSupported(windowsLaptop()));
     return stop;
   }, []);
-  function speak(done: () => void = () => {}) {
+  function speak(
+    done: () => void = () => {},
+    output: 'browser' | 'windows' = preferences.output ?? 'browser',
+  ) {
     stop();
     setError('');
+    setBlocked(false);
     current.current = playSpeech(
       latest.current,
       preferences.volume ?? 0.8,
@@ -194,12 +199,16 @@ export default function BriefingVoice({
             localStorage.setItem(completionKey, today);
           } catch {}
           record('completed');
-        } else if (next === 'error')
+        } else if (next === 'error') {
           record(message?.includes('blocked') ? 'blocked' : 'failed');
+          // Chromium browsers refuse speech before a user gesture. Offer the
+          // Windows voice path, which plays through the paired local companion.
+          setBlocked(output === 'browser' && !!message?.includes('blocked'));
+        }
         else if (next === 'idle') record('stopped');
         if (next === 'ended' || next === 'error' || next === 'idle') done();
       },
-      { output: preferences.output ?? 'browser', onEvent: record },
+      { output, onEvent: record },
     );
     const cancel = current.current;
     current.current = () => {
@@ -358,6 +367,17 @@ export default function BriefingVoice({
             : ''}
       </output>
       {error && <output className="startup-voice-error">{error}</output>}
+      {blocked && localToken() && (
+        <button
+          className="text-button"
+          onClick={() => {
+            update({ ...preferences, enabled: true, output: 'windows' });
+            speak(undefined, 'windows');
+          }}
+        >
+          Use Windows voice and play
+        </button>
+      )}
       <details className="startup-voice-diagnostics">
         <summary>
           Voice status: {diagnostics.at(-1)?.event ?? 'checking settings'}
