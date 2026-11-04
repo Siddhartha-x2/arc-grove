@@ -14,11 +14,12 @@ session's notes, not rechecked).
 | Item | State |
 | --- | --- |
 | Checkout | `C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare` |
-| History | Single linear `master`; all landmark commits present (VERIFIED) |
+| History | All landmark commits are ancestors of `master`; `arc/claude-handoff` descends from it with handoff/backup-only changes (VERIFIED) |
 | Head of `master` | `8ac3536` Record Google account security prerequisite for Calendar trial |
-| Working branch | `arc/claude-handoff` (created from `master` for these docs) |
-| Uncommitted | `ARC_CALENDAR_TRIAL.md`: Codex's last update recording Google Cloud progress (see OAuth below) |
-| Git remote | **None.** History exists only on this laptop. No off-machine backup. |
+| Working branch | `arc/claude-handoff`; preserve `master` independently, do not merge |
+| Handoff commits | `7c9ca1f` committed Claude's docs and the previously pending trial update; `bfba752` separately records the owner's OAuth pause. Later backup-only commits descend from these. |
+| Working-tree baseline | Clean before backup preparation. Use `git status --short` for the current state. |
+| Private repository | `https://github.com/Siddhartha-x2/arc-grove`; created PRIVATE on 2026-11-04, with Pages off. Verify branch tips with `git ls-remote origin` rather than treating this document's own commit as its latest tip. |
 | File owner | Repo files are owned by the Codex sandbox Windows account. A git `safe.directory` entry for this path was added to the user's global git config on 2026-11-04 so git works as `siddh`. |
 
 Commit landmarks, oldest → newest (all on `master`):
@@ -88,7 +89,7 @@ Commit landmarks, oldest → newest (all on `master`):
 
 ## Google Calendar OAuth: paused
 
-From `ARC_CALENDAR_TRIAL.md` (uncommitted Codex update) and the owner's handoff.
+From the committed `ARC_CALENDAR_TRIAL.md` and the owner's handoff.
 REPORTED; Google Cloud was **not** opened in this audit.
 
 - Existing Cloud project selected; app configuration and External/Testing
@@ -119,7 +120,7 @@ Checked in code, no blocking issues found:
 
 Risks to track:
 
-1. **No git remote / backup.** One disk failure loses all history. Highest-impact, lowest-effort fix.
+1. **Backup verification.** The owner authorized the private repository backup; check remote branch hashes and the redacted backup audit before claiming completion. See `ARC_BACKUP.md`.
 2. Calendar day window hard-codes IST (`+05:30`) in `scripts/arc-calendar.mjs`. Fine for the owner today, wrong if travelling.
 3. Calendar event **summaries** still reach Qwen. They are untrusted text and a prompt-injection surface. Mitigated because Qwen only selects validated IDs and every write needs review, but keep this in mind before adding any tool.
 4. `test:startup` targets the live companion port, so it can't run in normal use (see above).

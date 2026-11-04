@@ -67,6 +67,14 @@ for compatibility even though the UI says ARC. Don't rename them.
 
 ## Working in this checkout
 
+- Private backup: `https://github.com/Siddhartha-x2/arc-grove`. Keep it PRIVATE;
+  do not enable Pages. Continue on `arc/claude-handoff`; `master` is the separate
+  original development baseline (`8ac3536`). Fetch and inspect status before
+  making changes. Never merge, rebase or force-push without the owner's approval.
+- Claude's original handoff is `7c9ca1f`; OAuth pause correction is `bfba752`.
+  Backup-only commits follow them. Run `git rev-parse HEAD` and
+  `git ls-remote origin refs/heads/master refs/heads/arc/claude-handoff` for exact
+  current tips; a document cannot hard-code its own final commit hash.
 - Path: `C:\Users\siddh\Documents\Codex\2026-09-06\can\work\grove-cloudflare`.
   Files are owned by the Codex sandbox account. Git works for `siddh` via a
   global `safe.directory` entry (added 2026-11-04).
@@ -75,6 +83,13 @@ for compatibility even though the UI says ARC. Don't rename them.
 - Ignored and private: `.env.local`, `secrets/`, `.wrangler/` (local D1/auth),
   `work/` (Codex scratch, test logs, review screenshots), `outputs/` (review zips).
 - Develop on a branch; `master` is the integration line. Commit only when the owner asks.
+- This backup has no runtime credentials, user database, installed dependencies,
+  speech runtime/model weights or machine startup settings. On another machine,
+  use Node 24 and `npm ci`; configure fresh LOCAL development secrets explicitly.
+  Do not copy production credentials to reproduce tests. Some browser test
+  cleanup commands refer to the original workspace's sibling
+  `../esbuild-local-fs.cjs` helper; it is outside this repository. See the source
+  ZIP or review these platform-specific paths before running those suites.
 
 ## Test commands
 
@@ -109,3 +124,4 @@ Conditional:
 `ARC_PHASE1.md` · `ARC_PHASE2.md` · `ARC_CALENDAR_TRIAL.md` (OAuth pause point) ·
 `LOCAL_AI.md` · `VOICE_ASSISTANT.md` / `VOICE_RELEASE.md` · `WINDOWS_STARTUP.md` /
 `STARTUP_REVIEW.md` · `UX_REVIEW.md` · `V1_1_REVIEW.md`.
+Backup scope/security and verification commands: `ARC_BACKUP.md`.
