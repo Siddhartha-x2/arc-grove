@@ -16,6 +16,8 @@ import { createGroveConnector, validGroveUrl } from './connectors/grove.mjs';
 import { createCalendarConnector } from './connectors/calendar.mjs';
 import { createGoogleCalendar, calendarStore, CALLBACK_PATH } from './connectors/google-calendar.mjs';
 import { createSettings } from './core/settings.mjs';
+import { createSpeechEngine } from '../scripts/local-speech.mjs';
+import { createWindowsSpeech } from '../scripts/windows-speech.mjs';
 
 export const ARC_PORT = 43190;
 export const defaultDataDir = () =>
@@ -35,6 +37,9 @@ export async function createArcService({
     clientId: process.env.ARC_GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.ARC_GOOGLE_CLIENT_SECRET || '',
   },
+  // Local voice engines: whisper.cpp speech-to-text and Windows speech output.
+  stt = createSpeechEngine(),
+  tts = createWindowsSpeech(),
   now = Date.now,
 } = {}) {
   if (!Number.isInteger(port) || port <= 1024 || port >= 65536) throw new Error('Invalid ARC port.');
@@ -65,6 +70,7 @@ export async function createArcService({
   await loadGrove();
   const agent = createAgent({ model, memory, connectors, dataDir, settings: settings.get, now });
   const control = randomBytes(32).toString('base64url');
+  let speaking = null;
   const same = (a, b) => {
     const x = Buffer.from(String(a ?? '')),
       y = Buffer.from(b);
@@ -82,6 +88,22 @@ export async function createArcService({
       !same(req.headers.authorization, `Bearer ${control}`)
     )
       return send(403, { error: 'Not allowed.' });
+    // Push-to-talk audio arrives as WAV bytes; transcribed locally in memory.
+    if (req.method === 'POST' && req.url === '/v1/voice/transcribe') {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 960044) return send(413, { error: 'Recordings are limited to 30 seconds.' });
+        chunks.push(chunk);
+      }
+      try {
+        const heard = await stt.transcribe(Buffer.concat(chunks), AbortSignal.timeout(60000));
+        return send(200, typeof heard === 'string' ? { text: heard } : { text: heard.text, milliseconds: heard.milliseconds });
+      } catch (e) {
+        return send(400, { error: e.message || 'Speech could not be transcribed.' });
+      }
+    }
     let body = {};
     if (req.method === 'POST') {
       let raw = '';
@@ -106,6 +128,29 @@ export async function createArcService({
         return send(200, out);
       }
       if (req.method === 'POST' && url === '/v1/message') return send(200, await agent.message(body.text, body.conversationId));
+      // Spoken replies: one at a time, interruptible with /v1/voice/stop.
+      if (req.method === 'POST' && url === '/v1/voice/speak') {
+        const text = String(body.text ?? '').trim().slice(0, 1600);
+        if (!text) return send(400, { error: 'Nothing to say.' });
+        speaking?.abort();
+        const abort = new AbortController();
+        speaking = abort;
+        let started = false;
+        try {
+          await tts.speak(text, Math.max(0, Math.min(1, Number(body.volume ?? 0.9))), abort.signal, (e) => e === 'started' && (started = true));
+          return send(200, { state: 'completed' });
+        } catch (e) {
+          return send(200, { state: abort.signal.aborted ? 'stopped' : 'error', started, error: abort.signal.aborted ? undefined : e.message });
+        } finally {
+          if (speaking === abort) speaking = null;
+        }
+      }
+      if (req.method === 'POST' && url === '/v1/voice/stop') {
+        const was = !!speaking;
+        speaking?.abort();
+        return send(200, { stopped: was });
+      }
+      if (req.method === 'GET' && url === '/v1/voice/status') return send(200, { stt: stt.status(), speaking: !!speaking });
       if (url === '/v1/settings') {
         if (req.method === 'GET') return send(200, settings.get());
         if (req.method === 'POST') return send(200, settings.set(body));
@@ -180,6 +225,8 @@ export async function createArcService({
       fs.writeFileSync(path.join(dataDir, 'control.json'), JSON.stringify({ port, token: control, pid: process.pid }), { mode: 0o600 });
     },
     async close() {
+      speaking?.abort();
+      stt.close?.();
       google.close();
       server.closeAllConnections();
       await new Promise((r) => server.close(r));
