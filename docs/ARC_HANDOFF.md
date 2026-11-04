@@ -83,6 +83,15 @@ for compatibility even though the UI says ARC. Don't rename them.
 - Ignored and private: `.env.local`, `secrets/`, `.wrangler/` (local D1/auth),
   `work/` (Codex scratch, test logs, review screenshots), `outputs/` (review zips).
 - Develop on a branch; `master` is the integration line. Commit only when the owner asks.
+- **The live Windows startup companion runs `scripts/grove-startup.mjs` from this
+  working tree.** Whatever is checked out at sign-in becomes the live companion
+  for the deployed frontend. Never leave a broken branch checked out, and keep
+  `/recommend`, `/voice/*`, `/pair`, `/status` and `/startup/*` backward compatible.
+- The companion imports `lib/arc-contract.ts` directly through Node type stripping.
+  Keep that file dependency-free (type-only imports) so the companion can load it.
+- Timezone: Grove planner times are wall-clock minutes in `CoachContext.timezone`
+  (pinned to `Asia/Kolkata`). Convert external instants with `arcEventMinutes`,
+  `arcDayWindow` and `arcZoneInstant`; never append a fixed offset.
 - This backup has no runtime credentials, user database, installed dependencies,
   speech runtime/model weights or machine startup settings. On another machine,
   use Node 24 and `npm ci`; configure fresh LOCAL development secrets explicitly.
@@ -100,23 +109,30 @@ npx tsc --noEmit
 npm run test:arc
 npm run test:arc:phase2
 npm run test:arc:calendar
+npm run test:arc:hardening
 npm run test:local-ai
 npm run test:voice
+npm run test:briefing
+npm run test:startup
+npm run build
 ```
+
+`test:startup` uses an OS-assigned port and never touches 43177.
 
 Conditional:
 
-- `npm run test:startup` binds the real port 43177. Only run with the startup companion stopped (owner approval).
-- `npm run test:*:browser` needs a local HTTPS production preview plus installed Brave/Opera. They use disposable LOCAL D1 accounts; clean them up after.
+- `npm run bench:arc:qwen` uses the already-loaded real Qwen (no model loading).
+- `npm run test:*:browser` needs a local HTTPS preview on `https://localhost:3000`,
+  Brave/Opera and a Playwright module (`GROVE_PLAYWRIGHT_MODULE`; `playwright-core`
+  is enough, no browser download). The preview's auth base URL must be
+  `https://localhost:3000`; see `ARC_PHASE2_RELEASE.md` section 3. They use
+  disposable LOCAL D1 accounts and clean them up.
 - `npm run lint` has 20 pre-existing errors in vendored `components/ui/*`. Lint changed files only and add no new errors.
 
-## Release checklist (when the owner approves a deploy)
+## Release checklist
 
-1. All offline suites + browser suites pass on the exact commit.
-2. Record the current live Worker version as the rollback target.
-3. `npm run build` → owner runs or approves `npm run deploy`. No D1 migration is needed for Phase 2.
-4. Restart the companion (frontend and companion must match), then verify live: auth, planner, `/api/arc/context` 401 when signed out, one briefing, one approved action + Undo, all five themes, Clock.
-5. Update `ARC_STATUS.md` and README with the new version id.
+See [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md): evidence, owner-run checks,
+the release checklist, rollback, memory retention and configuration names.
 
 ## Doc index
 
@@ -125,3 +141,13 @@ Conditional:
 `LOCAL_AI.md` · `VOICE_ASSISTANT.md` / `VOICE_RELEASE.md` · `WINDOWS_STARTUP.md` /
 `STARTUP_REVIEW.md` · `UX_REVIEW.md` · `V1_1_REVIEW.md`.
 Backup scope/security and verification commands: `ARC_BACKUP.md`.
+Phase 2 release and rollback: `docs/ARC_PHASE2_RELEASE.md`.
+
+## Continue in a new session
+
+> Read CLAUDE.md, docs/ARC_HANDOFF.md, docs/ARC_STATUS.md and
+> docs/ARC_PHASE2_RELEASE.md. Work on arc/claude-handoff. Verify `git status -sb`
+> first. Phase 2 code is complete locally and not deployed; real Calendar OAuth is
+> paused. Do not deploy, migrate, run wrangler login, touch Google Cloud or edit
+> Windows startup without fresh explicit approval. Later-phase features (proactive
+> monitoring, ChatGPT import, wake word, tray app, mobile cloud AI) are not started.

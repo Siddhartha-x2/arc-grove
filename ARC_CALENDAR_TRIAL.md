@@ -55,6 +55,19 @@ races and the synthetic Windows DPAPI/private-storage round trip. Google token
 and event endpoints in those tests were fixtures; real personal token expiration
 and disconnection have not been tested yet.
 
+## Synthetic hardening (2026-11-04, Claude)
+
+Still fixtures only; the pause above is unchanged and Google Cloud was not opened.
+The connector now requests one local planner day through the IANA zone window
+plus Google's `timeZone` parameter, with no fixed `+05:30`. It retries 429/5xx at
+most twice, honouring Retry-After, and reports rate limits without assuming free
+time. `npm run test:arc:hardening` covers DST days (America/New_York), UTC and
+cross-zone offsets, midnight-crossing and all-day events, recurring/cancelled/
+transparent events, pagination and caps, offline handling, revoked tokens,
+disconnect stopping further reads and refreshes, account isolation, and
+prompt-injection text in event titles. **Real Google Calendar remains unverified**
+until an approved consent trial reads actual events.
+
 ## Required next step
 
 Leave Google setup unchanged. If the owner later explicitly resumes the trial,
