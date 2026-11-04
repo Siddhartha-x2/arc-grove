@@ -159,6 +159,7 @@ the release checklist, rollback, memory retention and configuration names.
 `LOCAL_AI.md` · `VOICE_ASSISTANT.md` / `VOICE_RELEASE.md` · `WINDOWS_STARTUP.md` /
 `STARTUP_REVIEW.md` · `UX_REVIEW.md` · `V1_1_REVIEW.md`.
 Backup scope/security and verification commands: `ARC_BACKUP.md`.
+Grove deploy plan (connector API + Connect ARC): `docs/GROVE_DEPLOY_PLAN.md`.
 Phase 2 release and rollback: `docs/ARC_PHASE2_RELEASE.md`.
 
 ## Continue in a new session
