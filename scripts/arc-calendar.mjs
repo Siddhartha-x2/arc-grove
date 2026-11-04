@@ -3,7 +3,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
-import { validArcCalendar, arcDate } from '../lib/arc-contract.ts';
+import {
+  validArcCalendar,
+  arcDate,
+  arcDayWindow,
+  ARC_PLANNER_ZONE,
+} from '../lib/arc-contract.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 export const CALENDAR_SCOPE =
   'https://www.googleapis.com/auth/calendar.events.readonly';
 const TOKEN = 'https://oauth2.googleapis.com/token',
@@ -136,6 +142,7 @@ export function createArcCalendar({
   store,
   fetchImpl = fetch,
   now = Date.now,
+  wait = (ms, signal) => delay(ms, undefined, { signal }),
 } = {}) {
   const pending = new Map(),
     cache = new Map(),
@@ -394,9 +401,9 @@ export function createArcCalendar({
       }
       return true;
     },
-    async events(account, date, signal) {
+    async events(account, date, signal, timeZone = ARC_PLANNER_ZONE) {
       const version = epoch(account);
-      if (!configured || !arcDate(date))
+      if (!configured || !arcDate(date) || timeZone !== ARC_PLANNER_ZONE)
         throw new Error(
           'Real Google Calendar is disabled. Select clearly labeled synthetic events or no external calendar.',
         );
@@ -408,10 +415,10 @@ export function createArcCalendar({
           'https://www.googleapis.com/calendar/v3/calendars/primary/events',
         );
         url.search = new URLSearchParams({
-          timeMin: date + 'T00:00:00+05:30',
-          timeMax: new Date(
-            Date.parse(date + 'T00:00:00+05:30') + 86400000,
-          ).toISOString(),
+          // One local planner day in its IANA zone (23/24/25 hours across DST).
+          timeMin: new Date(arcDayWindow(date, timeZone)[0]).toISOString(),
+          timeMax: new Date(arcDayWindow(date, timeZone)[1]).toISOString(),
+          timeZone,
           singleEvents: 'true',
           orderBy: 'startTime',
           maxResults: '96',
@@ -419,17 +426,39 @@ export function createArcCalendar({
             'items(id,summary,start,end,status,transparency),nextPageToken',
           ...(page ? { pageToken: page } : {}),
         }).toString();
-        let response = await request(url.toString(), {
-          headers: { Authorization: 'Bearer ' + c.accessToken },
-          signal,
-        });
-        if (response.status === 401) {
-          c = await credentials(account, signal, true);
-          response = await request(url.toString(), {
+        const read = () =>
+          request(url.toString(), {
             headers: { Authorization: 'Bearer ' + c.accessToken },
             signal,
           });
+        let response = await read();
+        if (response.status === 401) {
+          c = await credentials(account, signal, true);
+          response = await read();
         }
+        // Bounded retry for rate limits and transient Google errors; never unbounded.
+        for (
+          let retry = 0;
+          retry < 2 && [429, 500, 502, 503, 504].includes(response.status);
+          retry++
+        ) {
+          const after = Number(response.headers.get('retry-after'));
+          await wait(
+            Number.isFinite(after) && after > 0
+              ? Math.min(after * 1000, 4000)
+              : 500 * 2 ** retry,
+            signal,
+          );
+          if (version !== epoch(account))
+            throw new Error(
+              'Calendar was disconnected. Prepare a fresh briefing.',
+            );
+          response = await read();
+        }
+        if (response.status === 429)
+          throw new Error(
+            'Google Calendar is rate limiting requests. No free time was assumed; try again shortly.',
+          );
         if (!response.ok)
           throw new Error(
             'Calendar could not refresh. No free time was assumed.',

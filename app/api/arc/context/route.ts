@@ -5,7 +5,7 @@ import { validState } from '@/lib/validation';
 import { coachContext } from '@/lib/local-ai';
 import { signArcSnapshot, verifyArcSnapshot } from '@/lib/arc-proof';
 import { relevantArcMemory } from '@/lib/arc-memory';
-import { blocksFor } from '@/lib/planner';
+import { blocksFor, normalizeState } from '@/lib/planner';
 export const dynamic = 'force-dynamic';
 const json = (value: unknown, status = 200) =>
   Response.json(value, {
@@ -28,7 +28,8 @@ export async function GET(request: Request) {
       .first<{ data: string; revision: number }>();
     if (!row)
       return json({ error: 'Open Grove Home once before preparing ARC.' }, 409);
-    const state: unknown = JSON.parse(row.data);
+    // Same controlled ARC recovery as the planner read; nothing is written here.
+    const state: unknown = normalizeState(JSON.parse(row.data));
     if (!validState(state))
       return json({ error: 'Planner could not be validated.' }, 409);
     const capturedAt = Date.now();

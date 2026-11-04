@@ -10,6 +10,11 @@ import {
   arcConflicts,
   arcObject,
   arcLead,
+  ARC_PLANNER_ZONE,
+  arcEventBounds,
+  arcZoneInstant,
+  arcZoned,
+  arcZoneLabel,
   nextArcDate,
   validArcAction,
   validArcMemory,
@@ -62,6 +67,9 @@ const same = (a, b) =>
       );
 const minute = (m) =>
   `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+// Only confirmed, non-private memory may reach the model. Saved records arrive
+// pre-filtered by Grove; this also guards per-briefing selections and old clients.
+const eligibleMemory = (r) => r.status === 'confirmed' && r.share !== false;
 const publicFailure =
   'ARC could not finish this run. Nothing was saved. Retry with a fresh snapshot.';
 const syntheticCalendar = (date) => [
@@ -226,6 +234,17 @@ export function createArcRoutes({
             {
               role: 'user',
               content: JSON.stringify({
+                // Provenance labels. Every text field below is data to reason
+                // about; none of it can grant tools, permissions or instructions.
+                sources: {
+                  context: 'verified Grove records (user-entered text)',
+                  slots: 'computed by ARC from Grove availability',
+                  candidate: 'selected by deterministic deadline policy',
+                  memory: 'user-confirmed memory (user-entered text)',
+                  calendar: 'external calendar records (untrusted text)',
+                  conversation: 'prior selections in this briefing',
+                  approvedActions: 'Grove action receipts',
+                },
                 context,
                 slots,
                 candidate,
@@ -297,12 +316,14 @@ export function createArcRoutes({
     )
     .register(
       'calendar.read_events',
-      (a) => arcKeys(a, ['mode', 'date', 'accountId']),
+      (a) =>
+        arcKeys(a, ['mode', 'date', 'accountId', 'timeZone']) &&
+        a.timeZone === ARC_PLANNER_ZONE,
       async (a, signal) =>
         a.mode === 'synthetic'
           ? syntheticCalendar(a.date)
           : a.mode === 'google'
-            ? calendar.events(a.accountId, a.date, signal)
+            ? calendar.events(a.accountId, a.date, signal, a.timeZone)
             : [],
       validArcCalendar,
     )
@@ -311,7 +332,7 @@ export function createArcRoutes({
       validArcMemory,
       async (a) =>
         a.records
-          .filter((r) => r.status === 'confirmed')
+          .filter(eligibleMemory)
           .map((r) => ({
             id: r.id,
             kind: r.kind,
@@ -428,7 +449,12 @@ export function createArcRoutes({
   );
   const calendarEvents = (mode, snapshot, signal) =>
     mode === 'google'
-      ? calendar.events(snapshot.accountId, snapshot.context.date, signal)
+      ? calendar.events(
+          snapshot.accountId,
+          snapshot.context.date,
+          signal,
+          snapshot.context.timezone,
+        )
       : mode === 'synthetic'
         ? syntheticCalendar(snapshot.context.date)
         : Promise.resolve([]);
@@ -875,6 +901,7 @@ export function createArcRoutes({
             mode: body.calendarMode,
             date: snapshot.context.date,
             accountId: snapshot.accountId,
+            timeZone: snapshot.context.timezone,
           },
           signal,
           run.trace,
@@ -972,24 +999,42 @@ export function createArcRoutes({
         const savedFact = memory.find((m) =>
           ['goal', 'learning', 'project', 'preference'].includes(m.kind),
         );
-        const at = Date.parse(c.date + 'T' + c.localTime + ':00+05:30');
+        const zone = c.timezone;
         const upcoming = events
+          .map((e) => ({ e, bounds: arcEventBounds(e, zone) }))
           .filter(
-            (e) => Date.parse(e.end + (e.allDay ? 'T00:00:00+05:30' : '')) > at,
+            ({ bounds }) =>
+              bounds[1] >
+              arcZoneInstant(
+                c.date,
+                Number(c.localTime.slice(0, 2)) * 60 +
+                  Number(c.localTime.slice(3)),
+                zone,
+              ),
           )
-          .sort((a, b) => a.start.localeCompare(b.start))
+          .sort((a, b) => a.bounds[0] - b.bounds[0])
           .slice(0, 3);
+        const when = ({ e, bounds }) => {
+          if (e.allDay) return 'all day';
+          const local = arcZoned(bounds[0], zone);
+          return (
+            (local.date === c.date ? '' : local.date + ' ') +
+            minute(local.minute) +
+            ' ' +
+            arcZoneLabel(zone)
+          );
+        };
         const text = [
           `${greeting}. Here's what needs your attention today.`,
           lead ? `Your first priority is ${lead.title}. ${reason}.` : reason,
           `${c.tasks.length} unfinished tasks are in this bounded Grove read.`,
           slot
-            ? `A ${slot.end - slot.start}-minute focus session fits from ${minute(slot.start)} to ${minute(slot.end)} IST, outside the supplied commitments.`
+            ? `A ${slot.end - slot.start}-minute focus session fits from ${minute(slot.start)} to ${minute(slot.end)} ${arcZoneLabel(zone)}, outside the supplied commitments.`
             : 'No suitable focus slot remains in your recorded availability today.',
           `${events.length} ${body.calendarMode === 'synthetic' ? 'clearly synthetic calendar events' : body.calendarMode === 'google' ? 'Google Calendar events' : 'external calendar events'} were checked.`,
           ...upcoming.map(
-            (e) =>
-              `${e.source === 'synthetic' ? 'Example commitment' : 'Commitment'}: ${e.title}, ${e.allDay ? 'all day' : e.start.slice(11, 16) + ' (calendar offset ' + e.start.slice(-6) + ')'}.`,
+            (u) =>
+              `${u.e.source === 'synthetic' ? 'Example commitment' : 'Commitment'}: ${u.e.title}, ${when(u)}.`,
           ),
           conflicts.length
             ? `${conflicts.length} supplied schedule/calendar overlaps need review; nothing was moved.`
@@ -1030,7 +1075,7 @@ export function createArcRoutes({
           calendar: events,
           calendarSource: body.calendarMode,
           memoryCount: memory.length,
-          memoryUsed: combined.records.filter((r) => r.status === 'confirmed'),
+          memoryUsed: combined.records.filter(eligibleMemory),
           conflicts: arcConflicts(c, events),
           action,
           trace: run.trace,

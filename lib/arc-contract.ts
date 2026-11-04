@@ -288,6 +288,49 @@ export function validArcMemory(v: unknown, limit = 12): v is ArcMemory {
     )
   );
 }
+export type ArcState = { version: 1; actions: ArcReceipt[]; memory?: ArcMemory };
+export function validArcState(v: unknown): v is ArcState {
+  return (
+    arcKeys(v, [
+      'version',
+      'actions',
+      ...(arcObject(v) && Object.hasOwn(v, 'memory') ? ['memory'] : []),
+    ]) &&
+    v.version === 1 &&
+    validArcReceipts(v.actions) &&
+    (v.memory === undefined || validArcMemory(v.memory, 100))
+  );
+}
+// Controlled recovery for a damaged ARC subtree: keep every individually valid
+// receipt and memory record, drop only malformed or duplicate ones. Without this,
+// one corrupt record would make every later planner save fail validation.
+export function repairArcState(v: unknown): ArcState {
+  const o = arcObject(v) ? v : {};
+  const unique = <T extends { id?: unknown }>(items: T[]) => {
+    const seen = new Set<unknown>();
+    return items.filter((x) => !seen.has(x.id) && !!seen.add(x.id));
+  };
+  const actions = unique(
+    (Array.isArray(o.actions) ? o.actions : []).filter((r) =>
+      validArcReceipts([r]),
+    ) as ArcReceipt[],
+  ).slice(-100);
+  const records = unique(
+    (arcObject(o.memory) && Array.isArray(o.memory.records)
+      ? o.memory.records
+      : []
+    ).filter((r) =>
+      validArcMemory({ version: 1, records: [r] }, 1),
+    ) as ArcMemory['records'],
+  ).slice(-100);
+  return {
+    version: 1,
+    actions,
+    ...(o.memory !== undefined
+      ? { memory: { version: 1 as const, records } }
+      : {}),
+  };
+}
 export function validArcCalendar(v: unknown): v is ArcCalendarEvent[] {
   return (
     Array.isArray(v) &&
@@ -324,6 +367,90 @@ export const nextArcDate = (date: string) =>
   new Date(Date.parse(date + 'T12:00:00Z') + 86400000)
     .toISOString()
     .slice(0, 10);
+// Grove blocks are wall-clock minutes in the planner zone (CoachContext.timezone,
+// currently Asia/Kolkata). External instants are converted into that zone with
+// IANA rules instead of a fixed offset, so DST and other offsets stay correct.
+export const ARC_PLANNER_ZONE = 'Asia/Kolkata';
+const zoneFormats = new Map<string, Intl.DateTimeFormat>();
+function zoneParts(ms: number, timeZone: string) {
+  let format = zoneFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    zoneFormats.set(timeZone, format);
+  }
+  const p = Object.fromEntries(
+    format.formatToParts(ms).map((x) => [x.type, x.value]),
+  );
+  return {
+    date: `${p.year}-${p.month}-${p.day}`,
+    minute: Number(p.hour) * 60 + Number(p.minute),
+    utc: Date.UTC(
+      Number(p.year),
+      Number(p.month) - 1,
+      Number(p.day),
+      Number(p.hour),
+      Number(p.minute),
+      Number(p.second),
+    ),
+  };
+}
+export const arcZoned = (ms: number, timeZone = ARC_PLANNER_ZONE) => {
+  const { date, minute } = zoneParts(ms, timeZone);
+  return { date, minute };
+};
+// The instant of a local wall-clock minute on a planner date. A wall-clock time
+// skipped by a DST change moves forward by the gap (02:30 → 03:30), like
+// Temporal's "compatible" disambiguation; repeated times use the first instant.
+export function arcZoneInstant(
+  date: string,
+  minute: number,
+  timeZone = ARC_PLANNER_ZONE,
+) {
+  const guess = Date.parse(date + 'T00:00:00Z') + minute * 60000;
+  let t = guess - (zoneParts(guess, timeZone).utc - guess);
+  t = guess - (zoneParts(t, timeZone).utc - t);
+  const local = zoneParts(t, timeZone);
+  return local.date === date && local.minute >= minute ? t : t + 3600000;
+}
+export const arcZoneStart = (date: string, timeZone = ARC_PLANNER_ZONE) =>
+  arcZoneInstant(date, 0, timeZone);
+export const arcDayWindow = (date: string, timeZone = ARC_PLANNER_ZONE) =>
+  [arcZoneStart(date, timeZone), arcZoneStart(nextArcDate(date), timeZone)] as const;
+// Instant bounds of an event. All-day dates are local days; Google's end date is exclusive.
+export const arcEventBounds = (
+  e: ArcCalendarEvent,
+  timeZone = ARC_PLANNER_ZONE,
+) =>
+  e.allDay
+    ? ([arcZoneStart(e.start, timeZone), arcZoneStart(e.end, timeZone)] as const)
+    : ([Date.parse(e.start), Date.parse(e.end)] as const);
+// Wall-clock minutes [start, end) an event occupies on one planner date, or null.
+export function arcEventMinutes(
+  e: ArcCalendarEvent,
+  date: string,
+  timeZone = ARC_PLANNER_ZONE,
+): [number, number] | null {
+  const [w0, w1] = arcDayWindow(date, timeZone),
+    [s, t] = arcEventBounds(e, timeZone);
+  if (t <= w0 || s >= w1) return null;
+  const start = s <= w0 ? 0 : zoneParts(s, timeZone).minute;
+  let end = t >= w1 ? 1440 : zoneParts(t, timeZone).minute;
+  // A repeated wall-clock hour (DST fall-back) must not shrink or invert the block.
+  if (end <= start)
+    end = start + Math.ceil((Math.min(t, w1) - Math.max(s, w0)) / 60000);
+  return [start, Math.min(1440, end)];
+}
+export const arcZoneLabel = (timeZone = ARC_PLANNER_ZONE) =>
+  timeZone === 'Asia/Kolkata' ? 'IST' : timeZone;
 export const arcLead = (c: CoachContext) =>
   c.tasks.find((t) => t.id === c.priorities[0]?.taskId) ??
   [...c.tasks].sort(
@@ -332,8 +459,11 @@ export const arcLead = (c: CoachContext) =>
       { high: 0, medium: 1, low: 2 }[a.priority] -
         { high: 0, medium: 1, low: 2 }[b.priority],
   )[0];
-export function arcConflicts(c: CoachContext, events: ArcCalendarEvent[]) {
-  const midnight = Date.parse(c.date + 'T00:00:00+05:30');
+export function arcConflicts(
+  c: CoachContext,
+  events: ArcCalendarEvent[],
+  timeZone: string = c.timezone,
+) {
   const occupied = [
     ...c.schedule
       .filter((b) => b.date === c.date)
@@ -352,12 +482,9 @@ export function arcConflicts(c: CoachContext, events: ArcCalendarEvent[]) {
   return events
     .filter((e) => e.busy)
     .flatMap((e) => {
-      const start =
-        (Date.parse(e.start + (e.allDay ? 'T00:00:00+05:30' : '')) - midnight) /
-        60000;
-      const end =
-        (Date.parse(e.end + (e.allDay ? 'T00:00:00+05:30' : '')) - midnight) /
-        60000;
+      const minutes = arcEventMinutes(e, c.date, timeZone);
+      if (!minutes) return [];
+      const [start, end] = minutes;
       return occupied
         .filter((b) => b.start < end && b.end > start)
         .map((b) => ({ title: b.title, event: e.title }));
@@ -368,9 +495,9 @@ export function arcSlots(
   c: CoachContext,
   events: ArcCalendarEvent[],
   lighter = false,
+  timeZone: string = c.timezone,
 ) {
-  const midnight = Date.parse(c.date + 'T00:00:00+05:30'),
-    weekday = new Date(c.date + 'T12:00:00Z').getUTCDay();
+  const weekday = new Date(c.date + 'T12:00:00Z').getUTCDay();
   const current =
     Number(c.localTime.slice(0, 2)) * 60 + Number(c.localTime.slice(3));
   const busy: [number, number][] = c.schedule
@@ -383,13 +510,8 @@ export function arcSlots(
     }
   for (const e of events)
     if (e.busy) {
-      const start = Date.parse(e.start + (e.allDay ? 'T00:00:00+05:30' : '')),
-        end = Date.parse(e.end + (e.allDay ? 'T00:00:00+05:30' : ''));
-      if (end > midnight && start < midnight + 86400000)
-        busy.push([
-          Math.max(0, Math.floor((start - midnight) / 60000)),
-          Math.min(1440, Math.ceil((end - midnight) / 60000)),
-        ]);
+      const minutes = arcEventMinutes(e, c.date, timeZone);
+      if (minutes) busy.push(minutes);
     }
   const slots: { id: string; start: number; end: number }[] = [];
   const duration = Math.min(

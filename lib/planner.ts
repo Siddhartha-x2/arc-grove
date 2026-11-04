@@ -2,6 +2,7 @@ import { createAcademy, type Academy } from './academy';
 import type { Theme } from './theme';
 import type { PilotState } from './daily-pilot';
 import type { ArcReceipt, ArcMemory } from './arc-contract';
+import { validArcState, repairArcState } from './arc-contract';
 export type Routine = 'recovery' | 'exam';
 export type Block = {
   taskId?: string;
@@ -214,5 +215,11 @@ export function completeSession(
 }
 
 export function normalizeState(state: PlannerState): PlannerState {
-  return { ...state, academy: state.academy ?? createAcademy() };
+  return {
+    ...state,
+    academy: state.academy ?? createAcademy(),
+    ...(state.arc !== undefined && !validArcState(state.arc)
+      ? { arc: repairArcState(state.arc) }
+      : {}),
+  };
 }
