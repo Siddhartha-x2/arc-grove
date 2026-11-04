@@ -32,6 +32,10 @@ export function fixtureModel({ state = () => 'ready', pick = null } = {}) {
         return '';
       })();
       if (/plan (for )?today|what do i have today|brief me|my day/.test(t)) out.tool = 'briefing.today';
+      else if (/github|commits|coding project progress/.test(t)) Object.assign(out, { tool: 'github.recent_activity', target: (request.match(/[\w.-]+\/[\w.-]+/) ?? [''])[0] });
+      else if (t.startsWith('open ')) Object.assign(out, { tool: 'desktop.open_app', target: request.replace(/^open\s+/i, '') });
+      else if (/^(summari[sz]e|read) /.test(t)) Object.assign(out, { tool: 'files.summarize', target: request.replace(/^(summari[sz]e|read)\s+(my\s+)?/i, '') });
+      else if (/^find .*file/.test(t)) Object.assign(out, { tool: 'files.find', target: request.replace(/^find\s+(my\s+)?/i, '').replace(/\s*files?$/i, '') });
       else if (/^remember\b/.test(t)) {
         out.tool = 'memory.remember';
         out.memoryText = request.replace(/^remember( that)?\s*/i, '');
