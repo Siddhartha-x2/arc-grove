@@ -11,9 +11,11 @@ changes are authorized by this trial.
 - No Desktop OAuth client configuration was found in the inspected process/user
   environment or Grove private directory, and no standard downloaded Desktop
   client JSON was found. No saved Calendar DPAPI credentials were present.
-- The owner completed Google Cloud sign-in. Google now requires first-use
-  Terms of Service acceptance; the owner must personally review and accept it
-  before client setup can continue. No billing/free-trial enrollment is needed.
+- The owner completed Google Cloud sign-in and first-use Terms of Service.
+  The existing Cloud project was selected without creating another project.
+  Google now blocks Cloud access until the owner enables 2-step verification.
+  Account-security setup is handed to the owner. No billing/free-trial enrollment
+  is needed.
   **ARC's Calendar consent screen has not been generated or opened.**
 - No personal Google Calendar events have been requested or read. No Calendar
   event has been created, edited or deleted. No personal OAuth token was issued.
@@ -46,8 +48,8 @@ and disconnection have not been tested yet.
 
 ## Required next step
 
-The owner reviews/accepts Google Cloud's terms, then a Desktop OAuth client can
-be prepared. Only then can a fresh PKCE/state consent request be generated.
+The owner completes Google's required 2-step verification, then a Desktop OAuth
+client can be prepared. Only then can a fresh PKCE/state consent request be generated.
 Before that screen opens, explain that the sole scope is
 `https://www.googleapis.com/auth/calendar.events.readonly` (viewing events on
 calendars the account can access), while ARC initially reads only the primary
