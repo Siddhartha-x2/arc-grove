@@ -33,6 +33,8 @@ yourself: it never adds itself to Windows startup.
 
 ## The ARC window
 
+**Built with React 19, Tailwind 4, Vite and motion** (source in `arc-python/ui-app`, rebuilt with `npm run build`, output committed in `arc_agent/ui`). The orb is drawn on canvas with a 48-strand silk ribbon, and Inter is bundled locally (no font CDN).
+
 **Design (2026-11-05):** black and gold. It has:
 - a left nav: Chat, Memory, Actions, Integrations, Skills, Settings, plus an "ARC Online" status card
 - a greeting ("Good evening, <your name>", with the name set in Settings)

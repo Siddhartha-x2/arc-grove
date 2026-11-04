@@ -42,6 +42,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `voice/mic.py`, `voice/vad.py`, `voice/conversation.py` | live microphone (open only while listening), voice detection, hands-free conversation with opt-in "Hey Arc" |
 | `assistant/` | the Windows assistant: `python -m arc_agent.assistant` (tray, Ctrl+Alt+A, on-screen approvals); see `docs/ARC_VOICE_ASSISTANT.md` |
 | `migrate.py` | read-only memory migration dry run |
+| `ui-app/` | the window's source: React 19 + Tailwind 4 + Vite + motion, Inter bundled locally. `cd ui-app && npm install && npm run build` writes the built files to `arc_agent/ui/` (committed, so running ARC never needs npm) |
 | `ui/`, `ui_support.py` | ARC's window (tray → Open ARC window): orb, chat, approval cards, push-to-talk, Today/Connections/Memory/Settings; one-time sign-in and a live event feed |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |

@@ -48,12 +48,31 @@ WAKE_PROMPT = "Voice commands for an assistant named Arc."
 
 # Proposals a spoken "yes" may confirm: reversible, clearly described changes.
 # Everything else (deletions, removals) needs a visible confirmation.
-UI_DIR = Path(__file__).with_name("ui")
-UI_FILES = {"/ui": ("index.html", "text/html; charset=utf-8"), "/ui/": ("index.html", "text/html; charset=utf-8"),
-            "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"), "/ui/app.css": ("app.css", "text/css; charset=utf-8"),
-            "/ui/recorder.js": ("recorder.js", "text/javascript; charset=utf-8"), "/ui/icon.svg": ("icon.svg", "image/svg+xml")}
-UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+UI_DIR = Path(__file__).with_name("ui")  # built by arc-python/ui-app (React + Tailwind): `npm run build`
+UI_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+            ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png"}
+UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; "
           "media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
+def ui_file(path: str) -> tuple[Path, str] | None:
+    """Map /ui, /ui/ and /ui/<built file> to a file inside the built window; nothing else."""
+    if path in ("/ui", "/ui/"):
+        rel = "index.html"
+    elif path.startswith("/ui/"):
+        rel = path[4:]
+    else:
+        return None
+    import re as _re
+
+    if not _re.fullmatch(r"(assets/)?[A-Za-z0-9][A-Za-z0-9._-]{0,120}", rel) or ".." in rel:
+        return None
+    f = (UI_DIR / rel).resolve()
+    if UI_DIR.resolve() not in f.parents or not f.is_file() or f.suffix not in UI_TYPES:
+        return None
+    return f, UI_TYPES[f.suffix]
+
+
 # A window session may not shut ARC down, mint sign-in codes, or change credentials, connectors or lists.
 UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1/assistant/state"),
                 ("POST", "/v1/github/token"), ("DELETE", "/v1/github/token"),
@@ -304,9 +323,12 @@ class ArcService:
                 return self._role() is not None
 
             def _static(self, path: str) -> None:
-                name, ctype = UI_FILES[path]
+                found = ui_file(path)
+                if not found:
+                    return self._send(404, {"error": "Not found."})
+                f, ctype = found
                 try:
-                    data = (UI_DIR / name).read_bytes()
+                    data = f.read_bytes()
                 except OSError:
                     return self._send(404, {"error": "Not found."})
                 self.send_response(200)
@@ -342,7 +364,7 @@ class ArcService:
                     self.wfile.write(body)
                     return None
                 req_path = urlparse(self.path).path
-                if method == "GET" and req_path in UI_FILES:  # the window's own files: no secrets inside
+                if method == "GET" and (req_path in ("/ui", "/ui/") or req_path.startswith("/ui/")):  # the window's own built files
                     if not self._host_ok():
                         return self._send(403, {"error": "Not allowed."})
                     return self._static(req_path)

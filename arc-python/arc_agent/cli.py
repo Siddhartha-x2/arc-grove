@@ -4,6 +4,7 @@
   python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
+  python -m arc_agent.cli window   (open the ARC window, signed in with a one-time code)
   python -m arc_agent.cli apps | app-add <name> <path.exe> | app-remove <name>
   python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>
   python -m arc_agent.cli github-repos | github-add owner/name | github-remove owner/name
@@ -68,6 +69,22 @@ def main(argv: list[str] | None = None) -> int:
         out = call("POST", f"/v1/proposals/{args[1]}/{cmd}", {})
     elif cmd == "undo":
         out = call("POST", f"/v1/undo/{args[1]}", {})
+    elif cmd == "window":
+        # Same as the tray's "Open ARC window": a one-time code, never the control token, goes to the browser.
+        out = call("POST", "/v1/ui/code", {})
+        if out.get("code"):
+            import os
+            import subprocess
+
+            from .assistant.app import browser_for_app_window
+
+            url = f"{out['url']}#code={out['code']}"
+            browser = browser_for_app_window()
+            if browser:
+                subprocess.Popen([browser, f"--app={url}", "--window-size=1440,900"], shell=False, close_fds=True)
+            else:
+                os.startfile(url)  # type: ignore[attr-defined]
+            out = {"reply": "Opened the ARC window."}
     elif cmd == "status":
         out = call("GET", "/v1/status")
     elif cmd == "memory":

@@ -87,15 +87,20 @@ class UiServiceTests(unittest.TestCase):
         return {"Authorization": f"Bearer {token}", "Origin": self.origin, "Sec-Fetch-Site": "same-origin", **(extra or {})}
 
     def test_page_and_security_headers(self) -> None:
-        for path in ("/ui", "/ui/app.js", "/ui/app.css", "/ui/recorder.js", "/ui/icon.svg"):
+        _, _, page = req(self.port, "GET", "/ui")
+        built = re.findall(r'(?:src|href)="(/ui/[^"]+)"', page.decode())
+        self.assertTrue(any(b.endswith(".js") for b in built) and any(b.endswith(".css") for b in built), built)
+        for path in ["/ui", "/ui/", "/ui/recorder.js", "/ui/icon.svg", *built]:
             code, headers, body = req(self.port, "GET", path)
             self.assertEqual(code, 200, path)
             self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+            self.assertIn("font-src 'self'", headers["Content-Security-Policy"])
             self.assertEqual(headers["X-Frame-Options"], "DENY")
             self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
             self.assertNotIn(self.svc.control_token.encode(), body, "no secret in the page")
         self.assertEqual(req(self.port, "GET", "/ui", headers={"Host": "evil.example"})[0], 403, "DNS-rebinding hosts refused")
-        self.assertEqual(req(self.port, "GET", "/ui/../memory.sqlite3")[0], 403, "only the listed files are served")
+        for bad in ("/ui/../memory.sqlite3", "/ui/..%5Cmemory.sqlite3", "/ui/assets/../../service.py", "/ui/profile.json", "/ui/nope.exe"):
+            self.assertIn(req(self.port, "GET", bad)[0], (403, 404), bad)
 
     def test_sign_in_is_one_time_and_same_origin_only(self) -> None:
         self.assertEqual(req(self.port, "POST", "/v1/ui/code", {})[0], 403, "minting codes needs the control token")
@@ -164,12 +169,15 @@ class UiServiceTests(unittest.TestCase):
 
 class UiCodeHygieneTests(unittest.TestCase):
     def test_no_html_injection_or_remote_resources(self) -> None:
-        js = (UI / "app.js").read_text("utf-8")
-        self.assertNotRegex(js, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function")
+        src = UI.parents[1] / "ui-app" / "src"
+        for f in src.rglob("*.ts*"):
+            self.assertNotRegex(f.read_text("utf-8"), r"dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function", str(f))
         html = (UI / "index.html").read_text("utf-8")
         self.assertIsNone(re.search(r"(src|href)=\"https?://", html), "no remote scripts, styles or fonts")
-        self.assertNotIn("<script>", html, "no inline script (blocked by the CSP anyway)")
-        self.assertNotRegex((UI / "app.css").read_text("utf-8"), r"@import|url\(\s*['\"]?https?://")
+        self.assertNotRegex(html, r"<script>|<style", "no inline script or style (blocked by the CSP anyway)")
+        for css in (UI / "assets").glob("*.css"):
+            self.assertNotRegex(css.read_text("utf-8"), r"url\(\s*['\"]?https?://|@import\s+url", css.name)
+        self.assertTrue(list((UI / "assets").glob("*.woff2")), "fonts ship with ARC (no font CDN)")
 
 
 class OpenWindowTests(unittest.TestCase):
