@@ -1,6 +1,6 @@
 # Grove deploy plan: connector API and Connect ARC
 
-Prepared 2026-11-04 on `arc/claude-handoff` (head `612983d`). **Nothing here has
+Prepared 2026-11-04 on `arc/claude-handoff` (naming restored in the commit after `1713a6a`; use the branch head). **Nothing here has
 run.** Each step marked *(approval)* needs the owner's explicit go-ahead at the time.
 
 ## 1. What this deploy is
@@ -25,7 +25,7 @@ ARC itself is not deployed anywhere: it stays a local program (`arc/`) on your l
 | Planner API | Never sends connector keys to the browser; re-attaches them on save (one extra database read per save). |
 | Voice / startup | Startup lands on Home; one-click "Use Windows voice and play" when the browser blocks speech; better speech guards (`86efddc`). |
 | Local AI dialog | Opens on Advice; the retired ARC briefing tab and memory editor are gone. |
-| Naming | **Site and installed app become "ARC × Grove", and Local Coach is labelled "ARC"** (from `af62d0b`). See decision D1. |
+| Naming | Unchanged from production: "Grove — Your study space", Local Coach, "Talk to Grove" (D1 done). The only ARC wording is Settings → Connect ARC. |
 | Data handling | Corrupt ARC records are repaired on read, not left to block saves; ARC timezone helpers. |
 
 **What does not change (VERIFIED by diff):**
@@ -40,12 +40,9 @@ it serves the deployed site's Local Coach and voice routes unchanged.
 
 ## 2. Decisions needed before deploying
 
-**D1. Naming (recommended: revert to Grove-only naming).** The "ARC × Grove" title and
-the "ARC" label on Grove's built-in Local Coach predate the decision that Grove is an
-independent app. Recommended: restore "Grove" as the site and app name, and "Local
-Coach" for Grove's built-in assistant, keeping only Settings → Connect ARC. This is a
-small text-only change I can make and test first. Alternatively, ship the names as
-they are.
+**D1. Naming: done.** The owner chose Grove-only naming. The ARC branding of
+`af62d0b` is reverted, and the manifest, title, briefing and voice wording are
+identical to production `55e1fe4`. Grove mentions ARC only in Settings → Connect ARC.
 
 **D2. Branch to deploy.** Deploy from the exact commit on `arc/claude-handoff`
 after it's pushed to GitHub, so the deployed code exists off this laptop.
@@ -69,7 +66,10 @@ after it's pushed to GitHub, so the deployed code exists off this laptop.
 4. **Clean build:** run `npm run build` and confirm `dist/server/.dev.vars` contains no QA values (`grep -c localhost:3000 dist/server/.dev.vars` prints 0). `.dev.vars` is never uploaded, but build clean anyway.
 5. **Size:** the server bundle was ~645 KB gzipped on 2026-11-04, well within Worker limits.
 
-Status 2026-11-04 for `612983d`: steps 2–5 PASS, and step 1 still needs the push.
+Status 2026-11-04 after the naming revert: steps 2–5 PASS on the branch head. All 13
+offline suites and the build pass. Browser suites pass: UX, Local Coach, startup and
+live connector + Settings in Chrome; briefing and voice in Brave and Opera. Step 1
+still needs the push.
 The data-compatibility checks in section 6 also passed.
 
 ## 4. Deploy steps
