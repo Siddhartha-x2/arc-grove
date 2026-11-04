@@ -61,6 +61,17 @@ class AssistantConfig:
         tmp.replace(path)
 
 
+def browser_for_app_window() -> str | None:
+    """A Chromium browser that can open ARC as its own app window (no tabs or address bar)."""
+    pf, pf86, local = os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("LOCALAPPDATA", "")
+    for p in (os.path.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"), os.path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+              os.path.join(local, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"), os.path.join(pf, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+              os.path.join(pf, "Google", "Chrome", "Application", "chrome.exe"), os.path.join(local, "Google", "Chrome", "Application", "chrome.exe")):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
 def service_api(data_dir: Path) -> ArcApi | None:
     try:
         control = json.loads((data_dir / "control.json").read_text("utf-8"))
@@ -112,7 +123,8 @@ class Assistant:
             from .tray import Tray
 
             tray_factory = Tray
-        self.tray = tray_factory("ARC", self.menu, on_hotkey=self.hotkey, hotkey=self.config.hotkey, on_click=self.hotkey)
+        self.tray = tray_factory("ARC", self.menu, on_hotkey=self.hotkey, hotkey=self.config.hotkey, on_click=self.open_window)
+        self._watching = False
 
     # ---- lifecycle -----------------------------------------------------------
     def connect(self) -> bool:
@@ -121,6 +133,8 @@ class Assistant:
             self.show("Starting the ARC service...")
             self.api = start_service(self.data_dir)
             self.started_service = self.api is not None
+        if self.api:
+            self.api.source = "voice"
         if not self.api:
             self.tray.set_state("offline")
             self.tray.notify("ARC is not running", "Start it with: python -m arc_agent")
@@ -134,10 +148,31 @@ class Assistant:
             on_state=self._on_state, on_line=self.show, on_pending=self._on_pending,
         )
         self.conversation.start()
+        if not self._watching:
+            self._watching = True
+            threading.Thread(target=self._watch_events, daemon=True).start()
         return True
+
+    def _watch_events(self) -> None:
+        """A change approved or rejected in the ARC window ends the spoken question about it."""
+        after = 0
+        while self._watching and self.api:
+            try:
+                r = self.api._call("GET", f"/v1/events?after={after}&wait=20", None, "application/json")
+                after = max([after, r.get("last", after)] + [e["id"] for e in r.get("events", [])])
+                for e in r.get("events", []):
+                    c = self.conversation
+                    if e.get("type") == "decision" and c and c.pending and c.pending.get("id") == e.get("proposal_id"):
+                        c.pending = None
+                        self.show(f"(Decided in the ARC window: {e.get('reply', '')})")
+            except Exception:
+                time.sleep(3)
 
     def _on_state(self, state: str) -> None:
         self.tray.set_state(state, STATE_LABELS.get(state, state))
+        api = self.api
+        if api:  # let ARC's window show the assistant's state live
+            threading.Thread(target=lambda: api._json("POST", "/v1/assistant/state", {"state": state}), daemon=True).start()
 
     def _on_pending(self, proposal: dict) -> None:
         if not proposal.get("voice_ok", True):
@@ -149,6 +184,7 @@ class Assistant:
         self.shutdown()
 
     def shutdown(self) -> None:
+        self._watching = False
         if self.conversation:
             self.conversation.close()  # closes the microphone
             self.conversation = None
@@ -166,6 +202,20 @@ class Assistant:
             c.go_to_sleep()
         else:
             c.start_conversation()
+
+    def open_window(self) -> None:
+        """Open ARC's window, signed in with a one-time code (never a stored secret)."""
+        if not self.api:
+            return self.tray.notify("ARC is not running", "Use Restart ARC in the tray menu.")
+        r = self.api._json("POST", "/v1/ui/code")
+        if not r.get("code"):
+            return self.tray.notify("ARC window", r.get("error", "Could not open the ARC window."))
+        url = f"{r['url']}#code={r['code']}"
+        browser = browser_for_app_window()
+        if browser:
+            subprocess.Popen([browser, f"--app={url}", "--window-size=1180,820"], shell=False, close_fds=True)
+        else:
+            os.startfile(url)  # type: ignore[attr-defined]  # default browser
 
     def toggle_wake(self) -> None:
         self.config.wake_word = not self.config.wake_word
@@ -217,6 +267,7 @@ class Assistant:
         return [
             (f"ARC: {STATE_LABELS.get(state, state)}", None, {}),
             ("-", None, {}),
+            ("Open ARC window", self.open_window if self.api else None, {}),
             ("End conversation" if talking else f"Start conversation ({self.config.hotkey})", self.hotkey if c else None, {}),
             ("Listen for \u201cHey Arc\u201d", self.toggle_wake if c else None, {"checked": self.config.wake_word}),
             ("Mute microphone", self.toggle_mute if c else None, {"checked": bool(c and c.muted)}),

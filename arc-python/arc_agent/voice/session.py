@@ -26,8 +26,8 @@ class Api(Protocol):
 class ArcApi:
     """HTTP client for a running ARC service (control token from the ARC folder)."""
 
-    def __init__(self, port: int, token: str) -> None:
-        self.base, self.token = f"http://127.0.0.1:{port}", token
+    def __init__(self, port: int, token: str, source: str | None = None) -> None:
+        self.base, self.token, self.source = f"http://127.0.0.1:{port}", token, source
 
     def _call(self, method: str, path: str, body: bytes | None, content_type: str) -> dict[str, Any]:
         req = urllib.request.Request(self.base + path, body, {"Authorization": f"Bearer {self.token}", "Content-Type": content_type}, method=method)
@@ -46,7 +46,7 @@ class ArcApi:
         return self._call("POST", "/v1/voice/transcribe" + ("?purpose=wake" if wake else ""), wav, "audio/wav")
 
     def message(self, text: str, session_id: str | None = None) -> dict[str, Any]:
-        return self._json("POST", "/v1/message", {"text": text, "session_id": session_id})
+        return self._json("POST", "/v1/message", {"text": text, "session_id": session_id, **({"source": self.source} if self.source else {})})
 
     def speak(self, text: str, **voice: Any) -> dict[str, Any]:
         return self._json("POST", "/v1/voice/speak", {"text": text, **voice})

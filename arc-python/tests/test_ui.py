@@ -1,0 +1,192 @@
+"""ARC's window: the page and its security headers, one-time sign-in codes,
+window sessions accepted only from ARC's own origin, what a window session may
+not do, the live event feed, and opening the window from the assistant."""
+
+from __future__ import annotations
+
+import json
+import re
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from arc_agent.config import Settings
+from arc_agent.service import ArcService
+from arc_agent.ui_support import EventFeed, UiSessions
+
+from .fakes import SYNTHETIC_TASKS, TOKEN, FakeGrove, ScriptedModel, fixture_router, free_port
+
+UI = Path(__file__).resolve().parents[1] / "arc_agent" / "ui"
+
+
+def req(port: int, method: str, path: str, body=None, headers: dict | None = None):
+    data = json.dumps(body).encode() if body is not None else None
+    h = {"Content-Type": "application/json"} if data else {}
+    h.update(headers or {})
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data, h, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=30) as res:
+            raw = res.read()
+            return res.status, dict(res.headers), raw
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers or {}), e.read()
+
+
+class UiSupportTests(unittest.TestCase):
+    def test_codes_are_one_time_and_expire(self) -> None:
+        clock = [0.0]
+        s = UiSessions(now=lambda: clock[0])
+        code = s.new_code()
+        token = s.exchange(code)
+        self.assertTrue(token and s.valid(token))
+        self.assertIsNone(s.exchange(code), "a code works once")
+        late = s.new_code()
+        clock[0] += 61
+        self.assertIsNone(s.exchange(late), "codes expire after 60 s")
+        clock[0] += 12 * 3600
+        self.assertFalse(s.valid(token), "sessions expire")
+        self.assertFalse(s.valid("made-up"))
+
+    def test_feed_long_poll(self) -> None:
+        f = EventFeed()
+        first = f.publish("user", text="hi")
+        self.assertEqual([e["id"] for e in f.since(0)], [first])
+        threading.Timer(0.2, lambda: f.publish("arc", reply="hello")).start()
+        t = time.perf_counter()
+        got = f.since(first, wait=5)
+        self.assertEqual(got[0]["type"], "arc")
+        self.assertLess(time.perf_counter() - t, 3, "a waiting reader wakes on publish")
+        self.assertEqual(f.since(f.last_id, wait=0.1), [])
+
+
+class UiServiceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.grove = FakeGrove(SYNTHETIC_TASKS)
+        self.addCleanup(self.grove.close)
+        self.port = free_port()
+        self.svc = ArcService(Settings(data_dir=Path(tmp.name), port=self.port), model=ScriptedModel(fixture_router), protect_secrets=False)
+        self.svc.start()
+        self.addCleanup(self.svc.stop)
+        self.svc.connect_grove(self.grove.origin, TOKEN)
+        self.origin = f"http://127.0.0.1:{self.port}"
+        self.control = {"Authorization": f"Bearer {self.svc.control_token}"}
+
+    def window_token(self) -> str:
+        code = json.loads(req(self.port, "POST", "/v1/ui/code", {}, self.control)[2])["code"]
+        code_, _, raw = req(self.port, "POST", "/v1/ui/session", {"code": code}, {"Origin": self.origin, "Sec-Fetch-Site": "same-origin"})
+        self.assertEqual(code_, 200, raw)
+        return json.loads(raw)["token"]
+
+    def ui(self, token: str, extra: dict | None = None) -> dict:
+        return {"Authorization": f"Bearer {token}", "Origin": self.origin, "Sec-Fetch-Site": "same-origin", **(extra or {})}
+
+    def test_page_and_security_headers(self) -> None:
+        for path in ("/ui", "/ui/app.js", "/ui/app.css", "/ui/recorder.js", "/ui/icon.svg"):
+            code, headers, body = req(self.port, "GET", path)
+            self.assertEqual(code, 200, path)
+            self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+            self.assertEqual(headers["X-Frame-Options"], "DENY")
+            self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+            self.assertNotIn(self.svc.control_token.encode(), body, "no secret in the page")
+        self.assertEqual(req(self.port, "GET", "/ui", headers={"Host": "evil.example"})[0], 403, "DNS-rebinding hosts refused")
+        self.assertEqual(req(self.port, "GET", "/ui/../memory.sqlite3")[0], 403, "only the listed files are served")
+
+    def test_sign_in_is_one_time_and_same_origin_only(self) -> None:
+        self.assertEqual(req(self.port, "POST", "/v1/ui/code", {})[0], 403, "minting codes needs the control token")
+        code = json.loads(req(self.port, "POST", "/v1/ui/code", {}, self.control)[2])["code"]
+        self.assertEqual(req(self.port, "POST", "/v1/ui/session", {"code": code}, {"Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(req(self.port, "POST", "/v1/ui/session", {"code": code})[0], 403, "needs ARC's own Origin")
+        self.assertEqual(req(self.port, "POST", "/v1/ui/session", {"code": code}, {"Origin": self.origin})[0], 200)
+        self.assertEqual(req(self.port, "POST", "/v1/ui/session", {"code": code}, {"Origin": self.origin})[0], 403, "used codes are dead")
+
+    def test_window_session_scope(self) -> None:
+        tok = self.window_token()
+        self.assertEqual(req(self.port, "GET", "/v1/status", headers=self.ui(tok))[0], 200)
+        self.assertEqual(req(self.port, "GET", "/v1/status", headers={"Authorization": f"Bearer {tok}", "Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(req(self.port, "GET", "/v1/status", headers=self.ui(tok, {"Sec-Fetch-Site": "cross-site"}))[0], 403)
+        self.assertEqual(req(self.port, "GET", "/v1/status", headers={"Authorization": f"Bearer {self.svc.control_token}", "Origin": self.origin})[0], 403,
+                         "the control token never works from a browser")
+        for method, path, body in (("POST", "/v1/shutdown", {}), ("POST", "/v1/connectors/grove", {"base_url": "https://x", "token": "gv1.x"}),
+                                   ("DELETE", "/v1/connectors/grove", {}), ("POST", "/v1/github/token", {"token": "ghp_" + "a" * 36}),
+                                   ("POST", "/v1/folders", {"path": "C:\\"}), ("POST", "/v1/ui/code", {})):
+            self.assertEqual(req(self.port, method, path, body, self.ui(tok))[0], 403, path)
+        self.assertFalse(self.svc.shutdown_requested.is_set())
+        self.assertEqual(self.svc.connectors.status()["grove"]["state"], "connected")
+
+    def test_window_turn_events_and_approval(self) -> None:
+        tok = self.window_token()
+        last = json.loads(req(self.port, "GET", "/v1/events?after=0", headers=self.ui(tok))[2])["last"]
+        _, _, raw = req(self.port, "POST", "/v1/message", {"text": "set my java assignment priority to low", "client": "w1"}, self.ui(tok))
+        out = json.loads(raw)
+        self.assertIn("proposal", out)
+        events = json.loads(req(self.port, "GET", f"/v1/events?after={last}", headers=self.ui(tok))[2])["events"]
+        self.assertEqual([e["type"] for e in events], ["user", "arc"])
+        self.assertEqual((events[0]["source"], events[0]["client"]), ("window", "w1"))
+        self.assertEqual(events[1]["proposal"]["id"], out["proposal"]["id"])
+        _, _, raw = req(self.port, "POST", f"/v1/proposals/{out['proposal']['id']}/confirm", {}, self.ui(tok))
+        done = json.loads(raw)
+        self.assertEqual(self.grove.tasks[0]["priority"], "low", "approved in the window")
+        ev = json.loads(req(self.port, "GET", f"/v1/events?after={events[-1]['id']}", headers=self.ui(tok))[2])["events"]
+        self.assertEqual((ev[0]["type"], ev[0]["decision"], ev[0]["receipt_id"]), ("decision", "confirm", done["receipt_id"]))
+        _, _, raw = req(self.port, "POST", f"/v1/undo/{done['receipt_id']}", {}, self.ui(tok))
+        self.assertIn("Undone", json.loads(raw)["reply"])
+        self.assertEqual(self.grove.tasks[0]["priority"], "high")
+
+    def test_voice_source_is_reported(self) -> None:
+        last = self.svc.events.last_id
+        req(self.port, "POST", "/v1/message", {"text": "echo hi", "source": "voice"}, self.control)
+        self.assertEqual(self.svc.events.since(last)[0]["source"], "voice")
+
+
+class UiCodeHygieneTests(unittest.TestCase):
+    def test_no_html_injection_or_remote_resources(self) -> None:
+        js = (UI / "app.js").read_text("utf-8")
+        self.assertNotRegex(js, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function")
+        html = (UI / "index.html").read_text("utf-8")
+        self.assertIsNone(re.search(r"(src|href)=\"https?://", html), "no remote scripts, styles or fonts")
+        self.assertNotIn("<script>", html, "no inline script (blocked by the CSP anyway)")
+        self.assertNotRegex((UI / "app.css").read_text("utf-8"), r"@import|url\(\s*['\"]?https?://")
+
+
+class OpenWindowTests(unittest.TestCase):
+    def test_tray_opens_a_signed_in_window(self) -> None:
+        import os
+
+        from arc_agent.assistant import app as app_mod
+
+        from .test_assistant import FakeTray
+
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        port = free_port()
+        svc = ArcService(Settings(data_dir=d, port=port), model=ScriptedModel(), protect_secrets=False)
+        svc.start()
+        self.addCleanup(svc.stop)
+        opened: list[str] = []
+        a = app_mod.Assistant(d, source_factory=lambda: None, tray_factory=FakeTray, show=lambda s: None)
+        a.api = app_mod.service_api(d)
+        old_browser, old_start = app_mod.browser_for_app_window, getattr(os, "startfile", None)
+        app_mod.browser_for_app_window = lambda: None
+        os.startfile = opened.append  # type: ignore[attr-defined]
+        try:
+            a.open_window()
+        finally:
+            app_mod.browser_for_app_window = old_browser
+            if old_start:
+                os.startfile = old_start  # type: ignore[attr-defined]
+        self.assertEqual(len(opened), 1)
+        self.assertRegex(opened[0], rf"^http://127\.0\.0\.1:{port}/ui#code=[\w-]+$")
+        code = opened[0].split("#code=")[1]
+        status, _, _ = req(port, "POST", "/v1/ui/session", {"code": code}, {"Origin": f"http://127.0.0.1:{port}"})
+        self.assertEqual(status, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

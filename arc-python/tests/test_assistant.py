@@ -126,7 +126,8 @@ class AssistantFlowTests(unittest.TestCase):
         self.assertTrue(any("needs confirmation on screen" in line for line in lines), lines)
         self.assertEqual(len(grove.tasks), 3, "a spoken yes cannot delete")
         self.assertTrue(app.tray.notes and "approval" in app.tray.notes[0][0])
-        self.assertTrue(app.menu()[7][1], "Review pending change is enabled")
+        review = next(item for item in app.menu() if item[0].startswith("Review pending change"))
+        self.assertTrue(review[1], "Review pending change is enabled")
         app.review_pending()  # visible dialog approves
         self.assertIn("Delete Grove task", app.tray.dialog)
         self.assertEqual(len(grove.tasks), 2)

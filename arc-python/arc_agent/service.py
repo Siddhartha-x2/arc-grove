@@ -1,7 +1,9 @@
 """The ARC service: own process, data folder, identity, memory, credentials,
 tools, approvals and a loopback HTTP API. It needs neither Grove nor the Node
-companion. Clients authenticate with a local control token from the private
-ARC folder; any request with an Origin header (a browser) is refused."""
+companion. Local clients authenticate with the control token from the private
+ARC folder and send no Origin header. ARC's own window (/ui) uses a separate
+window session that is accepted only from ARC's own origin; every other
+browser origin is refused."""
 
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from .preferences import PreferenceStore
 from .scheduler import Job, Scheduler
 from .secrets import SecretStore
 from .sessions import SessionStore
+from .ui_support import EventFeed, UiSessions
 from .voice import MAX_WAV, SpeechToText, TextToSpeech, VoiceError
 from .voice.whisper import WhisperEngine
 from .voice.windows_speech import WindowsSpeech
@@ -45,6 +48,20 @@ WAKE_PROMPT = "Voice commands for an assistant named Arc."
 
 # Proposals a spoken "yes" may confirm: reversible, clearly described changes.
 # Everything else (deletions, removals) needs a visible confirmation.
+UI_DIR = Path(__file__).with_name("ui")
+UI_FILES = {"/ui": ("index.html", "text/html; charset=utf-8"), "/ui/": ("index.html", "text/html; charset=utf-8"),
+            "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"), "/ui/app.css": ("app.css", "text/css; charset=utf-8"),
+            "/ui/recorder.js": ("recorder.js", "text/javascript; charset=utf-8"), "/ui/icon.svg": ("icon.svg", "image/svg+xml")}
+UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
+          "media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+# A window session may not shut ARC down, mint sign-in codes, or change credentials, connectors or lists.
+UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1/assistant/state"),
+                ("POST", "/v1/github/token"), ("DELETE", "/v1/github/token"),
+                ("POST", "/v1/connectors/grove"), ("DELETE", "/v1/connectors/grove"),
+                ("POST", "/v1/connectors/google-calendar/connect"), ("DELETE", "/v1/connectors/google-calendar"),
+                ("POST", "/v1/apps"), ("DELETE", "/v1/apps"), ("POST", "/v1/folders"), ("DELETE", "/v1/folders"),
+                ("POST", "/v1/github/repos"), ("DELETE", "/v1/github/repos")}
+
 VOICE_CONFIRMABLE = frozenset({
     "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
     "grove.schedule_block", "memory.remember", "desktop.open_app",
@@ -98,6 +115,8 @@ class ArcService:
         self.shutdown_requested = threading.Event()  # set by POST /v1/shutdown (control token)
         self._speak_lock = threading.Lock()
         self.control_token = pysecrets.token_urlsafe(32)
+        self.ui_sessions = UiSessions()
+        self.events = EventFeed()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._load_grove()
@@ -159,6 +178,7 @@ class ArcService:
                 self._speaking.set()
             self._speaking = cancel
         started = {"v": False}
+        self.events.publish("speaking", on=True, text=text[:300])
         try:
             extra: dict[str, Any] = {}
             if isinstance(rate, int) and not isinstance(rate, bool):
@@ -170,6 +190,7 @@ class ArcService:
         except VoiceError as e:
             return {"state": "stopped"} if cancel.is_set() else {"state": "error", "started": started["v"], "error": str(e)}
         finally:
+            self.events.publish("speaking", on=False)
             with self._speak_lock:
                 if self._speaking is cancel:
                     self._speaking = None
@@ -203,7 +224,20 @@ class ArcService:
             def log_message(self, fmt: str, *args: Any) -> None:  # no request content in logs
                 log.debug("request %s", self.command)
 
+            def _drain(self) -> None:
+                """Read (and drop) an unread request body before answering, so Windows
+                doesn't reset the connection when ARC refuses a request early."""
+                if getattr(self, "_consumed", True):
+                    return
+                self._consumed = True
+                length = int(self.headers.get("Content-Length") or 0)
+                if 0 < length <= 1_000_000:
+                    self.rfile.read(length)
+                elif length > 1_000_000:
+                    self.close_connection = True
+
             def _send(self, code: int, value: Any) -> None:
+                self._drain()
                 body = json.dumps(value).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -212,12 +246,46 @@ class ArcService:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def _allowed(self) -> bool:
-                host_ok = self.headers.get("Host") in (f"127.0.0.1:{service.settings.port}", f"localhost:{service.settings.port}")
+            def _host_ok(self) -> bool:
+                return self.headers.get("Host") in (f"127.0.0.1:{service.settings.port}", f"localhost:{service.settings.port}")
+
+            def _same_origin(self) -> bool:
+                """Only ARC's own page; never another website (also checks Fetch Metadata)."""
+                origin = self.headers.get("Origin")
+                site = self.headers.get("Sec-Fetch-Site")
+                own = (f"http://127.0.0.1:{service.settings.port}", f"http://localhost:{service.settings.port}")
+                return (origin is None or origin in own) and site in (None, "same-origin")
+
+            def _role(self) -> str | None:
+                """'control' (local clients), 'ui' (ARC's window) or None."""
+                if not self._host_ok():
+                    return None
                 token = self.headers.get("Authorization", "")
-                return host_ok and not self.headers.get("Origin") and pysecrets.compare_digest(token, f"Bearer {service.control_token}")
+                if not self.headers.get("Origin") and pysecrets.compare_digest(token, f"Bearer {service.control_token}"):
+                    return "control"
+                if token.startswith("Bearer ") and self._same_origin() and service.ui_sessions.valid(token[7:]):
+                    return "ui"
+                return None
+
+            def _allowed(self) -> bool:
+                return self._role() is not None
+
+            def _static(self, path: str) -> None:
+                name, ctype = UI_FILES[path]
+                try:
+                    data = (UI_DIR / name).read_bytes()
+                except OSError:
+                    return self._send(404, {"error": "Not found."})
+                self.send_response(200)
+                for k, v in (("Content-Type", ctype), ("Cache-Control", "no-store"), ("Content-Security-Policy", UI_CSP),
+                             ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
+                             ("Cross-Origin-Opener-Policy", "same-origin"), ("Content-Length", str(len(data)))):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(data)
 
             def _body(self) -> dict[str, Any] | None:
+                self._consumed = True
                 length = int(self.headers.get("Content-Length") or 0)
                 if length > 20_000:
                     return None
@@ -228,6 +296,7 @@ class ArcService:
                 return data if isinstance(data, dict) else None
 
             def _route(self, method: str) -> None:
+                self._consumed = method not in ("POST", "DELETE")
                 # Google redirects the browser here: no control token, so the
                 # callback checks its own one-use state, PKCE, Host and peer.
                 if urlparse(self.path).path == CALLBACK_PATH:
@@ -239,14 +308,32 @@ class ArcService:
                     self.end_headers()
                     self.wfile.write(body)
                     return None
-                if not self._allowed():
+                req_path = urlparse(self.path).path
+                if method == "GET" and req_path in UI_FILES:  # the window's own files: no secrets inside
+                    if not self._host_ok():
+                        return self._send(403, {"error": "Not allowed."})
+                    return self._static(req_path)
+                if method == "POST" and req_path == "/v1/ui/session":  # swap a one-time code for a window session
+                    if not self._host_ok() or not self.headers.get("Origin") or not self._same_origin():
+                        return self._send(403, {"error": "Not allowed."})
+                    body = self._body() or {}
+                    token = service.ui_sessions.exchange(str(body.get("code", "")))
+                    if not token:
+                        return self._send(403, {"error": "This sign-in link expired. Open ARC again from the tray."})
+                    return self._send(200, {"token": token})
+                role = self._role()
+                if role is None:
                     return self._send(403, {"error": "Not allowed."})
+                if role == "ui" and (method, req_path) in UI_FORBIDDEN:
+                    return self._send(403, {"error": "Do that from the ARC tray or command line."})
                 # Push-to-talk audio arrives as WAV bytes and is transcribed in memory only.
                 if method == "POST" and urlparse(self.path).path == "/v1/voice/transcribe":
                     length = int(self.headers.get("Content-Length") or 0)
                     if length > MAX_WAV:
+                        self._consumed = True
                         self.close_connection = True
                         return self._send(413, {"error": "Recordings are limited to 30 seconds."})
+                    self._consumed = True
                     wav = self.rfile.read(length)
                     try:
                         wake = "purpose=wake" in (urlparse(self.path).query or "")
@@ -267,10 +354,28 @@ class ArcService:
                     if method == "GET" and path == "/v1/status":
                         return self._send(200, service.status())
                     if method == "POST" and path == "/v1/message":
-                        out = service.agent.handle(str(body.get("text", "")), body.get("session_id"))
+                        text = str(body.get("text", ""))
+                        source = body.get("source") if body.get("source") in ("voice", "window", "cli") else ("window" if role == "ui" else "cli")
+                        client = str(body.get("client", ""))[:40]
+                        service.events.publish("user", text=text[:2000], source=source, client=client)
+                        out = service.agent.handle(text, body.get("session_id"))
                         if out.get("proposal"):
                             out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
+                        service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client)
                         return self._send(200, out)
+                    if method == "GET" and path == "/v1/events":
+                        q = parse_qs(url.query)
+                        after = int((q.get("after") or ["0"])[0] or 0)
+                        wait = float((q.get("wait") or ["0"])[0] or 0)
+                        return self._send(200, {"events": service.events.since(after, wait), "last": service.events.last_id})
+                    if method == "POST" and path == "/v1/ui/code":
+                        return self._send(200, {"code": service.ui_sessions.new_code(), "url": f"http://127.0.0.1:{service.settings.port}/ui"})
+                    if method == "POST" and path == "/v1/assistant/state":
+                        service.events.publish("state", state=str(body.get("state", ""))[:20], source="assistant")
+                        return self._send(200, {"ok": True})
+                    if method == "GET" and path == "/v1/voice/voices":
+                        voices = getattr(service.tts, "voices", None)
+                        return self._send(200, {"voices": voices() if callable(voices) else []})
                     parts = path.strip("/").split("/")
                     if method == "POST" and len(parts) == 4 and parts[:2] == ["v1", "proposals"] and parts[3] in ("confirm", "reject"):
                         q = service.approvals
@@ -279,9 +384,14 @@ class ArcService:
                             if p and p.tool not in VOICE_CONFIRMABLE:
                                 q.audit("voice_confirm_refused", proposal=p.id, tool=p.tool)
                                 return self._send(200, {"reply": "That change needs confirmation on screen, in the ARC tray menu. Nothing was changed.", "needs_visible": True})
-                        return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
+                        out = q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2])
+                        service.events.publish("decision", proposal_id=parts[2], decision=parts[3], reply=out.get("reply", ""),
+                                               receipt_id=out.get("receipt_id"), failed=bool(out.get("failed")), via=body.get("via") or role)
+                        return self._send(200, out)
                     if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
-                        return self._send(200, service.agent.undo(parts[2]))
+                        out = service.agent.undo(parts[2])
+                        service.events.publish("undo", receipt_id=parts[2], reply=out.get("reply", ""), failed=bool(out.get("failed")))
+                        return self._send(200, out)
                     if method == "POST" and path == "/v1/voice/speak":
                         return self._send(200, service.speak(body.get("text", ""), body.get("volume", 0.9), body.get("rate"), body.get("voice")))
                     if method == "POST" and path == "/v1/shutdown":
@@ -358,6 +468,7 @@ class ArcService:
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
     def stop(self) -> None:
+        self.ui_sessions.end_all()
         self.stop_speaking()
         self.scheduler.stop()
         self.google.close()

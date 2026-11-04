@@ -31,6 +31,38 @@ yourself: it never adds itself to Windows startup.
   Restart ARC after editing.
 - **Push-to-talk console** (the earlier P5 client): `python -m arc_agent.voice_client`.
 
+## The ARC window
+
+**Open ARC window** in the tray (or a left-click on the icon) opens ARC's own window, an app-style window in
+Edge, Brave or Chrome served by ARC on 127.0.0.1. It needs no Grove and no internet.
+
+- **Orb:** shows ARC's state live: ready, listening, hearing you, thinking, speaking, muted. It reacts to your
+  voice level while you talk, and steps back into a compact header once a conversation starts.
+- **Chat:** typed and spoken turns, including turns from the hands-free assistant (marked "spoken"). The
+  conversation from this ARC run is restored when the window reloads.
+- **Approval cards:** what will change, before → after, with **Approve**, **Reject** and, once applied, **Undo**.
+  Approving here counts as the visible confirmation deletions need. A change approved in the window also
+  ends the spoken question about it.
+- **Talk:** hold the orb, the mic button or **Space**. **Esc** stops speaking, **Ctrl+K** focuses the box. Replies
+  can be spoken with ARC's Windows voice (toggle in the top bar).
+- **Side panel:**
+  - Today: Brief me, and changes waiting for you.
+  - Connections: the model and each app's status.
+  - Memory: browse and forget.
+  - Settings: voice, speed, time zone, day hours, focus length, daily briefing.
+
+**Security:**
+- **Sign-in:** the tray asks ARC for a one-time code (valid 60 s, single use) and opens `…/ui#code=…`. The page
+  exchanges the code for a window session kept only in memory, then removes the code from the address bar.
+- **Origin rules:** window sessions are accepted only from ARC's own origin, also checked with Fetch Metadata.
+  Every other website stays refused, and the control token never works from a browser.
+- **Window limits:** a window session can't shut ARC down, mint codes, or change keys, connectors, folders,
+  apps or repositories. Those stay in the tray and the command line.
+- **Page:** served with a strict Content-Security-Policy (no inline or remote scripts, styles or fonts), no
+  framing and `nosniff`. All text from ARC, Grove or memory is inserted as text, never as HTML.
+- **Microphone:** in-window push-to-talk uses the browser's microphone permission, and only while you hold to
+  talk.
+
 ## How it works
 
 1. **Microphone** (`voice/mic.py`): Windows winmm through ctypes. The device is open only while ARC is listening:

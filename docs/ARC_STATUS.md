@@ -56,6 +56,33 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## ARC window (2026-11-05)
+
+ARC now has its own window, opened from the tray. It shows a live state orb and a chat that includes spoken
+turns, approval cards with Approve, Reject and Undo, and push-to-talk (hold Space). The side panel covers Today,
+Connections, Memory and Settings. Sign-in uses a one-time code, sessions are accepted only from ARC's own
+origin, the page has a strict CSP, and text is never inserted as HTML. See
+[ARC_VOICE_ASSISTANT.md](ARC_VOICE_ASSISTANT.md#the-arc-window).
+
+VERIFIED 2026-11-05:
+- **`npm run test:arc:python`:** 122 pass, 13 opt-in skipped. This includes 9 window tests: security headers,
+  one-time codes, same-origin sessions, the forbidden routes, the live feed, approve and undo through the window,
+  and the tray opening a signed-in window.
+- **In the built-in browser** against a demo ARC (fake Grove, silent speech):
+  - sign-in and code removal
+  - a chip and a typed request
+  - an approval card → Approve → Done with Undo
+  - the side-panel pending list
+  - all four tabs
+  - a spoken turn and the assistant state arriving live
+  - reload restoring the conversation
+  - phone width with no sideways scroll
+- **Fixed along the way:**
+  - The orb's state colors are now set on the page root, so every element agrees.
+  - ARC now drains unread request bodies, which removes a Windows connection-reset flake on early 403s.
+
+Not verified: the in-window microphone with a real voice (it needs your browser's permission).
+
 ## Windows voice assistant milestone (2026-11-05)
 
 Details are in [ARC_VOICE_ASSISTANT.md](ARC_VOICE_ASSISTANT.md). `python -m arc_agent.assistant` runs:
