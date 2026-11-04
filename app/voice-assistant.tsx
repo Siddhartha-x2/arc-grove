@@ -51,7 +51,7 @@ export default function VoiceAssistant({
 }) {
   const [input, setInput] = useState(''),
     [reply, setReply] = useState(
-      "Hi, I'm ARC. Ask about your day, or tell me what you want to do. Changes are always reviewed first.",
+      'Ask about your day, or tell me what you want to do. Changes are always reviewed first.',
     ),
     [pending, setPending] = useState<VoiceProposal>(),
     [activeTask, setActiveTask] = useState({ id: '', until: 0 }),
@@ -247,7 +247,7 @@ export default function VoiceAssistant({
     const token = localToken();
     if (!token) {
       answer(
-        `${result.reply} ARC’s local model is disconnected. The usual ARC priorities and reviewed planner still work.`,
+        `${result.reply} Local AI is disconnected. The usual DailyPilot priorities and reviewed planner still work.`,
       );
       return;
     }
@@ -323,7 +323,7 @@ export default function VoiceAssistant({
       if (id === generation.current) {
         setPending(undefined);
         setError(
-          `ARC’s local model is unavailable or returned unusable advice. ${error instanceof Error ? error.message : 'Try again.'} Nothing changed. You can still ask for your highest-priority task or review a plan.`,
+          `Local AI is unavailable or returned unusable advice. ${error instanceof Error ? error.message : 'Try again.'} Nothing changed. You can still ask for your highest-priority task or review a plan.`,
         );
       }
     } finally {
@@ -493,11 +493,11 @@ export default function VoiceAssistant({
     }
   };
   return (
-    <section className="voice-assistant" aria-label="ARC voice assistant">
+    <section className="voice-assistant" aria-label="Grove voice assistant">
       <div className="voice-heading">
         <div>
-          <p className="eyebrow">ARC · YOUR PERSONAL AGENT</p>
-          <h3>Talk to ARC.</h3>
+          <p className="eyebrow">YOUR DAY, IN A CONVERSATION</p>
+          <h3>Talk it through.</h3>
         </div>
         <Mic size={22} aria-hidden="true" />
       </div>
@@ -594,7 +594,7 @@ export default function VoiceAssistant({
           value={input}
           maxLength={300}
           rows={2}
-          placeholder="Hey Arc, what should I work on first?"
+          placeholder="What should I work on first?"
           disabled={busy || disabled}
           onChange={(event) => setInput(event.target.value)}
         />

@@ -187,13 +187,13 @@ try {
   await page.waitForURL('**/?pilot=1');
   await page
     .getByText(
-      'ARC is waiting for LM Studio or Qwen. Your normal priorities are ready.',
+      'Local Coach is waiting for LM Studio or Qwen. Your normal priorities are ready.',
       { exact: true },
     )
     .waitFor();
   modelMode = 'real';
   await page
-    .getByText('ARC was ready at its last check.', { exact: true })
+    .getByText('Local Coach was ready at its last check.', { exact: true })
     .waitFor({ timeout: 25000 });
   assert(statusCalls >= 2);
   assert.equal(inference, 0);
@@ -223,16 +223,10 @@ try {
   });
   companion.server.closeAllConnections();
   await new Promise((resolve) => companion.server.close(resolve));
-  await page.getByRole('button', { name: 'ARC', exact: true }).click();
-  // Since ARC Phase 1 the dialog opens on Briefing; Advice is one tab over.
+  await page.getByRole('button', { name: 'Local Coach', exact: true }).click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Advice & connection', exact: true })
-    .first()
-    .click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Ask ARC', exact: true })
+    .getByRole('button', { name: 'Ask local Coach', exact: true })
     .click();
   await page
     .getByRole('dialog')
@@ -256,7 +250,7 @@ try {
       fresh.code,
   );
   await page
-    .getByText('ARC was ready at its last check.', { exact: true })
+    .getByText('Local Coach was ready at its last check.', { exact: true })
     .waitFor();
   assert.equal(inference, 0);
   assert.equal(writes, 0);

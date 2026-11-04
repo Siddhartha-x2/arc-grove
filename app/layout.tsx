@@ -26,11 +26,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'ARC × Grove — Your agent and workspace',
+  title: 'Grove — Your study space',
   manifest: '/manifest.webmanifest',
   icons: { icon: '/favicon.svg' },
   description:
-    'Meet ARC, your personal agent, in Grove: your visual workspace for tasks, planning, focus and progress.',
+    'Plan your study day with your live clock, tasks, focus sessions, and room to recharge.',
 };
 
 export default function RootLayout({
