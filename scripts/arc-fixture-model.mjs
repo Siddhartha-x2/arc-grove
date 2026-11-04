@@ -1,6 +1,7 @@
 // Deterministic stand-in for Qwen in ARC tests: it honours the same contract
 // (router JSON constrained to the supplied tool enum, or a short chat reply).
-export function fixtureModel({ state = () => 'ready' } = {}) {
+// pick(candidates, memory) lets a test choose the briefing's next task.
+export function fixtureModel({ state = () => 'ready', pick = null } = {}) {
   const calls = [];
   return {
     calls,
@@ -12,6 +13,11 @@ export function fixtureModel({ state = () => 'ready' } = {}) {
         throw Object.assign(new Error('model down'), { code: 'model_' + state() });
       calls.push(messages);
       if (!schema) return 'Fixture ARC reply.';
+      if (schema.properties.taskId && !schema.properties.tool) {
+        const input = JSON.parse(messages[1].content);
+        const ids = schema.properties.taskId.enum;
+        return { taskId: pick ? pick(input.candidates, input.confirmedMemory) : ids[0] };
+      }
       const { request } = JSON.parse(messages[1].content);
       const t = request.toLowerCase();
       const date = (request.match(/\d{4}-\d{2}-\d{2}/) ?? [''])[0];
@@ -25,7 +31,8 @@ export function fixtureModel({ state = () => 'ready' } = {}) {
         if (pm) return `${String((Number(pm[1]) % 12) + (pm[2] === 'pm' ? 12 : 0)).padStart(2, '0')}:00`;
         return '';
       })();
-      if (/^remember\b/.test(t)) {
+      if (/plan (for )?today|what do i have today|brief me|my day/.test(t)) out.tool = 'briefing.today';
+      else if (/^remember\b/.test(t)) {
         out.tool = 'memory.remember';
         out.memoryText = request.replace(/^remember( that)?\s*/i, '');
         out.memoryKind = /prefer/.test(t) ? 'preference' : 'goal';

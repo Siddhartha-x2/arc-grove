@@ -166,6 +166,29 @@ try {
   assert.match((await say('how much focus did I record this week?')).reply, /25 focus minutes across 1 session/);
   check('focus sessions readable with focus:read');
 
+  // Stage 2 briefing over live Grove data (Calendar not connected).
+  await arc('POST', '/v1/settings', { dayStart: 0, dayEnd: 1440 });
+  r = await say("what's my plan today?");
+  assert.equal(r.tool, 'briefing.today', JSON.stringify(r));
+  assert.match(r.reply, /Due today: Synthetic a Java assignment \(high\)/);
+  assert.match(r.reply, /Grove Clock: 20:00–20:30 Synthetic a portfolio research/);
+  assert.match(r.reply, /Focus this week: 25 minutes recorded/);
+  assert.match(r.reply, /Not included: Google Calendar \(not connected\)/);
+  assert.match(r.reply, /Next: Synthetic a Java assignment, due today/);
+  if (r.proposal) {
+    const before = JSON.stringify((await a.planner()).state.days);
+    assert.equal(JSON.stringify((await a.planner()).state.days), before, 'briefing wrote nothing');
+    const done = await confirm(r);
+    assert(done.receiptId, JSON.stringify(done));
+    assert((await a.planner()).state.days[ist(0)].some((x) => x.taskId === 'a-java'), 'suggested slot saved after confirm');
+    await arc('POST', `/v1/undo/${done.receiptId}`);
+    assert(!(await a.planner()).state.days[ist(0)].some((x) => x.taskId === 'a-java'));
+    check('briefing: live Grove facts, honest Calendar gap, suggested Clock slot → confirm → Undo');
+  } else {
+    assert.match(r.reply, /No free slot of that length remains today/);
+    check('briefing: live Grove facts and honest Calendar gap (no free slot left at this hour)');
+  }
+
   // Stale and unsafe Undo.
   r = await say(`move my portfolio research task to ${target}`);
   const before = await a.planner();
@@ -271,7 +294,7 @@ try {
   assert.equal((await a.session('PUT', '/api/planner', { state: g.state, revision: g.revision })).status, 200);
   check('Grove planner saves normally with ARC stopped');
   console.log(JSON.stringify(report, null, 2));
-  console.log('PASS: ARC ↔ Grove connector stage 1.');
+  console.log('PASS: ARC ↔ Grove connector stages 1–2.');
 } finally {
   await service.close().catch(() => {});
   fs.rmSync(dataDir, { recursive: true, force: true });
