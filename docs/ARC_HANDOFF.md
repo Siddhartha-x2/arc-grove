@@ -182,6 +182,6 @@ Phase 2 release and rollback: `docs/ARC_PHASE2_RELEASE.md`.
 > docs/ARC_STATUS.md and docs/ARC_PYTHON_MIGRATION.md. ARC is a standalone agent
 > (Python core in `arc-python/`, Node `arc/` until cutover); Grove is one connector.
 > Work on arc/claude-handoff and verify `git status -sb` first. Continue the Python
-> migration (next: stage P5, voice in Python behind `voice.py`; push-to-talk only). Do not deploy, migrate, run wrangler
+> migration (next: stage P6, the real memory migration, which needs the owner's approval for each step, then P7 cutover). Do not deploy, migrate, run wrangler
 > login, touch Google Cloud, edit Windows startup, enable background microphone
 > listening or create repositories without fresh explicit approval.

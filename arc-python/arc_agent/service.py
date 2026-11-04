@@ -33,6 +33,9 @@ from .preferences import PreferenceStore
 from .scheduler import Job, Scheduler
 from .secrets import SecretStore
 from .sessions import SessionStore
+from .voice import MAX_WAV, SpeechToText, TextToSpeech, VoiceError
+from .voice.whisper import WhisperEngine
+from .voice.windows_speech import WindowsSpeech
 
 log = logging.getLogger("arc")
 
@@ -48,6 +51,8 @@ class ArcService:
         calendar_reader: Callable[[str, str], list[dict[str, Any]]] | None = None,
         desktop_options: dict[str, Any] | None = None,
         github_transport: Transport = default_transport,
+        stt: SpeechToText | None = None,
+        tts: TextToSpeech | None = None,
     ) -> None:
         self.settings = settings
         settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -75,6 +80,11 @@ class ArcService:
         # Daily briefing at the time set in preferences (off by default). It only reads.
         self.scheduler = Scheduler(settings.data_dir, lambda: self.prefs.get().time_zone, now)
         self.scheduler.register(Job("briefing", lambda: self.prefs.get().briefing_time, self._scheduled_briefing))
+        # Push-to-talk voice: local whisper.cpp in, Windows voices out. No listening here.
+        self.stt: SpeechToText = stt or WhisperEngine()
+        self.tts: TextToSpeech = tts or WindowsSpeech()
+        self._speaking: threading.Event | None = None
+        self._speak_lock = threading.Lock()
         self.control_token = pysecrets.token_urlsafe(32)
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -125,6 +135,34 @@ class ArcService:
         suffix = " I can add it to your Grove Clock: confirm or reject."
         reply = r.get("reply", "")
         return reply[: -len(suffix)] + " Ask “what's my plan today?” to schedule it." if reply.endswith(suffix) else reply
+
+    def speak(self, text: str, volume: float = 0.9) -> dict[str, Any]:
+        """One spoken reply at a time; a new one or /v1/voice/stop interrupts it."""
+        text = str(text or "").strip()[:1600]
+        if not text:
+            raise ValueError("Nothing to say.")
+        cancel = threading.Event()
+        with self._speak_lock:
+            if self._speaking:
+                self._speaking.set()
+            self._speaking = cancel
+        started = {"v": False}
+        try:
+            self.tts.speak(text, max(0.0, min(1.0, float(volume))), cancel, lambda e: started.update(v=started["v"] or e == "started"))
+            return {"state": "completed"}
+        except VoiceError as e:
+            return {"state": "stopped"} if cancel.is_set() else {"state": "error", "started": started["v"], "error": str(e)}
+        finally:
+            with self._speak_lock:
+                if self._speaking is cancel:
+                    self._speaking = None
+
+    def stop_speaking(self) -> dict[str, bool]:
+        with self._speak_lock:
+            was = self._speaking is not None
+            if self._speaking:
+                self._speaking.set()
+        return {"stopped": was}
 
     def status(self) -> dict[str, Any]:
         st = self.model.status()
@@ -186,6 +224,17 @@ class ArcService:
                     return None
                 if not self._allowed():
                     return self._send(403, {"error": "Not allowed."})
+                # Push-to-talk audio arrives as WAV bytes and is transcribed in memory only.
+                if method == "POST" and urlparse(self.path).path == "/v1/voice/transcribe":
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length > MAX_WAV:
+                        self.close_connection = True
+                        return self._send(413, {"error": "Recordings are limited to 30 seconds."})
+                    wav = self.rfile.read(length)
+                    try:
+                        return self._send(200, service.stt.transcribe(wav, threading.Event()))
+                    except VoiceError as e:
+                        return self._send(400, {"error": str(e)})
                 body = self._body() if method in ("POST", "DELETE") else {}
                 if body is None:
                     return self._send(400, {"error": "Send a JSON object under 20 KB."})
@@ -204,6 +253,12 @@ class ArcService:
                         return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
                     if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
                         return self._send(200, service.agent.undo(parts[2]))
+                    if method == "POST" and path == "/v1/voice/speak":
+                        return self._send(200, service.speak(body.get("text", ""), body.get("volume", 0.9)))
+                    if method == "POST" and path == "/v1/voice/stop":
+                        return self._send(200, service.stop_speaking())
+                    if method == "GET" and path == "/v1/voice/status":
+                        return self._send(200, {"stt": service.stt.status(), "speaking": service._speaking is not None, "tts": bool(getattr(service.tts, "supported", False))})
                     if method == "GET" and path == "/v1/notifications":
                         after = (parse_qs(url.query).get("after") or [None])[0]
                         return self._send(200, {"notifications": service.scheduler.notifications(after), "briefing": service.scheduler.receipt("briefing")})
@@ -271,6 +326,7 @@ class ArcService:
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
     def stop(self) -> None:
+        self.stop_speaking()
         self.scheduler.stop()
         self.google.close()
         if self._server:

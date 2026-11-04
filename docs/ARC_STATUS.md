@@ -56,6 +56,27 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python ARC, stage P5: push-to-talk voice (2026-11-05)
+
+Python ARC now has its own voice. You start it with `python -m arc_agent.voice_client`, a foreground console:
+- **Talking:** press Enter, Space or the global shortcut (Ctrl+Alt+Space, or the first free fallback) to start and stop talking. Pressing while ARC speaks interrupts it.
+- **Keys:** y/n confirm or reject a proposal, m turns the microphone off, and q quits.
+- **Transcription:** speech is transcribed locally by the existing CPU whisper.cpp, in memory only. The runtime is found through `ARC_SPEECH_DIR`, then `%LOCALAPPDATA%\ARC\speech`, then (during the transition) the checkout's `.local-speech`.
+- **Replies:** spoken with Windows' built-in English voices; the speech script now ships inside the ARC package.
+- **What it never does:** listen in the background, use a wake word, run at startup, write audio files, or confirm anything by voice.
+
+Everything below was VERIFIED on 2026-11-05. The microphone was never opened and no speaker played.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` | PASS: 93 tests, 12 skipped (opt-in hardware tests), including 9 new voice tests ported from `check-arc-voice.mjs` |
+| Real engines | whisper.cpp transcribed the synthetic recording in 1.3–2.3 s. Silent Windows speech took 0.7–1.3 s and stops on interrupt. The capture helper compiles without opening the microphone. The shortcut ctrl+alt+a registered and was released (ctrl+alt+space was taken on this PC). |
+| Full voice turn, real Qwen | PASS in 5.2 s: "What should I work on today?" → `briefing.today` → silent spoken reply |
+| Regressions | `test:arc:voice`, `test:voice`, `test:local-ai`, `test:arc:standalone`, `test:arc:connectors`, `test:arc:google-calendar`, `test:arc:hardening`, `test:startup` and `tsc` PASS; companion on 43177 untouched |
+
+Not tested: a physical microphone, speaker playback, and the job object that kills whisper.cpp if ARC
+crashes (it is created, but a crash was not simulated).
+
 ## Python ARC, stage P4: Calendar, files, apps and GitHub (2026-11-05)
 
 Python ARC now has the remaining Node connectors:

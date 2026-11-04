@@ -37,7 +37,8 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `preferences.py` | ARC day preferences (zone, waking window, focus length, briefing time) |
 | `briefing.py` | the grounded "what's my plan today" briefing |
 | `scheduler.py` | once-a-day jobs with receipts and notifications (daily briefing, off by default) |
-| `voice.py` | speech interfaces (voice is still served by Node `arc/voice`) |
+| `voice/` | push-to-talk voice: `whisper.py` (local whisper.cpp), `windows_speech.py` (+ `.ps1`, spoken replies), `capture.py` (microphone only while talking, one shortcut), `session.py` (record → ARC → speak; confirm by key) |
+| `voice_client.py` | the foreground voice console: `python -m arc_agent.voice_client` |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |
 

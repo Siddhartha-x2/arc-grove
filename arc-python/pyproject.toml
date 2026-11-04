@@ -13,6 +13,7 @@ tz = ["tzdata"]
 [project.scripts]
 arc-agent = "arc_agent.__main__:main"
 arc = "arc_agent.cli:main"
+arc-voice = "arc_agent.voice_client:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -20,3 +21,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["arc_agent*"]
+
+[tool.setuptools.package-data]
+"arc_agent.voice" = ["*.ps1"]
