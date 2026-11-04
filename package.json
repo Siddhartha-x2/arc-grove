@@ -26,6 +26,7 @@
     "arc:start": "node arc/service.mjs",
     "test:arc:standalone": "node scripts/check-arc-standalone.mjs",
     "test:arc:briefing": "node scripts/check-arc-briefing.mjs",
+    "test:arc:google-calendar": "node scripts/check-arc-google-calendar.mjs",
     "test:grove:connector-ops": "node scripts/check-grove-connector-ops.mjs",
     "test:arc:grove-connector": "node scripts/check-arc-grove-connector.mjs",
     "test:briefing": "node scripts/check-briefing-speech.mjs",
