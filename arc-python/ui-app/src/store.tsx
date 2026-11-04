@@ -40,6 +40,10 @@ function useArcState(onLocked: (text: string) => void) {
   const [assistant, setAssistant] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [undoBar, setUndoBar] = useState<{ receipt: string; text: string; id: number } | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [latched, setLatched] = useState(false);
+  const pressedAt = useRef(0);
   const [speak, setSpeakState] = useState<boolean>(read("speak", true));
   const [voice, setVoiceState] = useState<string>(read("voice", ""));
   const [rate, setRateState] = useState<number>(read("rate", -1));
@@ -135,6 +139,7 @@ function useArcState(onLocked: (text: string) => void) {
       try {
         const r = await call<Reply>("POST", `/v1/proposals/${id}/${decision}`, {});
         settle(id, { decision, reply: r.reply || "", receipt: r.receipt_id, failed: r.failed });
+        if (decision === "confirm" && r.receipt_id && !r.failed) setUndoBar({ receipt: r.receipt_id, text: r.reply || "Done.", id: Date.now() });
         if (speak && decision === "confirm" && r.reply) void say(r.reply);
         if (r.failed) toast(r.reply || "Nothing was changed.", true);
       } catch (e) {
@@ -152,6 +157,7 @@ function useArcState(onLocked: (text: string) => void) {
         const r = await call<Reply>("POST", `/v1/undo/${receipt}`, {});
         toast(r.reply || "Undone.", !!r.failed);
         if (!r.failed) setUndone((u) => ({ ...u, [receipt]: true }));
+        setUndoBar((b) => (b && b.receipt === receipt ? null : b));
       } catch (e) {
         toast((e as Error).message, true);
       }
@@ -180,6 +186,7 @@ function useArcState(onLocked: (text: string) => void) {
       if (!r) return;
       rec.current = null;
       setRecording(false);
+      setLatched(false);
       if (!keep) return r.cancel();
       const wav = await r.stop();
       if (!wav) return toast("Hold to talk — keep holding while you speak.");
@@ -196,6 +203,24 @@ function useArcState(onLocked: (text: string) => void) {
     },
     [call, send, toast],
   );
+
+  // Tap to toggle listening, or hold to talk and release to send.
+  const pressTalk = useCallback(() => {
+    if (rec.current && latched) return void stopTalk(true);
+    pressedAt.current = performance.now();
+    void startTalk();
+  }, [latched, startTalk, stopTalk]);
+  const releaseTalk = useCallback(() => {
+    if (!rec.current || latched) return;
+    if (performance.now() - pressedAt.current < 280) setLatched(true);
+    else void stopTalk(true);
+  }, [latched, stopTalk]);
+
+  const newChat = useCallback(() => {
+    setMessages([]);
+    session.current = undefined;
+    setView("chat");
+  }, []);
 
   // live events: voice turns from the assistant, other windows, decisions, speaking
   useEffect(() => {
@@ -261,6 +286,7 @@ function useArcState(onLocked: (text: string) => void) {
     voice, setVoice: (v: string) => (setVoiceState(v), write("voice", v)),
     rate, setRate: (v: number) => (setRateState(v), write("rate", v)),
     refresh, send, decide, undo, say, stopSpeaking, startTalk, stopTalk, call, speaking,
+    pressTalk, releaseTalk, latched, newChat, undoBar, setUndoBar, palette, setPalette,
   };
 }
 

@@ -22,6 +22,10 @@ export type Overview = {
   time_zone: string;
   next: null | { kind: "block"; title: string; start: number; end: number } | { kind: "task"; title: string; due: string; priority: string };
   due: { title: string; due: string; priority: string; overdue: boolean }[];
+  blocks: { title: string; start: number; end: number; task: boolean }[];
+  day_start: number;
+  day_end: number;
+  minute: number;
   pending: number;
 };
 export type Memory = { id: string; kind: string; text: string; share: boolean; updated_at: string };

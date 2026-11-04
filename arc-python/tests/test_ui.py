@@ -152,6 +152,8 @@ class UiServiceTests(unittest.TestCase):
         o = json.loads(req(self.port, "GET", "/v1/overview", headers=self.ui(tok))[2])
         self.assertEqual(o["name"], "Synthetic Name")
         self.assertEqual((o["next"]["kind"], o["next"]["title"]), ("block", "Synthetic all-day block"))
+        self.assertEqual(o["blocks"], [{"title": "Synthetic all-day block", "start": 0, "end": 1440, "task": False}])
+        self.assertLess(o["day_start"], o["day_end"])
         self.assertTrue(any(d["title"] == "Synthetic Java assignment" for d in o["due"]), "due/overdue tasks come from Grove")
         self.svc.disconnect_grove()
         o = json.loads(req(self.port, "GET", "/v1/overview", headers=self.ui(tok))[2])

@@ -1,35 +1,43 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { signIn } from "./api";
+import { UndoBar } from "./components/Dock";
 import { Home } from "./components/Home";
+import { Palette } from "./components/Palette";
 import { Corner, MobileNav, Rail, Sidebar } from "./components/Shell";
 import { Mark } from "./components/ui";
 import { ActionsView, IntegrationsView, MemoryView, SettingsView, SkillsView } from "./components/Views";
 import { ArcProvider, useArc } from "./store";
 
 function Keys() {
-  const { view, setView, startTalk, stopTalk, stopSpeaking } = useArc();
+  const { view, pressTalk, releaseTalk, stopTalk, stopSpeaking, palette, setPalette } = useArc();
   useEffect(() => {
     const typing = () => ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "");
     const down = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette(!palette);
+        return;
+      }
+      if (palette) return;
+      if (e.key === "/" && !typing()) {
+        e.preventDefault();
+        setPalette(true);
+        return;
+      }
       if (e.code === "Space" && !typing() && !e.repeat && view === "chat") {
         e.preventDefault();
-        void startTalk();
+        pressTalk();
       }
       if (e.key === "Escape") {
         void stopTalk(false);
         stopSpeaking();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setView("chat");
-        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("textarea")?.focus());
-      }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !typing()) {
+      if (e.code === "Space" && !typing() && !palette) {
         e.preventDefault();
-        void stopTalk(true);
+        releaseTalk();
       }
     };
     addEventListener("keydown", down);
@@ -38,7 +46,7 @@ function Keys() {
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
     };
-  }, [view, setView, startTalk, stopTalk, stopSpeaking]);
+  }, [view, pressTalk, releaseTalk, stopTalk, stopSpeaking, palette, setPalette]);
   return null;
 }
 
@@ -82,6 +90,8 @@ function Shell() {
       <MobileNav />
       <Keys />
       <Toasts />
+      <UndoBar />
+      <Palette />
     </div>
   );
 }

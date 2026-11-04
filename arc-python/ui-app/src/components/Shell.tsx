@@ -1,10 +1,11 @@
 import {
-  AudioLines, Bell, Blocks, Boxes, CalendarDays, ChevronRight, Code2, Cpu, Folder, Layers, Leaf, Link2, MessageSquare, Monitor, Play, Settings, Sparkles, Target, Volume2, VolumeX, Zap,
+  AudioLines, Bell, Blocks, Search, Boxes, CalendarDays, ChevronRight, Code2, Cpu, Folder, Layers, Leaf, Link2, MessageSquare, Monitor, Play, Settings, Sparkles, Target, Volume2, VolumeX, Zap,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { fmtMinutes } from "../api";
 import { useArc, type View } from "../store";
+import { TodayStrip } from "./TodayStrip";
 import { cx, IconButton, Mark, Panel, StatusDot } from "./ui";
 
 const NAV: { view: View; label: string; icon: typeof MessageSquare }[] = [
@@ -95,11 +96,15 @@ export function MobileNav() {
 }
 
 export function Corner() {
-  const { speak, setSpeak, status, setView, overview, toast } = useArc();
+  const { speak, setSpeak, status, setView, overview, toast, setPalette } = useArc();
   const pending = status?.pending.length || 0;
   const initials = (overview?.name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
   return (
     <div className="fixed right-4 top-4 z-30 flex items-center gap-2.5 sm:right-7 sm:top-6 sm:gap-3">
+      <button type="button" onClick={() => setPalette(true)} title="Commands (Ctrl K)" className="hidden h-11 items-center gap-3 rounded-full border border-white/[0.08] bg-white/[0.03] pl-4 pr-2 text-[13px] text-sand-400 transition hover:border-white/15 hover:text-sand-200 lg:flex">
+        <Search className="h-4 w-4" /> Search or ask
+        <kbd className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[11px] text-sand-300">Ctrl K</kbd>
+      </button>
       <IconButton aria-pressed={speak} title={speak ? "Replies are spoken (click for text only)" : "Replies are text only (click to speak them)"} onClick={() => (setSpeak(!speak), toast(!speak ? "ARC will speak replies." : "Replies are text only."))}>
         {speak ? <Volume2 className="h-[19px] w-[19px]" strokeWidth={1.7} /> : <VolumeX className="h-[19px] w-[19px] text-sand-500" strokeWidth={1.7} />}
       </IconButton>
@@ -235,10 +240,17 @@ function Suggestions() {
   );
 }
 
+function TodayCard() {
+  const { status } = useArc();
+  if (status?.connectors.grove?.state !== "connected") return null;
+  return <Panel className="px-5 pb-8 pt-4"><TodayStrip compact /></Panel>;
+}
+
 export function Rail() {
   return (
     <aside aria-label="Today" className="hidden h-full min-h-0 flex-col gap-4 overflow-y-auto py-24 pl-1 pr-6 xl:flex [&>*]:shrink-0">
       <Clock />
+      <TodayCard />
       <Systems />
       <GroveCard />
       <Suggestions />

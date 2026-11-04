@@ -230,12 +230,14 @@ class ArcService:
         prefs = self.prefs.get()
         day, minute = zoned(self.now(), prefs.time_zone)
         out: dict[str, Any] = {"name": prefs.display_name, "date": day, "minute": minute, "time_zone": prefs.time_zone,
-                               "next": None, "due": [], "pending": len(self.approvals.pending())}
+                               "day_start": prefs.day_start, "day_end": prefs.day_end,
+                               "next": None, "due": [], "blocks": [], "pending": len(self.approvals.pending())}
         grove = self.connectors.get("grove")
         if grove is None:
             return out
         try:
             blocks = grove.schedule(day).blocks  # type: ignore[attr-defined]
+            out["blocks"] = [{"title": b.title, "start": b.start, "end": b.end, "task": bool(b.task_id)} for b in blocks][:24]
             upcoming = [b for b in blocks if b.end > minute]
             if upcoming:
                 b = upcoming[0]

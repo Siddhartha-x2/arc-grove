@@ -234,7 +234,7 @@ export function SettingsView() {
         <div className={card}>
           <h3 className={h}>Shortcuts</h3>
           <ul className="space-y-2.5 text-[13.5px] text-sand-300">
-            {[["Space", "hold to talk"], ["Enter", "send · Shift+Enter for a new line"], ["Esc", "stop speaking / cancel"], ["Ctrl K", "focus the message box"], ["Ctrl Alt A", "talk to ARC from any app (tray)"]].map(([k, v]) => (
+            {[["Space", "tap to talk, or hold and release"], ["Ctrl K or /", "commands: ask, jump, act"], ["Y / N", "approve or reject the waiting change"], ["U", "undo the change you just approved"], ["Esc", "stop speaking / cancel"], ["Ctrl Alt A", "talk to ARC from any app (tray)"]].map(([k, v]) => (
               <li key={k} className="flex items-center gap-3"><kbd className="rounded-md border border-b-2 border-white/15 bg-white/[0.05] px-2 py-0.5 text-[11.5px] font-semibold text-sand-100">{k}</kbd>{v}</li>
             ))}
           </ul>
