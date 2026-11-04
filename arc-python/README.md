@@ -33,7 +33,10 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `sessions.py` | short, bounded conversation context |
 | `agent.py` | routing and orchestration |
 | `connectors/` | connector contract and registry; `grove.py` holds the typed Grove client |
-| `scheduler.py` | once-a-day jobs with receipts (no jobs registered yet) |
+| `timeutil.py` | time-zone helpers: day windows, event clipping, free-window search |
+| `preferences.py` | ARC day preferences (zone, waking window, focus length, briefing time) |
+| `briefing.py` | the grounded "what's my plan today" briefing |
+| `scheduler.py` | once-a-day jobs with receipts and notifications (daily briefing, off by default) |
 | `voice.py` | speech interfaces (voice is still served by Node `arc/voice`) |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |

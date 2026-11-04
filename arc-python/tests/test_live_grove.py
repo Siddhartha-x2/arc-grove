@@ -5,8 +5,8 @@ real local Qwen instead of the fixture router. Uses two disposable @grove.test
 accounts in LOCAL D1 with synthetic data and deletes them afterwards, the same
 recipe as scripts/check-arc-grove-connector.mjs. Never touches production.
 
-Ports 14 of the Node live checks; the daily briefing check moves with the
-briefing in stage P3. Grove's own Settings UI check (Playwright) stays a Grove
+Ports all 15 ARC checks from the Node live script, including the daily
+briefing (stage P3). Grove's own Settings UI check (Playwright) stays a Grove
 check in the Node script."""
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from arc_agent.config import Settings
-from arc_agent.scheduler import zone
+from arc_agent.timeutil import zone
 from arc_agent.service import ArcService
 
 from .fakes import ScriptedModel, fixture_router, free_port
@@ -233,6 +233,30 @@ class LiveGroveTests(unittest.TestCase):
         self.assertIn("25 focus minutes across 1 session", say("how much focus did I record this week?")["reply"])
         check("focus sessions readable with focus:read")
 
+        # Stage P3 briefing over live Grove data (no calendar connected).
+        self.assertEqual(arc("POST", "/v1/settings", {"day_start": 0, "day_end": 1440})["day_end"], 1440)
+        r = say("what's my plan today?")
+        self.assertEqual(r.get("tool"), "briefing.today", r)
+        for part in (
+            "Due today: Synthetic a Java assignment (high)",
+            "Grove Clock: 20:00–20:30 Synthetic a portfolio research",
+            "Focus this week: 25 minutes recorded",
+            "Not included: Google Calendar (not connected)",
+            "Next: Synthetic a Java assignment, due today",
+        ):
+            self.assertIn(part, r["reply"])
+        if r.get("proposal"):
+            before = a.planner()["state"]["days"]
+            self.assertEqual(a.planner()["state"]["days"], before, "briefing wrote nothing")
+            done = confirm(r)
+            self.assertTrue(any(x.get("taskId") == "a-java" for x in a.blocks()), "suggested slot saved after confirm")
+            undo(done)
+            self.assertFalse(any(x.get("taskId") == "a-java" for x in a.blocks()))
+            check("briefing: live Grove facts, honest calendar gap, suggested Clock slot → confirm → Undo")
+        else:
+            self.assertIn("No free slot of that length remains today", r["reply"])
+            check("briefing: live Grove facts and honest calendar gap (no free slot left at this hour)")
+
         r = say(f"move my portfolio research task to {target}")
         p = a.planner()
         next(x for x in p["state"]["tasks"] if x["id"] == "a-portfolio")["title"] = "Synthetic a portfolio research (edited in Grove)"
@@ -292,7 +316,7 @@ class LiveGroveTests(unittest.TestCase):
         next(x for x in p["state"]["tasks"] if x["id"] == "a-java")["priority"] = "medium"
         a.save(p)
         check("Grove planner saves normally with ARC stopped")
-        self.assertEqual(len(self.checks), 14)
+        self.assertEqual(len(self.checks), 15)
 
 
 if __name__ == "__main__":

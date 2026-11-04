@@ -56,6 +56,26 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python ARC, stage P3: briefing and daily job (2026-11-05)
+
+Python ARC now answers "what's my plan today?" (or `/today`) with a grounded briefing. It covers overdue
+tasks, tasks due today and in the next three days, the Grove Clock, the calendar (when one is connected),
+overlaps, focus and a next step. Any free slot it suggests becomes a Clock proposal. The model may only pick
+among the three most urgent tasks. Missing sources are stated, and private memory is never used. There are
+ARC day preferences (`/v1/settings`) and a daily briefing job that is off by default. The job is claimed once
+per day, a crash leaves it uncertain, and missed days are not replayed. Its result goes to `/v1/notifications`
+and never leaves a proposal waiting. Everything below was VERIFIED on 2026-11-05.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` | PASS: 70 tests, 10 skipped (8 opt-in hardware tests and 2 that need `tzdata`), including 13 new P3 tests ported from `check-arc-briefing.mjs` and `check-arc-scheduler.mjs`. One run of the full suite reported 1 error that did not recur in 7 later runs, and its traceback was not captured. A likely suspect is a free-port race in a loopback test; it is unconfirmed. |
+| Live local Grove, fixture router and real Qwen | PASS 15/15 each, now including the briefing (suggested slot → confirm → Undo). That covers every ARC check in the Node live script; only Grove's own Settings UI check stays in Node. |
+| Real Qwen unit run | PASS 7/7. The briefing took 5.2 s; other routed calls took 2.2–4.3 s. |
+| Regressions | `test:arc:grove-connector` (Node, live), `test:arc:briefing`, `test:arc:scheduler`, `test:grove:connector-ops`, `test:arc:connectors`, `test:arc:standalone`, `test:arc:hardening`, `test:startup` and `tsc` PASS; 0 test accounts left in local D1; companion untouched |
+
+Gap: Windows Python has no time-zone database. Asia/Kolkata and UTC work through a fixed offset. Zones with
+daylight saving, such as New York, need `pip install tzdata`, which was not installed, so 2 DST tests skip.
+
 ## Python ARC, stage P2: full Grove connector (2026-11-05)
 
 Python ARC now covers all of Grove connector v1. That includes creating tasks, changing priority, completing

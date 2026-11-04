@@ -1,85 +1,139 @@
-"""Daily jobs with run receipts, for future proactive work. A run is claimed
-before it starts so restarts never repeat it, a crash leaves it "uncertain",
-and missed days are not replayed. No job is registered by default; the Node
-ARC still owns the daily briefing during the migration."""
+"""Daily jobs with run receipts and a local notification list (ported from
+arc/core/scheduler.mjs). A run is claimed before it starts so restarts never
+repeat it, a crash leaves it "uncertain" and is not retried, missed days are
+not replayed, and a failure is recorded rather than retried in a burst. A
+job's time can come from settings, so it can be changed or switched off
+(None) while ARC runs. Text a job returns becomes a notification clients can
+fetch; scheduled jobs never leave proposals waiting."""
 
 from __future__ import annotations
 
 import json
+import threading
 import time
+import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone, tzinfo
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import Callable, Union
 
-# Windows Python ships no time-zone database. Zones without DST can use a fixed
-# offset; others need the optional `tzdata` package (pip install arc-agent[tz]).
-_FIXED = {"Asia/Kolkata": timedelta(hours=5, minutes=30), "UTC": timedelta(0)}
+from .timeutil import zone, zoned
 
+__all__ = ["Job", "Scheduler", "zone"]
 
-def zone(name: str) -> tzinfo:
-    try:
-        return ZoneInfo(name)
-    except ZoneInfoNotFoundError:
-        if name in _FIXED:
-            return timezone(_FIXED[name], name)
-        raise ValueError(f"Time zone {name} needs the tzdata package on this PC.") from None
+Minute = Union[int, None, Callable[[], Union[int, None]]]
 
 
 @dataclass
 class Job:
     name: str
-    minute_of_day: int
+    minute_of_day: Minute
     run: Callable[[], object]
+
+    def when(self) -> int | None:
+        m = self.minute_of_day() if callable(self.minute_of_day) else self.minute_of_day
+        if m is not None and not 0 <= m <= 1440:
+            raise ValueError("minute_of_day must be 0-1440 or None.")
+        return m
 
 
 class Scheduler:
-    def __init__(self, data_dir: Path, time_zone: str, now: Callable[[], float] = time.time) -> None:
+    def __init__(self, data_dir: Path, time_zone: str | Callable[[], str], now: Callable[[], float] = time.time) -> None:
         self.file = data_dir / "schedule.json"
-        self.zone = zone(time_zone)
+        self.notes_file = data_dir / "notifications.json"
+        self._zone = time_zone
+        zone(self.time_zone)  # validate early
         self.now = now
         self.jobs: dict[str, Job] = {}
-        receipts = self._read()
-        for name, r in receipts.items():
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        receipts = self._read(self.file, {})
+        for r in receipts.values():
             if r.get("status") == "claimed":
                 r["status"] = "uncertain"
-        self._write(receipts)
+        self._write(self.file, receipts)
 
-    def _read(self) -> dict[str, dict]:
+    @property
+    def time_zone(self) -> str:
+        return self._zone() if callable(self._zone) else self._zone
+
+    @staticmethod
+    def _read(path: Path, fallback):
         try:
-            return json.loads(self.file.read_text("utf-8"))
+            return json.loads(path.read_text("utf-8"))
         except (OSError, ValueError):
-            return {}
+            return fallback
 
-    def _write(self, data: dict) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.file.with_suffix(".tmp")
+    @staticmethod
+    def _write(path: Path, data) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2), "utf-8")
-        tmp.replace(self.file)
+        tmp.replace(path)
+
+    def _stamp(self) -> str:
+        return datetime.fromtimestamp(self.now(), timezone.utc).isoformat()
 
     def register(self, job: Job) -> None:
-        if not 0 <= job.minute_of_day < 1440:
-            raise ValueError("minute_of_day must be 0-1439.")
+        job.when()
         self.jobs[job.name] = job
 
+    def receipt(self, name: str) -> dict | None:
+        return self._read(self.file, {}).get(name)
+
+    def notifications(self, after: str | None = None) -> list[dict]:
+        notes = self._read(self.notes_file, [])
+        i = next((k for k, n in enumerate(notes) if n["id"] == after), -1) if after else -1
+        return notes[i + 1 :]
+
     def tick(self) -> dict[str, str]:
-        local = datetime.fromtimestamp(self.now(), self.zone)
-        date, minute = local.date().isoformat(), local.hour * 60 + local.minute
-        results: dict[str, str] = {}
-        for job in self.jobs.values():
-            receipts = self._read()
-            if minute < job.minute_of_day or receipts.get(job.name, {}).get("date") == date:
-                continue
-            receipts[job.name] = {"date": date, "status": "claimed"}
-            self._write(receipts)
-            try:
-                job.run()
-                status = "done"
-            except Exception:
-                status = "failed"
-            receipts = self._read()
-            receipts[job.name] = {"date": date, "status": status}
-            self._write(receipts)
-            results[job.name] = status
-        return results
+        if not self._lock.acquire(blocking=False):
+            return {}  # a run is already in progress
+        try:
+            day, minute = zoned(self.now(), self.time_zone)
+            results: dict[str, str] = {}
+            for job in list(self.jobs.values()):
+                at = job.when()
+                receipts = self._read(self.file, {})
+                if at is None or minute < at or receipts.get(job.name, {}).get("date") == day:
+                    continue  # off, not yet, or already handled today whatever happened
+                receipts[job.name] = {"date": day, "status": "claimed", "at": self._stamp()}
+                self._write(self.file, receipts)
+                try:
+                    out = job.run()
+                    status = "done"
+                    if isinstance(out, str) and out:
+                        notes = self._read(self.notes_file, [])
+                        notes.append({"id": str(uuid.uuid4()), "at": self._stamp(), "kind": job.name, "text": out[:4000]})
+                        self._write(self.notes_file, notes[-20:])
+                except Exception:
+                    status = "failed"
+                receipts = self._read(self.file, {})
+                receipts[job.name] = {"date": day, "status": status, "at": self._stamp()}
+                self._write(self.file, receipts)
+                results[job.name] = status
+            return results
+        finally:
+            self._lock.release()
+
+    def start(self, every: float = 30.0) -> None:
+        if self._thread:
+            return
+        self._stop.clear()
+
+        def loop() -> None:
+            while not self._stop.wait(every):
+                try:
+                    self.tick()
+                except Exception:
+                    pass  # never let the loop die
+
+        self._thread = threading.Thread(target=loop, name="arc-scheduler", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(5)
+            self._thread = None

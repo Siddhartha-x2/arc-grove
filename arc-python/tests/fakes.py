@@ -24,9 +24,10 @@ def free_port() -> int:
 class ScriptedModel:
     """Routes by a function of the request text; no network."""
 
-    def __init__(self, route: Callable[[str], dict[str, str]] | None = None, state: str = "ready") -> None:
+    def __init__(self, route: Callable[[str], dict[str, str]] | None = None, state: str = "ready", pick: Callable[[list, list], str] | None = None) -> None:
         self.route = route or (lambda text: {"tool": "chat"})
         self.state = state
+        self.pick = pick  # chooses the briefing's next task from (candidates, memory)
         self.calls: list[Any] = []
 
     def status(self) -> ModelStatus:
@@ -38,6 +39,10 @@ class ScriptedModel:
             raise ModelError(f"model_{self.state}", "The local model is not available.")
         if schema is None:
             return "Hello from the scripted model."
+        if "taskId" in schema["properties"] and "tool" not in schema["properties"]:
+            data = json.loads(messages[-1]["content"])
+            ids = schema["properties"]["taskId"]["enum"]
+            return {"taskId": self.pick(data["candidates"], data["confirmedMemory"]) if self.pick else ids[0]}
         request = json.loads(messages[-1]["content"])["request"]
         out = {k: "" for k in schema["properties"]}
         out["tool"] = "chat"
@@ -161,7 +166,7 @@ class FakeGrove(_Server):
         if method == "GET" and path == "/api/connector/v1/focus":
             if self._need(h, "focus:read"):
                 total = sum(x["minutes"] for x in self.sessions)
-                _json(h, 200, {"revision": self.revision, "today": self.today, "sessions": self.sessions, "totalMinutes": total, "dailyGoalMinutes": 120})
+                _json(h, 200, {"revision": self.revision, "today": self.today, "sessions": self.sessions, "totalMinutes": total, "dailyGoalMinutes": 120, "focusMinutes": 45})
             return
         body = json.loads(h.rfile.read(int(h.headers.get("Content-Length") or 0)) or b"{}")
         if path == "/api/connector/v1/actions":
@@ -250,6 +255,8 @@ def fixture_router(request: str) -> dict[str, str]:
         time = f"{int(m[1]):02d}:{m[2]}"
     elif m := re.search(r"\bat (\d{1,2}) ?(am|pm)\b", t):
         time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
+    if re.search(r"plan (for )?today|what do i have today|brief me|my day", t):
+        return {"tool": "briefing.today"}
     if t.startswith("echo "):
         return {"tool": "system.echo", "text": request[5:]}
     if t.startswith("remember"):

@@ -85,6 +85,12 @@ class RealQwenTests(unittest.TestCase):
         self.approvals.confirm(r["proposal"]["id"])
         self.assertEqual(len(self.memory.list()), 1)
 
+    def test_briefing_routes_and_picks_from_candidates(self) -> None:
+        r = self.timed("briefing.today", "What's my plan today?")
+        self.assertEqual(r.get("tool"), "briefing.today")
+        self.assertIn("Next: Synthetic", r["reply"])
+        self.assertEqual(self.grove.days, {}, "briefing writes nothing before confirm")
+
     def test_timeout_is_reported(self) -> None:
         tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)
         with self.assertRaises(ModelError) as e:

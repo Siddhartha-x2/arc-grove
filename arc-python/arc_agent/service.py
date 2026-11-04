@@ -9,9 +9,11 @@ import json
 import logging
 import secrets as pysecrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
 
 from .agent import Agent
 from .approvals import ApprovalQueue
@@ -21,6 +23,8 @@ from .connectors.grove import GroveConnector, valid_grove_url
 from .identity import load_or_create_profile
 from .llm import LMStudioProvider, ModelProvider
 from .memory import MemoryStore, MemoryStoreError
+from .preferences import PreferenceStore
+from .scheduler import Job, Scheduler
 from .secrets import SecretStore
 from .sessions import SessionStore
 
@@ -28,7 +32,13 @@ log = logging.getLogger("arc")
 
 
 class ArcService:
-    def __init__(self, settings: Settings, model: ModelProvider | None = None, protect_secrets: bool | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        model: ModelProvider | None = None,
+        protect_secrets: bool | None = None,
+        now: Callable[[], float] = time.time,
+    ) -> None:
         self.settings = settings
         settings.data_dir.mkdir(parents=True, exist_ok=True)
         self.profile = load_or_create_profile(settings.data_dir)
@@ -37,7 +47,11 @@ class ArcService:
         self.connectors = ConnectorRegistry()
         self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout)
         self.approvals = ApprovalQueue(settings.data_dir)
-        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), settings.time_zone)
+        self.prefs = PreferenceStore(settings.data_dir)
+        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now)
+        # Daily briefing at the time set in preferences (off by default). It only reads.
+        self.scheduler = Scheduler(settings.data_dir, lambda: self.prefs.get().time_zone, now)
+        self.scheduler.register(Job("briefing", lambda: self.prefs.get().briefing_time, self._scheduled_briefing))
         self.control_token = pysecrets.token_urlsafe(32)
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -79,6 +93,15 @@ class ArcService:
         cfg.pop("grove", None)
         self._save_config(cfg)
         self._load_grove()
+
+    def _scheduled_briefing(self) -> str:
+        # Nobody may be there to answer, so a scheduled briefing leaves no proposal waiting.
+        r = self.agent.handle("/today")
+        if r.get("proposal"):
+            self.approvals.reject(r["proposal"]["id"])
+        suffix = " I can add it to your Grove Clock: confirm or reject."
+        reply = r.get("reply", "")
+        return reply[: -len(suffix)] + " Ask “what's my plan today?” to schedule it." if reply.endswith(suffix) else reply
 
     def status(self) -> dict[str, Any]:
         st = self.model.status()
@@ -132,7 +155,8 @@ class ArcService:
                 body = self._body() if method in ("POST", "DELETE") else {}
                 if body is None:
                     return self._send(400, {"error": "Send a JSON object under 20 KB."})
-                path = self.path.split("?")[0]
+                url = urlparse(self.path)
+                path = url.path
                 try:
                     if method == "GET" and path == "/v1/health":
                         return self._send(200, {"ok": True})
@@ -146,6 +170,13 @@ class ArcService:
                         return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
                     if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
                         return self._send(200, service.agent.undo(parts[2]))
+                    if method == "GET" and path == "/v1/notifications":
+                        after = (parse_qs(url.query).get("after") or [None])[0]
+                        return self._send(200, {"notifications": service.scheduler.notifications(after), "briefing": service.scheduler.receipt("briefing")})
+                    if path == "/v1/settings" and method == "GET":
+                        return self._send(200, service.prefs.get().__dict__)
+                    if path == "/v1/settings" and method == "POST":
+                        return self._send(200, service.prefs.set(body).__dict__)
                     if method == "GET" and path == "/v1/memory":
                         return self._send(200, {"records": [r.__dict__ for r in service.memory.list()]})
                     if method == "DELETE" and len(parts) == 3 and parts[:2] == ["v1", "memory"]:
@@ -179,9 +210,11 @@ class ArcService:
         tmp = control.with_suffix(".tmp")
         tmp.write_text(json.dumps({"port": self.settings.port, "token": self.control_token}), "utf-8")
         tmp.replace(control)
+        self.scheduler.start()
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
     def stop(self) -> None:
+        self.scheduler.stop()
         if self._server:
             self._server.shutdown()
             self._server.server_close()

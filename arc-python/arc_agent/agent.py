@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from .approvals import ApprovalQueue
@@ -18,7 +19,9 @@ from .connectors import ConnectorError, ConnectorRegistry
 from .connectors.grove import Block, GroveConnector, GroveTask
 from .llm import ModelError, ModelProvider
 from .memory import KINDS, MemoryStore, MemoryStoreError
-from .scheduler import zone
+from .briefing import compose_briefing
+from .preferences import Preferences
+from .timeutil import zoned
 from .sessions import SessionStore
 from .tools import Param, ToolError, ToolRegistry, ToolSpec
 
@@ -61,9 +64,13 @@ class Agent:
         approvals: ApprovalQueue,
         sessions: SessionStore,
         time_zone: str = "Asia/Kolkata",
+        prefs: Callable[[], Preferences] | None = None,
+        now: Callable[[], float] = time.time,
     ) -> None:
         self.model, self.memory, self.connectors = model, memory, connectors
-        self.approvals, self.sessions, self.time_zone = approvals, sessions, time_zone
+        self.approvals, self.sessions = approvals, sessions
+        self.prefs = prefs or (lambda: Preferences(time_zone=time_zone))
+        self.now = now
         self.receipts: dict[str, str] = {}  # receipt id -> connector name (this run only)
         self._receipt_lock = threading.Lock()
         self.tools = ToolRegistry()
@@ -94,6 +101,8 @@ class Agent:
             ToolSpec("grove.remove_block", "Remove a block from the Grove Clock on a date (needs confirmation).", "grove", "confirm", self._grove_unblock,
                      {"task_query": Param(str, 200), "title": Param(str, 200), "due": Param(str, 10)}),
             ToolSpec("grove.focus_summary", "Summarise recorded Grove focus sessions this week.", "grove", "read", self._grove_focus),
+            ToolSpec("briefing.today", "Brief the user on today: deadlines, Grove Clock, calendar, focus and a suggested next step. Use for “what's my plan today”, “what do I have today”, “brief me”.",
+                     "arc", "read", self._briefing, {"text": Param(str, 2000)}),
             ToolSpec("chat", "Conversation that needs no tool or data change.", "arc", "read", self._chat, {"text": Param(str, 2000)}),
         ):
             self.tools.register(spec)
@@ -307,6 +316,24 @@ class Agent:
         self.approvals.audit("undone", receipt=receipt_id)
         return {"reply": "Undone in Grove."}
 
+    def _briefing(self, text: str = "") -> dict[str, Any]:
+        b = compose_briefing(
+            grove=self.connectors.get("grove"),
+            calendar=self.connectors.get("google-calendar"),  # type: ignore[arg-type]
+            memory=self.memory,
+            model=self.model,
+            now=self.now(),
+            prefs=self.prefs(),
+            query=text,
+        )
+        if not b.suggestion:
+            return {"reply": b.text, "data": b.data}
+        s = b.suggestion
+        offer = self.propose_block(s["task"], s["task"].title, s["date"], s["start"], s["minutes"])
+        if "proposal" not in offer:
+            return {"reply": b.text, "data": b.data}
+        return {"reply": f"{b.text} I can add it to your Grove Clock: confirm or reject.", "proposal": offer["proposal"], "data": b.data}
+
     def _chat(self, text: str = "") -> dict[str, Any]:
         found = self.memory.relevant(text, 6)
         reply = self.model.complete(
@@ -323,7 +350,7 @@ class Agent:
 
     # ---- routing -----------------------------------------------------------
     def _today(self) -> str:
-        return datetime.now(zone(self.time_zone)).date().isoformat()
+        return zoned(self.now(), self.prefs().time_zone)[0]
 
     def _route(self, text: str, recent: list[dict[str, str]]) -> dict[str, str]:
         today = self._today()
@@ -352,7 +379,8 @@ class Agent:
                     'Fill only the fields the tool needs; leave the rest "". text: the text to echo or the fact to remember. kind: memory kind. '
                     "task_query: the user's own words naming an existing task. title: the name for a new task or block. due: YYYY-MM-DD. "
                     "time: 24-hour HH:MM (6 PM is 18:00). minutes: a duration in minutes as digits. "
-                    "Use grove.schedule_block when the user gives a clock time for a task. Use chat for anything else. Return JSON only.",
+                    "Use grove.schedule_block when the user gives a clock time for a task. Use briefing.today for questions about today's plan or day. "
+                    "Use chat for anything else. Return JSON only.",
                 },
                 {"role": "user", "content": json.dumps({"catalog": self.tools.catalog(), "recentConversation": recent, "request": text})},
             ],
@@ -364,7 +392,7 @@ class Agent:
         return out
 
     def _args_for(self, tool: str, fields: dict[str, Any], text: str) -> dict[str, Any]:
-        if tool in ("memory.recall", "chat"):
+        if tool in ("memory.recall", "chat", "briefing.today"):
             return {"text": text}
         params = self.tools.get(tool).params
         return {k: fields.get(k) for k in params if fields.get(k) not in (None, "")}
@@ -378,7 +406,7 @@ class Agent:
     def _handle(self, text: str, sid: str) -> dict[str, Any]:
         if not text or len(text) > 2000:
             return {"reply": "Say something under 2000 characters."}
-        slash = {"/memory": "memory.recall", "/tasks": "grove.list_tasks", "/schedule": "grove.show_schedule", "/focus": "grove.focus_summary"}
+        slash = {"/memory": "memory.recall", "/tasks": "grove.list_tasks", "/schedule": "grove.show_schedule", "/focus": "grove.focus_summary", "/today": "briefing.today"}
         head = text.split()[0]
         if head == "/status":
             return {"tool": "status", "reply": self.status_text()}
@@ -392,7 +420,7 @@ class Agent:
                 name = str(fields.get("tool"))
             except ModelError as e:
                 self.approvals.audit("route_failed", reason=e.code)
-                return {"reply": "My local model is unavailable right now. I can still answer /status, /memory, /tasks, /schedule, /focus and /echo." if e.code.startswith("model_") or e.code in ("offline", "timeout") else "I couldn't understand that safely. Nothing was changed."}
+                return {"reply": "My local model is unavailable right now. I can still answer /status, /today, /memory, /tasks, /schedule, /focus and /echo." if e.code.startswith("model_") or e.code in ("offline", "timeout") else "I couldn't understand that safely. Nothing was changed."}
             except ToolError:
                 self.approvals.audit("route_failed", reason="invalid")
                 return {"reply": "I couldn't understand that safely. Nothing was changed."}

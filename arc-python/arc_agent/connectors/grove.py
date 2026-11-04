@@ -79,6 +79,7 @@ class Focus:
     total_minutes: int
     sessions: int
     daily_goal_minutes: int
+    focus_minutes: int = 0  # Grove's focus length setting
 
 
 @dataclass(frozen=True)
@@ -176,7 +177,7 @@ class GroveConnector:
     def focus(self, days: int = 7) -> Focus:
         data = self._call(f"/api/connector/v1/focus?days={int(days)}")
         try:
-            return Focus(int(data["totalMinutes"]), len(data["sessions"]), int(data["dailyGoalMinutes"]))
+            return Focus(int(data["totalMinutes"]), len(data["sessions"]), int(data["dailyGoalMinutes"]), int(data.get("focusMinutes") or 0))
         except (KeyError, TypeError, ValueError):
             raise ConnectorError("invalid", "Grove returned unexpected focus records.") from None
 
