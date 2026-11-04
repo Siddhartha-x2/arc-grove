@@ -107,7 +107,7 @@ or block IDs.
 | `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: ported to `arc/connectors/google-calendar.mjs` (ARC profile, ARC DPAPI store, ARC callback). The original stays only for the legacy companion |
 | `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller** |
 | `/api/arc/context` snapshot bridge | **Retire** after the Grove connector covers briefing reads |
-| `state.arc.memory` in the planner | **Retire** after a reviewed, reversible export → ARC import |
+| `state.arc.memory` in the planner | **Retire**: the reviewed, reversible import into ARC exists (`memory-import`); retire after the owner migrates |
 | `state.arc.actions` receipts, `applyArcAction`/`undoArcAction` | **Keep in Grove**: Grove's action semantics behind the connector API |
 | Grove Clock, themes, planner, tasks, focus, auth, D1 | **Keep in Grove**, unchanged |
 | `app/arc-agent.tsx`, `arc-memory.tsx`, `local-coach.tsx` | **Adapt**, then shrink to "Connect ARC" + status; keep for compatibility until ARC channels exist |
@@ -139,9 +139,13 @@ or block IDs.
    and the callback on ARC's port.
    - **Still off:** real sign-in stays disabled until the owner approves it and a Desktop client exists.
    - **Legacy copy:** the Grove prototype's companion version stays until that prototype retires.
-4. **Memory migration:** Grove export → ARC import with per-record review. Keep
-   the Grove copy until the owner deletes it, so the step is reversible. Then stop
-   Grove-side memory writes.
+4. **Done in code: memory migration.** `arc/core/memory-import.mjs` takes a Grove
+   memory export (or a plain list) and saves only records the owner accepts.
+   - **Offered:** only records confirmed in Grove; every other record is skipped with its reason.
+   - **Review:** each record is accepted, edited or skipped, and the review survives restarts.
+   - **Commit:** happens once; a batch Undo keeps anything edited since.
+   - **Grove's copy is never touched.**
+   - **Still to do:** stop Grove-side memory writes once the owner has moved their memory (part of stage 7). Production Grove has no memory panel today, so this applies to memory in a local or future Grove, or to the owner's own lists.
 5. **Voice and presence:**
    - push-to-talk with a global hotkey
    - tray with mute/disable

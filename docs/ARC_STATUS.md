@@ -30,6 +30,10 @@ Verified locally on `arc/claude-handoff`:
   (profile-keyed, ARC DPAPI store, callback on ARC's port, any IANA zone).
   `test:arc:google-calendar` passes against simulated Google. Real sign-in is
   still disabled and unverified.
+- **ARC stage 4 (2026-11-04):** reviewed, reversible memory import from a Grove
+  memory export or a plain list (`node arc/cli.mjs memory-import <file>`, then
+  accept, edit or skip each record and commit; `import-undo` reverses it).
+  `test:arc:memory-import` passes. Grove is never contacted.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
