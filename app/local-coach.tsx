@@ -20,6 +20,8 @@ import { coachContext, localRequest, askCoach } from '@/lib/local-ai';
 import { setLocalToken } from '@/lib/local-connection';
 import VoiceAssistant, { type VoiceCommit } from './voice-assistant';
 import ArcAgent, { type ArcCommit } from './arc-agent';
+import type { ArcMemorySave } from './arc-memory';
+import { emptyArcMemory } from '@/lib/arc-memory';
 import type { VoiceResult } from '@/lib/voice-commands';
 import { readStartup, consumeStartupCode, windowsLaptop } from '@/lib/startup';
 import type {
@@ -57,6 +59,7 @@ export default function LocalCoach({
   onVoiceNavigate,
   onVoicePlan,
   onArcCommit,
+  onArcMemorySave,
   accountId,
 }: {
   open: boolean;
@@ -72,6 +75,7 @@ export default function LocalCoach({
   mode: 'agent' | 'advice' | 'talk';
   onModeChange: (mode: 'agent' | 'advice' | 'talk') => void;
   onArcCommit: ArcCommit;
+  onArcMemorySave: ArcMemorySave;
   accountId: string;
   revision: number;
   onVoiceCommit: VoiceCommit;
@@ -444,6 +448,8 @@ export default function LocalCoach({
                   mobile={mobile}
                   onConnect={() => onModeChange('advice')}
                   onCommit={onArcCommit}
+                  savedMemory={state.arc?.memory ?? emptyArcMemory()}
+                  onMemorySave={onArcMemorySave}
                   receipts={state.arc?.actions ?? []}
                   onTalk={() => onModeChange('talk')}
                   onGrove={() => {

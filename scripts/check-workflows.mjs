@@ -25,6 +25,7 @@ for (const name of [
   'arc-contract',
   'arc-state',
   'arc-proof',
+  'arc-memory',
 ]) {
   const source = fs.readFileSync(`lib/${name}.ts`, 'utf8');
   const code = ts

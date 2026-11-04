@@ -2,6 +2,8 @@ import {
   arcKeys,
   arcString,
   validArcReceipts,
+  validArcMemory,
+  arcObject,
   type ArcSnapshot,
 } from './arc-contract';
 import { validCoachRequest } from './local-ai-contract';
@@ -39,6 +41,7 @@ export function validArcSnapshot(v: unknown): v is ArcSnapshot {
       'nonce',
       'context',
       'actions',
+      ...(arcObject(v) && Object.hasOwn(v, 'memory') ? ['memory'] : []),
     ]) &&
     v.version === 1 &&
     arcString(v.accountId, 160) &&
@@ -49,6 +52,7 @@ export function validArcSnapshot(v: unknown): v is ArcSnapshot {
     arcString(v.nonce, 43) &&
     /^[\w-]{43}$/.test(v.nonce) &&
     validArcReceipts(v.actions) &&
+    (v.memory === undefined || validArcMemory(v.memory)) &&
     validCoachRequest({
       intent: 'next',
       minutes: 25,

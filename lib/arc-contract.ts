@@ -11,7 +11,8 @@ export type ArcTask = {
 export type ArcAction = {
   id: string;
   runId: string;
-  kind: 'reschedule' | 'create';
+  kind: 'reschedule' | 'create' | 'priority' | 'reserve';
+  reservation?: { id: string; date: string; start: number; end: number };
   revision: number;
   expiresAt: number;
   before: ArcTask | null;
@@ -28,12 +29,24 @@ export type ArcReceipt = {
   revision: number;
   at: string;
   status: 'committed' | 'undone';
+  reservation?: ArcAction['reservation'];
+  inheritedDay?: boolean;
 };
 export type ArcMemory = {
   version: 1;
   records: {
     id: string;
-    kind: 'goal' | 'project' | 'preference' | 'decision' | 'progress';
+    kind:
+      | 'goal'
+      | 'project'
+      | 'preference'
+      | 'decision'
+      | 'progress'
+      | 'learning'
+      | 'milestone'
+      | 'commitment'
+      | 'context';
+    share?: boolean;
     text: string;
     status: 'confirmed' | 'external' | 'inference';
     source: {
@@ -61,6 +74,7 @@ export type ArcSnapshot = {
   nonce: string;
   context: CoachContext;
   actions: ArcReceipt[];
+  memory?: ArcMemory;
 };
 export type ArcTrace = {
   tool: string;
@@ -82,6 +96,8 @@ export type ArcBriefing = {
   trace: ArcTrace[];
   model: string;
   capturedAt: number;
+  memoryUsed?: ArcMemory['records'];
+  conflicts?: { title: string; event: string }[];
 };
 export const arcObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -136,10 +152,16 @@ export function validArcAction(v: unknown): v is ArcAction {
       'after',
       'reason',
       'sources',
+      ...(arcObject(v) && Object.hasOwn(v, 'reservation')
+        ? ['reservation']
+        : []),
     ]) &&
     arcId(v.id) &&
     arcId(v.runId) &&
-    ['reschedule', 'create'].includes(String(v.kind)) &&
+    ['reschedule', 'create', 'priority', 'reserve'].includes(String(v.kind)) &&
+    (v.kind === 'reserve'
+      ? validArcReservation(v.reservation)
+      : v.reservation === undefined) &&
     integer(v.revision) &&
     integer(v.expiresAt) &&
     (v.before === null || validArcTask(v.before)) &&
@@ -156,8 +178,13 @@ export function validArcAction(v: unknown): v is ArcAction {
         v.before.id === v.after.id &&
         v.before.title === v.after.title &&
         v.before.subject === v.after.subject &&
-        v.before.priority === v.after.priority &&
-        v.before.due !== v.after.due)
+        (v.kind === 'priority'
+          ? v.before.due === v.after.due &&
+            v.before.priority !== v.after.priority
+          : v.before.priority === v.after.priority &&
+            (v.kind === 'reserve'
+              ? v.before.due === v.after.due
+              : v.before.due !== v.after.due)))
   );
 }
 export function validArcReceipts(v: unknown): v is ArcReceipt[] {
@@ -176,10 +203,23 @@ export function validArcReceipts(v: unknown): v is ArcReceipt[] {
           'revision',
           'at',
           'status',
+          ...(arcObject(r) && Object.hasOwn(r, 'reservation')
+            ? ['reservation']
+            : []),
+          ...(arcObject(r) && Object.hasOwn(r, 'inheritedDay')
+            ? ['inheritedDay']
+            : []),
         ]) &&
         arcId(r.id) &&
+        (r.inheritedDay === undefined ||
+          (r.kind === 'reserve' && typeof r.inheritedDay === 'boolean')) &&
         arcId(r.runId) &&
-        ['reschedule', 'create'].includes(String(r.kind)) &&
+        ['reschedule', 'create', 'priority', 'reserve'].includes(
+          String(r.kind),
+        ) &&
+        (r.kind === 'reserve'
+          ? validArcReservation(r.reservation)
+          : r.reservation === undefined) &&
         (r.before === null || validArcTask(r.before)) &&
         validArcTask(r.after) &&
         integer(r.revision) &&
@@ -188,21 +228,53 @@ export function validArcReceipts(v: unknown): v is ArcReceipt[] {
     )
   );
 }
-export function validArcMemory(v: unknown): v is ArcMemory {
+export function validArcReservation(
+  v: unknown,
+): v is NonNullable<ArcAction['reservation']> {
+  return (
+    arcKeys(v, ['id', 'date', 'start', 'end']) &&
+    arcId(v.id) &&
+    arcDate(v.date) &&
+    Number.isInteger(v.start) &&
+    Number.isInteger(v.end) &&
+    Number(v.start) >= 0 &&
+    Number(v.end) <= 1440 &&
+    Number(v.end) - Number(v.start) >= 5 &&
+    Number(v.end) - Number(v.start) <= 180
+  );
+}
+export function validArcMemory(v: unknown, limit = 12): v is ArcMemory {
   return (
     arcKeys(v, ['version', 'records']) &&
     v.version === 1 &&
     Array.isArray(v.records) &&
-    v.records.length <= 12 &&
+    v.records.length <= limit &&
     new Set(v.records.map((r) => r?.id)).size === v.records.length &&
     v.records.every(
       (r) =>
-        arcKeys(r, ['id', 'kind', 'text', 'status', 'source', 'updatedAt']) &&
+        arcKeys(r, [
+          'id',
+          'kind',
+          'text',
+          'status',
+          'source',
+          'updatedAt',
+          ...(arcObject(r) && Object.hasOwn(r, 'share') ? ['share'] : []),
+        ]) &&
+        (r.share === undefined || typeof r.share === 'boolean') &&
         arcString(r.id, 80) &&
         !!r.id &&
-        ['goal', 'project', 'preference', 'decision', 'progress'].includes(
-          String(r.kind),
-        ) &&
+        [
+          'goal',
+          'project',
+          'preference',
+          'decision',
+          'progress',
+          'learning',
+          'milestone',
+          'commitment',
+          'context',
+        ].includes(String(r.kind)) &&
         arcString(r.text, 240) &&
         !!r.text.trim() &&
         ['confirmed', 'external', 'inference'].includes(String(r.status)) &&
@@ -260,6 +332,38 @@ export const arcLead = (c: CoachContext) =>
       { high: 0, medium: 1, low: 2 }[a.priority] -
         { high: 0, medium: 1, low: 2 }[b.priority],
   )[0];
+export function arcConflicts(c: CoachContext, events: ArcCalendarEvent[]) {
+  const midnight = Date.parse(c.date + 'T00:00:00+05:30');
+  const occupied = [
+    ...c.schedule
+      .filter((b) => b.date === c.date)
+      .map((b) => ({ title: b.title, start: b.start * 60, end: b.end * 60 })),
+    ...c.events
+      .filter((e) => e.date === c.date && e.time && e.duration)
+      .map((e) => ({
+        title: e.title,
+        start: Number(e.time.slice(0, 2)) * 60 + Number(e.time.slice(3)),
+        end:
+          Number(e.time.slice(0, 2)) * 60 +
+          Number(e.time.slice(3)) +
+          e.duration,
+      })),
+  ];
+  return events
+    .filter((e) => e.busy)
+    .flatMap((e) => {
+      const start =
+        (Date.parse(e.start + (e.allDay ? 'T00:00:00+05:30' : '')) - midnight) /
+        60000;
+      const end =
+        (Date.parse(e.end + (e.allDay ? 'T00:00:00+05:30' : '')) - midnight) /
+        60000;
+      return occupied
+        .filter((b) => b.start < end && b.end > start)
+        .map((b) => ({ title: b.title, event: e.title }));
+    })
+    .slice(0, 12);
+}
 export function arcSlots(
   c: CoachContext,
   events: ArcCalendarEvent[],

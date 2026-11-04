@@ -142,6 +142,30 @@ export function createArcCalendar({
     connected = new Set(),
     refreshing = new Map();
   const lifecycle = new AbortController();
+  const epochs = new Map(),
+    writes = new Map();
+  const epoch = (a) => epochs.get(a) ?? 0;
+  const serialize = async (a, operation) => {
+    const next = (writes.get(a) ?? Promise.resolve())
+      .catch(() => {})
+      .then(operation);
+    writes.set(a, next);
+    try {
+      return await next;
+    } finally {
+      if (writes.get(a) === next) writes.delete(a);
+    }
+  };
+  const saveTokens = (a, value, version, allowed = () => true) =>
+    serialize(a, async () => {
+      if (epoch(a) !== version || lifecycle.signal.aborted || !allowed())
+        throw new Error('Calendar authorization ended.');
+      await store.write(a, value);
+      if (epoch(a) !== version || lifecycle.signal.aborted || !allowed()) {
+        await store.remove(a);
+        throw new Error('Calendar authorization ended.');
+      }
+    });
   const redirect = `http://127.0.0.1:${port}/arc/calendar/oauth/callback`;
   const configured =
     enabled &&
@@ -182,6 +206,7 @@ export function createArcCalendar({
     };
   };
   async function credentials(account, signal, force = false) {
+    const version = epoch(account);
     const old = cache.get(account) ?? (await store.read(account));
     if (!old)
       throw new Error(
@@ -219,10 +244,14 @@ export function createArcCalendar({
         );
       }
       const next = validateTokens(await response.json(), old);
-      await store.write(account, {
-        refreshToken: next.refreshToken,
-        scope: next.scope,
-      });
+      await saveTokens(
+        account,
+        {
+          refreshToken: next.refreshToken,
+          scope: next.scope,
+        },
+        version,
+      );
       cache.set(account, next);
       connected.add(account);
       return next;
@@ -271,7 +300,13 @@ export function createArcCalendar({
         throw new Error(
           'Too many pending Calendar authorizations. Finish or cancel one first.',
         );
-      pending.set(state, { account, token, verifier, expires: now() + 300000 });
+      pending.set(state, {
+        account,
+        token,
+        verifier,
+        expires: now() + 300000,
+        version: epoch(account),
+      });
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       url.search = new URLSearchParams({
         client_id: clientId,
@@ -329,12 +364,21 @@ export function createArcCalendar({
         if (!response.ok)
           throw new Error('Calendar authorization exchange failed.');
         const value = validateTokens(await response.json());
-        if (p.revoked || lifecycle.signal.aborted)
+        if (
+          p.revoked ||
+          lifecycle.signal.aborted ||
+          p.version !== epoch(p.account)
+        )
           throw new Error('Authorization session ended.');
-        await store.write(p.account, {
-          refreshToken: value.refreshToken,
-          scope: value.scope,
-        });
+        await saveTokens(
+          p.account,
+          {
+            refreshToken: value.refreshToken,
+            scope: value.scope,
+          },
+          p.version,
+          () => !p.revoked,
+        );
         cache.set(p.account, value);
         connected.add(p.account);
         pending.delete(state);
@@ -351,6 +395,7 @@ export function createArcCalendar({
       return true;
     },
     async events(account, date, signal) {
+      const version = epoch(account);
       if (!configured || !arcDate(date))
         throw new Error(
           'Real Google Calendar is disabled. Select clearly labeled synthetic events or no external calendar.',
@@ -390,6 +435,10 @@ export function createArcCalendar({
             'Calendar could not refresh. No free time was assumed.',
           );
         const data = await response.json();
+        if (version !== epoch(account))
+          throw new Error(
+            'Calendar was disconnected. Prepare a fresh briefing.',
+          );
         if (!Array.isArray(data.items) || all.length + data.items.length > 96)
           throw new Error(
             'Calendar exceeds this briefing’s bounded event limit.',
@@ -402,7 +451,17 @@ export function createArcCalendar({
     },
     async disconnect(account) {
       if (!configured) throw new Error('Google Calendar is disabled.');
+      const refreshInFlight = refreshing.has(account);
+      epochs.set(account, epoch(account) + 1);
+      for (const [state, p] of pending)
+        if (p.account === account) {
+          p.revoked = true;
+          pending.delete(state);
+        }
       const saved = cache.get(account) ?? (await store.read(account));
+      cache.delete(account);
+      connected.delete(account);
+      await serialize(account, () => store.remove(account));
       let revoked = !saved;
       try {
         if (saved) {
@@ -411,12 +470,11 @@ export function createArcCalendar({
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ token: saved.refreshToken }),
           });
-          revoked = r.ok;
+          revoked = r.ok && !refreshInFlight;
         }
       } catch {
         revoked = false;
       }
-      await store.remove(account);
       cache.delete(account);
       connected.delete(account);
       return {

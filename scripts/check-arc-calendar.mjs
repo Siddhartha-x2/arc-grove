@@ -223,6 +223,94 @@ try {
   calendar.close();
 }
 
+// A disconnected account must not be resurrected by an in-flight refresh.
+{
+  const durable = new Map([
+    [
+      'grove:race',
+      { refreshToken: 'synthetic-race-refresh', scope: CALENDAR_SCOPE },
+    ],
+  ]);
+  let release, started;
+  const gate = new Promise((r) => {
+      release = r;
+    }),
+    begin = new Promise((r) => {
+      started = r;
+    });
+  const race = createArcCalendar({
+    enabled: true,
+    clientId: 'synthetic.apps.googleusercontent.com',
+    store: {
+      read: async (a) => durable.get(a) || null,
+      write: async (a, v) => durable.set(a, v),
+      remove: async (a) => durable.delete(a),
+      close() {},
+    },
+    fetchImpl: async (url) => {
+      if (url === 'https://oauth2.googleapis.com/revoke')
+        return new Response(null, { status: 200 });
+      assert.equal(url, 'https://oauth2.googleapis.com/token');
+      started();
+      await gate;
+      return Response.json({
+        access_token: 'synthetic-late',
+        refresh_token: 'synthetic-rotated',
+        expires_in: 3600,
+        scope: CALENDAR_SCOPE,
+        token_type: 'Bearer',
+      });
+    },
+  });
+  const read = race.events(
+    'grove:race',
+    '2026-11-04',
+    new AbortController().signal,
+  );
+  const failed = assert.rejects(read, /authorization ended/);
+  await begin;
+  const removed = await race.disconnect('grove:race');
+  assert.equal(
+    removed.revoked,
+    false,
+    'in-flight revocation is reported as uncertain',
+  );
+  release();
+  await failed;
+  assert(!durable.has('grove:race'));
+  assert.equal((await race.connection('grove:race')).connected, false);
+  race.close();
+}
+// Restart preserves only scoped refresh credentials and revalidates them.
+{
+  mode = 'normal';
+  records.set('grove:restart', {
+    refreshToken: 'synthetic-refresh',
+    scope: CALENDAR_SCOPE,
+  });
+  const fresh = createArcCalendar({
+    enabled: true,
+    clientId: 'synthetic.apps.googleusercontent.com',
+    store,
+    fetchImpl: fake,
+    now: () => now,
+  });
+  assert.equal((await fresh.connection('grove:restart')).saved, true);
+  assert.equal(
+    (
+      await fresh.events(
+        'grove:restart',
+        '2026-11-04',
+        new AbortController().signal,
+      )
+    ).length,
+    1,
+  );
+  assert.equal((await fresh.connection('grove:restart')).connected, true);
+  await fresh.disconnect('grove:restart');
+  assert(!records.has('grove:restart'));
+  fresh.close();
+}
 // Real Windows credential protection, with synthetic token values in a private test directory.
 if (process.platform === 'win32') {
   const directory = fs.mkdtempSync(path.resolve('work/arc-dpapi-'));

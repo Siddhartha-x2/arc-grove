@@ -2,6 +2,7 @@
 
 The accepted assessment below is retained as the baseline. The subsequent local
 implementation and verification are documented in [ARC Phase 1](ARC_PHASE1.md).
+Persistent memory and Calendar intelligence follow in [ARC Phase 2](ARC_PHASE2.md).
 
 Status: assessment and branding only. The owner selected **proof of concept after review**.
 No OpenJarvis installation, new model, external-account authorization, Windows startup

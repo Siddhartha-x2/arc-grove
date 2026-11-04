@@ -7,6 +7,8 @@ import {
   arcString,
   arcDate,
   arcSlots,
+  arcConflicts,
+  arcObject,
   arcLead,
   nextArcDate,
   validArcAction,
@@ -146,6 +148,9 @@ export function createArcRoutes({
         'nonce',
         'context',
         'actions',
+        ...(arcObject(snapshot) && Object.hasOwn(snapshot, 'memory')
+          ? ['memory']
+          : []),
       ]) ||
       snapshot.version !== 1 ||
       !arcString(snapshot.accountId, 160) ||
@@ -158,9 +163,10 @@ export function createArcRoutes({
         context: snapshot.context,
       }) ||
       !Array.isArray(snapshot.actions) ||
+      (snapshot.memory !== undefined && !validArcMemory(snapshot.memory)) ||
       snapshot.capturedAt > Date.now() + 5000 ||
       Date.now() - snapshot.capturedAt > 90000 ||
-      snapshot.nonce !== challenges.get(token)
+      !challenges.get(token)?.has(snapshot.nonce)
     )
       throw new Error(
         'ARC snapshot is invalid or belongs to another local session.',
@@ -168,7 +174,7 @@ export function createArcRoutes({
     if (session.arcAccount && session.arcAccount !== snapshot.accountId)
       throw new Error('Grove account changed. Disconnect and pair ARC again.');
     session.arcAccount = snapshot.accountId;
-    if (consume) challenges.delete(token);
+    if (consume) challenges.get(token)?.delete(snapshot.nonce);
     return snapshot;
   }
   async function infer(args, signal) {
@@ -177,7 +183,8 @@ export function createArcRoutes({
       throw new Error(
         'Qwen is unavailable. Your Grove tasks are unchanged; reconnect and Retry.',
       );
-    const { context, slots, candidate, history, memory, events } = args;
+    const { context, slots, candidate, history, memory, events, actions } =
+      args;
     // Deadline policy determines the eligible lead; Qwen cannot bypass urgency.
     const eligible = arcLead(context) ? [arcLead(context).id] : [];
     if (!eligible.length)
@@ -227,6 +234,13 @@ export function createArcRoutes({
                 memory,
                 calendar: events,
                 conversation: history,
+                approvedActions: actions
+                  .filter((a) => a.status === 'committed')
+                  .map((a) => ({
+                    kind: a.kind,
+                    title: a.after.title,
+                    at: a.at,
+                  })),
               }),
             },
           ],
@@ -322,6 +336,7 @@ export function createArcRoutes({
           'history',
           'memory',
           'events',
+          'actions',
         ]),
       infer,
       (r) => !!r.selected && arcString(r.model, 160),
@@ -380,6 +395,43 @@ export function createArcRoutes({
       }),
       validArcAction,
     );
+  tools.register(
+    'grove.propose_change',
+    (a) =>
+      arcKeys(a, [
+        'kind',
+        'task',
+        'priority',
+        'reservation',
+        'revision',
+        'runId',
+      ]),
+    async (a) => ({
+      id: randomUUID(),
+      runId: a.runId,
+      kind: a.kind,
+      revision: a.revision,
+      expiresAt: Date.now() + 120000,
+      before: task(a.task),
+      after: {
+        ...task(a.task),
+        priority: a.kind === 'priority' ? a.priority : a.task.priority,
+      },
+      ...(a.kind === 'reserve' ? { reservation: a.reservation } : {}),
+      reason:
+        a.kind === 'reserve'
+          ? 'Reserve this currently available slot in your Grove Clock. No completed study time is recorded.'
+          : 'You requested this priority change. Review it before saving.',
+      sources: ['grove:task:' + a.task.id, 'user:explicit-request'],
+    }),
+    validArcAction,
+  );
+  const calendarEvents = (mode, snapshot, signal) =>
+    mode === 'google'
+      ? calendar.events(snapshot.accountId, snapshot.context.date, signal)
+      : mode === 'synthetic'
+        ? syntheticCalendar(snapshot.context.date)
+        : Promise.resolve([]);
   // The Grove read is handled separately so its AbortSignal never enters a serialized tool request.
   const revoke = (token) => {
     for (const [id, r] of runs)
@@ -398,11 +450,16 @@ export function createArcRoutes({
     const origin = session.origin;
     if (pathname === '/arc/challenge' && req.method === 'GET') {
       const nonce = randomBytes(32).toString('base64url');
-      challenges.set(token, nonce);
+      const issued = challenges.get(token) ?? new Map();
+      for (const [n, at] of issued)
+        if (Date.now() - at > 90000) issued.delete(n);
+      if (issued.size >= 8) issued.delete(issued.keys().next().value);
+      issued.set(nonce, Date.now());
+      challenges.set(token, issued);
       json(200, { nonce });
       return true;
     }
-    if (pathname === '/arc/status' && req.method === 'GET') {
+    const sendStatus = async () => {
       const recent = [...runs.values()].filter((r) => r.token === token).at(-1);
       let connection;
       try {
@@ -422,6 +479,9 @@ export function createArcRoutes({
         calendar: connection,
         auditWarning: recent?.auditWarning ?? null,
       });
+    };
+    if (pathname === '/arc/status' && req.method === 'GET') {
+      await sendStatus();
       return true;
     }
     if (
@@ -444,6 +504,17 @@ export function createArcRoutes({
         chunks.push(part);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (pathname === '/arc/status') {
+        await verified(
+          body.proof,
+          token,
+          session,
+          origin,
+          AbortSignal.timeout(8000),
+        );
+        await sendStatus();
+        return true;
+      }
       if (pathname === '/arc/cancel') {
         const r = runs.get(body.runId);
         if (!r || r.token !== token)
@@ -478,8 +549,59 @@ export function createArcRoutes({
           json(200, { state: 'awaiting-review' });
           return true;
         }
+        if (body.decision === 'preflight') {
+          const a = run.result.action;
+          const fresh = await verified(
+            body.proof,
+            token,
+            session,
+            origin,
+            AbortSignal.timeout(8000),
+          );
+          if (
+            !a ||
+            a.expiresAt <= Date.now() ||
+            fresh.revision !== a.revision ||
+            (a.before &&
+              !fresh.context.tasks.some((t) => same(task(t), a.before)))
+          )
+            throw new Error(
+              'The original data changed or approval expired. Prepare a fresh review.',
+            );
+          if (a.kind === 'reserve') {
+            const events = await calendarEvents(
+              run.calendarMode,
+              fresh,
+              AbortSignal.timeout(10000),
+            );
+            const r = a.reservation;
+            const current =
+              Number(fresh.context.localTime.slice(0, 2)) * 60 +
+              Number(fresh.context.localTime.slice(3));
+            if (
+              r.date !== fresh.context.date ||
+              r.start < current ||
+              !arcSlots(
+                {
+                  ...fresh.context,
+                  localTime: minute(Math.max(0, r.start - 5)),
+                },
+                events,
+              ).some((s) => s.start <= r.start && s.end >= r.end)
+            )
+              throw new Error(
+                'The focus slot is no longer available. Prepare a fresh reservation.',
+              );
+          }
+          json(200, { state: 'awaiting-review' });
+          return true;
+        }
         if (body.decision === 'edit') {
           const a = run.result.action;
+          if (a?.kind === 'reserve' || a?.kind === 'priority')
+            throw new Error(
+              'Reject this proposal and choose a new priority or available slot.',
+            );
           const fresh = await verified(
             body.proof,
             token,
@@ -549,7 +671,10 @@ export function createArcRoutes({
             !receipt ||
             snapshot.revision < a.revision + 1 ||
             !same(receipt.after, a.after) ||
-            !same(receipt.before, a.before)
+            !same(receipt.before, a.before) ||
+            receipt.kind !== a.kind ||
+            JSON.stringify(receipt.reservation) !==
+              JSON.stringify(a.reservation)
           )
             throw new Error(
               'ARC has not verified this save. Check Grove before retrying.',
@@ -582,7 +707,7 @@ export function createArcRoutes({
         }
         throw new Error('Unsupported Calendar operation.');
       }
-      if (pathname !== '/arc/run' && pathname !== '/arc/draft')
+      if (!['/arc/run', '/arc/draft', '/arc/propose'].includes(pathname))
         throw new Error('ARC tool is not allowed.');
       if (!arcId(body.requestId) || !arcString(body.proof, 120000))
         throw new Error('Invalid ARC request.');
@@ -645,6 +770,55 @@ export function createArcRoutes({
           run.trace,
         );
         run.snapshot = snapshot;
+        if (pathname === '/arc/propose') {
+          const t = snapshot.context.tasks.find((t) => t.id === body.taskId);
+          if (
+            !t ||
+            !['priority', 'reserve'].includes(body.kind) ||
+            !['none', 'synthetic', 'google'].includes(body.calendarMode)
+          )
+            throw new Error(
+              'Choose an existing unfinished task and allowed action.',
+            );
+          let reservation = null;
+          run.calendarMode = body.calendarMode;
+          if (body.kind === 'reserve') {
+            const events = await calendarEvents(
+              body.calendarMode,
+              snapshot,
+              signal,
+            );
+            const slot = arcSlots(snapshot.context, events)[0];
+            if (!slot)
+              throw new Error(
+                'No suitable free period remains. Nothing was reserved.',
+              );
+            reservation = {
+              id: randomUUID(),
+              date: snapshot.context.date,
+              start: slot.start,
+              end: slot.end,
+            };
+          }
+          const action = await tools.call(
+            'grove.propose_change',
+            {
+              kind: body.kind,
+              task: t,
+              priority: body.priority ?? t.priority,
+              reservation,
+              revision: snapshot.revision,
+              runId: run.id,
+            },
+            signal,
+            run.trace,
+          );
+          run.result = { runId: run.id, action, trace: run.trace };
+          run.state = 'awaiting-review';
+          audit(run, run.state);
+          json(200, run.result);
+          return true;
+        }
         if (pathname === '/arc/draft') {
           const action = await tools.call(
             'grove.propose_create',
@@ -705,9 +879,19 @@ export function createArcRoutes({
           signal,
           run.trace,
         );
+        const combined = {
+          version: 1,
+          records: [
+            ...new Map(
+              [...(snapshot.memory?.records ?? []), ...body.memory.records].map(
+                (r) => [r.id, r],
+              ),
+            ).values(),
+          ].slice(0, 12),
+        };
         const memory = await tools.call(
           'memory.read_confirmed',
-          body.memory,
+          combined,
           signal,
           run.trace,
         );
@@ -747,6 +931,7 @@ export function createArcRoutes({
             history: conversation.turns.slice(-3),
             memory,
             events,
+            actions: snapshot.actions,
           },
           signal,
           run.trace,
@@ -781,7 +966,48 @@ export function createArcRoutes({
         const deadline = c.events
           .filter((e) => e.kind === 'deadline' && e.date >= c.date)
           .sort((a, b) => a.date.localeCompare(b.date))[0];
-        const text = `${greeting}. Here's what needs your attention today. Your first priority is ${lead.title}. ${reason} ${slot ? `A ${slot.end - slot.start}-minute focus session fits from ${minute(slot.start)} to ${minute(slot.end)} IST, outside the supplied commitments.` : 'No suitable focus slot remains in your recorded availability today.'} ${events.length} ${body.calendarMode === 'synthetic' ? 'clearly synthetic calendar events' : body.calendarMode === 'google' ? 'Google Calendar events' : 'external calendar events'} were checked. ${deadline ? `Your recorded deadline ${deadline.title} is on ${deadline.date}. ` : ''}${c.goals[0] ? `${c.goals[0].title} has ${c.goals[0].current} of ${c.goals[0].target} ${c.goals[0].unit} recorded.` : `${c.week.loggedMinutes} study minutes are recorded this week.`} ${action ? 'One optional deadline change is ready for your review. Nothing has been saved.' : 'No deadline change is proposed.'}`;
+        const conflicts = arcConflicts(c, events);
+        const savedFact = memory.find((m) =>
+          ['goal', 'learning', 'project', 'preference'].includes(m.kind),
+        );
+        const at = Date.parse(c.date + 'T' + c.localTime + ':00+05:30');
+        const upcoming = events
+          .filter(
+            (e) => Date.parse(e.end + (e.allDay ? 'T00:00:00+05:30' : '')) > at,
+          )
+          .sort((a, b) => a.start.localeCompare(b.start))
+          .slice(0, 3);
+        const text = [
+          `${greeting}. Here's what needs your attention today.`,
+          `Your first priority is ${lead.title}. ${reason}.`,
+          `${c.tasks.length} unfinished tasks are in this bounded Grove read.`,
+          slot
+            ? `A ${slot.end - slot.start}-minute focus session fits from ${minute(slot.start)} to ${minute(slot.end)} IST, outside the supplied commitments.`
+            : 'No suitable focus slot remains in your recorded availability today.',
+          `${events.length} ${body.calendarMode === 'synthetic' ? 'clearly synthetic calendar events' : body.calendarMode === 'google' ? 'Google Calendar events' : 'external calendar events'} were checked.`,
+          ...upcoming.map(
+            (e) =>
+              `${e.source === 'synthetic' ? 'Example commitment' : 'Commitment'}: ${e.title}, ${e.allDay ? 'all day' : e.start.slice(11, 16) + ' (calendar offset ' + e.start.slice(-6) + ')'}.`,
+          ),
+          conflicts.length
+            ? `${conflicts.length} supplied schedule/calendar overlaps need review; nothing was moved.`
+            : '',
+          deadline
+            ? `Your recorded deadline ${deadline.title} is on ${deadline.date}.`
+            : '',
+          c.goals[0]
+            ? `${c.goals[0].title} has ${c.goals[0].current} of ${c.goals[0].target} ${c.goals[0].unit} recorded.`
+            : '',
+          `Verified Grove records show ${c.week.loggedMinutes} study minutes and ${c.week.completedTasks} completed tasks this week.`,
+          savedFact
+            ? `Your confirmed ${savedFact.kind}: ${savedFact.text}.`
+            : '',
+          action
+            ? 'One optional deadline change is ready for your review. Nothing has been saved.'
+            : 'No deadline change is proposed.',
+        ]
+          .filter(Boolean)
+          .join(' ');
         conversation.turns.push({
           intent: body.followup,
           taskId: lead.id,
@@ -798,6 +1024,8 @@ export function createArcRoutes({
           calendar: events,
           calendarSource: body.calendarMode,
           memoryCount: memory.length,
+          memoryUsed: combined.records.filter((r) => r.status === 'confirmed'),
+          conflicts: arcConflicts(c, events),
           action,
           trace: run.trace,
           model: answer.model,
@@ -814,7 +1042,7 @@ export function createArcRoutes({
       if (
         run &&
         run.state !== 'completed' &&
-        (pathname === '/arc/run' || pathname === '/arc/draft')
+        ['/arc/run', '/arc/draft', '/arc/propose'].includes(pathname)
       ) {
         run.state = run.abort.signal.aborted ? 'cancelled' : 'failed';
         audit(run, run.state);

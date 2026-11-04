@@ -4,6 +4,8 @@ import { plannerDb } from '@/db/raw';
 import { validState } from '@/lib/validation';
 import { coachContext } from '@/lib/local-ai';
 import { signArcSnapshot, verifyArcSnapshot } from '@/lib/arc-proof';
+import { relevantArcMemory } from '@/lib/arc-memory';
+import { blocksFor } from '@/lib/planner';
 export const dynamic = 'force-dynamic';
 const json = (value: unknown, status = 200) =>
   Response.json(value, {
@@ -30,6 +32,20 @@ export async function GET(request: Request) {
     if (!validState(state))
       return json({ error: 'Planner could not be validated.' }, 409);
     const capturedAt = Date.now();
+    const context = coachContext(state, capturedAt);
+    // A bounded projection must never turn omitted commitments into free time.
+    if (
+      blocksFor(state, context.date).length > context.schedule.length ||
+      state.academy.events.filter(
+        (e) => e.date === context.date && e.time && e.duration,
+      ).length >
+        context.events.filter(
+          (e) => e.date === context.date && e.time && e.duration,
+        ).length
+    ) {
+      context.availability = [];
+      context.availableMinutes = 0;
+    }
     const proof = await signArcSnapshot(
       {
         version: 1,
@@ -37,7 +53,10 @@ export async function GET(request: Request) {
         revision: row.revision,
         capturedAt,
         nonce,
-        context: coachContext(state, capturedAt),
+        context,
+        ...(new URL(request.url).searchParams.get('memory') === '1'
+          ? { memory: relevantArcMemory(state.arc?.memory, context) }
+          : {}),
         actions: (state.arc?.actions ?? []).slice(-10),
       },
       secret(),

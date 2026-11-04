@@ -10,6 +10,7 @@ import {
 } from '@/lib/arc-contract';
 import { playSpeech, type SpeechPhase } from '@/lib/voice-audio';
 import { windowsLaptop } from '@/lib/startup';
+import ArcMemoryEditor, { type ArcMemorySave } from './arc-memory';
 export type ArcCommit = (
   action: ArcAction,
 ) => Promise<false | { undo: () => Promise<boolean> }>;
@@ -48,6 +49,8 @@ export default function ArcAgent({
   onPlan,
   onGrove,
   onTalk,
+  savedMemory,
+  onMemorySave,
 }: {
   scope: string;
   revision: number;
@@ -62,6 +65,8 @@ export default function ArcAgent({
   onPlan: () => void;
   onGrove: () => void;
   onTalk: () => void;
+  savedMemory: ArcMemory;
+  onMemorySave: ArcMemorySave;
 }) {
   const [brief, setBrief] = useState<ArcBriefing | null>(null),
     [action, setAction] = useState<ArcAction | null>(null),
@@ -85,6 +90,8 @@ export default function ArcAgent({
     [undo, setUndo] = useState<{ run: () => Promise<boolean> } | null>(null),
     [saved, setSaved] = useState(false),
     [speech, setSpeech] = useState<SpeechPhase>('idle');
+  const [includeSaved, setIncludeSaved] = useState(false),
+    [priority, setPriority] = useState('high');
   const controller = useRef<AbortController | null>(null),
     stopSpeech = useRef<(() => void) | null>(null),
     generation = useRef(0),
@@ -101,7 +108,8 @@ export default function ArcAgent({
   useEffect(() => {
     if (!paired) return;
     let active = true;
-    void arcRequest<Status>('/arc/status')
+    void arcProof()
+      .then((proof) => arcRequest<Status>('/arc/status', { proof }))
       .then((s) => {
         if (active) setStatus(s);
       })
@@ -170,7 +178,7 @@ export default function ArcAgent({
       abort = new AbortController();
     controller.current = abort;
     try {
-      const proof = await arcProof(abort.signal);
+      const proof = await arcProof(abort.signal, !draft && includeSaved);
       const response = await arcRequest<ArcBriefing>(
         draft ? '/arc/draft' : '/arc/run',
         draft
@@ -219,7 +227,7 @@ export default function ArcAgent({
     }
   }
   async function review(
-    decision: 'reject' | 'edit' | 'committed' | 'save-failed',
+    decision: 'reject' | 'edit' | 'committed' | 'save-failed' | 'preflight',
     selected = action,
   ) {
     if (!selected) throw new Error('No action is selected.');
@@ -227,7 +235,9 @@ export default function ArcAgent({
       runId: selected.runId,
       decision,
       ...(decision === 'edit' ? { due } : {}),
-      ...(decision === 'committed' || decision === 'edit'
+      ...(decision === 'committed' ||
+      decision === 'edit' ||
+      decision === 'preflight'
         ? { proof: await arcProof() }
         : {}),
     });
@@ -239,6 +249,8 @@ export default function ArcAgent({
     setStage('saving');
     setError('');
     try {
+      if (action.kind === 'reserve' || action.kind === 'priority')
+        await review('preflight', action);
       const result = await onCommit(action);
       if (!result) {
         try {
@@ -269,6 +281,47 @@ export default function ArcAgent({
       setBusy(false);
       setStage('idle');
       working.current = false;
+    }
+  }
+  async function propose(kind: 'priority' | 'reserve') {
+    if (!brief || working.current) return;
+    working.current = true;
+    setBusy(true);
+    setStage('reading');
+    setError('');
+    setSaved(false);
+    setUndo(null);
+    setAction(null);
+    setEdit(false);
+    const abort = new AbortController();
+    controller.current = abort;
+    try {
+      const response = await arcRequest<{ action: ArcAction }>(
+        '/arc/propose',
+        {
+          requestId: crypto.randomUUID(),
+          proof: await arcProof(abort.signal),
+          kind,
+          taskId: brief.priority.taskId,
+          priority,
+          calendarMode: brief.calendarSource,
+        },
+        AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
+      );
+      if (!validArcAction(response.action))
+        throw new Error('Invalid proposal. Nothing was saved.');
+      if (abort.signal.aborted) return;
+      setAction(response.action);
+      setNotice('Review this proposed change. Nothing has been saved.');
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Proposal could not be prepared.',
+      );
+    } finally {
+      working.current = false;
+      controller.current = null;
+      setBusy(false);
+      setStage('idle');
     }
   }
   function listen() {
@@ -336,6 +389,33 @@ export default function ArcAgent({
           </button>
         </p>
       )}
+      <ArcMemoryEditor
+        memory={savedMemory}
+        disabled={disabled || busy}
+        onSave={async (record, id) => {
+          const ok = await onMemorySave(record, id);
+          if (ok) {
+            generation.current++;
+            controller.current?.abort();
+            setBrief(null);
+            setAction(null);
+            setSaved(false);
+            setUndo(null);
+            conversation.current = '';
+            stopSpeech.current?.();
+          }
+          return ok;
+        }}
+      />
+      <label className="voice-privacy">
+        <input
+          type="checkbox"
+          aria-label="Use relevant saved ARC memory"
+          checked={includeSaved}
+          onChange={(e) => setIncludeSaved(e.target.checked)}
+        />{' '}
+        Include relevant shared, confirmed saved memory in this briefing
+      </label>
       <details className="arc-context">
         <summary>Context and permissions</summary>
         <p>
@@ -404,7 +484,7 @@ export default function ArcAgent({
         >
           Connect Google Calendar (separate approval)
         </button>
-        {status?.calendar.connected && (
+        {(status?.calendar.connected || status?.calendar.saved) && (
           <button
             className="text-button"
             onClick={async () => {
@@ -470,9 +550,9 @@ export default function ArcAgent({
           run.
         </label>
         <p>
-          Memory v1 keeps type, confirmation, source and timestamps. Selected
-          summaries stay in this panel; entire ChatGPT conversations are never
-          ingested automatically.
+          These extra selected summaries are temporary. Use Saved ARC memory to
+          retain a goal. Entire ChatGPT conversations are never ingested
+          automatically.
         </p>
       </details>
       <div className="voice-actions">
@@ -555,6 +635,32 @@ export default function ArcAgent({
             </button>
             <button
               className="text-button"
+              disabled={busy || !paired || !brief.slot || mobile}
+              onClick={() => void propose('reserve')}
+            >
+              Review focus reservation
+            </button>
+            <label>
+              Task priority
+              <select
+                aria-label="ARC proposed priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              >
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
+            <button
+              className="text-button"
+              disabled={busy || !paired || mobile}
+              onClick={() => void propose('priority')}
+            >
+              Review priority change
+            </button>
+            <button
+              className="text-button"
               disabled={busy || !paired}
               onClick={() => void prepare(true)}
             >
@@ -600,6 +706,17 @@ export default function ArcAgent({
               {brief.calendarSource}. {brief.calendar.length} events.
             </p>
             <ul>
+              {brief.memoryUsed?.map((r) => (
+                <li key={r.id}>
+                  Saved/selected {r.kind}: {r.text} · {r.source.kind} ·{' '}
+                  {r.updatedAt}
+                </li>
+              ))}
+              {brief.conflicts?.map((c, i) => (
+                <li key={'conflict-' + i}>
+                  Conflict: {c.title} overlaps {c.event}. Grove was not changed.
+                </li>
+              ))}
               {brief.calendar.map((e) => (
                 <li key={e.id}>
                   {e.source === 'synthetic' ? 'Example: ' : ''}
@@ -627,12 +744,22 @@ export default function ArcAgent({
           <p>
             <strong>Original:</strong>{' '}
             {action.before
-              ? `${action.before.title} · due ${action.before.due}`
+              ? `${action.before.title} · due ${action.before.due} · priority ${action.before.priority}`
               : 'No task exists yet.'}
           </p>
           <p>
             <strong>Proposed:</strong> {action.after.title} · due{' '}
             {action.after.due}
+            {' · priority '}
+            {action.after.priority}
+            {action.reservation && (
+              <>
+                {' '}
+                · reserve {action.reservation.date}{' '}
+                {time(action.reservation.start)}–{time(action.reservation.end)}{' '}
+                IST in Grove
+              </>
+            )}
           </p>
           <p>{action.reason}</p>
           {!saved && (
@@ -655,6 +782,9 @@ export default function ArcAgent({
                   className="text-button"
                   disabled={busy}
                   onClick={() => setEdit(!edit)}
+                  hidden={
+                    action.kind === 'priority' || action.kind === 'reserve'
+                  }
                 >
                   Edit proposal
                 </button>

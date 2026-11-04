@@ -129,6 +129,7 @@ export async function localRequest(
     | '/arc/status'
     | '/arc/run'
     | '/arc/draft'
+    | '/arc/propose'
     | '/arc/review'
     | '/arc/cancel'
     | '/arc/calendar/connect'

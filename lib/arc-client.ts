@@ -6,6 +6,7 @@ export type ArcPath =
   | '/arc/status'
   | '/arc/run'
   | '/arc/draft'
+  | '/arc/propose'
   | '/arc/review'
   | '/arc/cancel'
   | '/arc/calendar/connect'
@@ -28,14 +29,16 @@ export async function arcRequest<T = unknown>(
   });
   return response.json() as Promise<T>;
 }
-export async function arcProof(signal?: AbortSignal) {
+export async function arcProof(signal?: AbortSignal, includeMemory = false) {
   const { nonce } = (await arcRequest('/arc/challenge', undefined, signal)) as {
     nonce: string;
   };
   if (!/^[\w-]{43}$/.test(nonce))
     throw new Error('Invalid ARC connection challenge.');
   const response = await fetch(
-    '/api/arc/context?nonce=' + encodeURIComponent(nonce),
+    '/api/arc/context?nonce=' +
+      encodeURIComponent(nonce) +
+      (includeMemory ? '&memory=1' : ''),
     { cache: 'no-store', signal },
   );
   const data = (await response.json()) as { proof?: string; error?: string };

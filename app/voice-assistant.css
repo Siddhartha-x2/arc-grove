@@ -198,6 +198,9 @@
 .voice-reply {
   display: block;
 }
+.arc-memory-list { display:grid; gap:16px; padding-left:18px; overflow-wrap:anywhere; }
+.arc-memory-list p { margin:6px 0; }
+.arc-memory-list .text-button + .text-button { margin-left:8px; }
 @media (max-width: 600px) {
   .voice-input textarea {
     font-size: 16px;

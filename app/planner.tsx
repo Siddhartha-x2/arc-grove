@@ -79,6 +79,8 @@ import InstallGrove from './install-grove';
 import LocalCoach from './local-coach';
 import { applyArcAction, undoArcAction } from '@/lib/arc-state';
 import type { ArcAction } from '@/lib/arc-contract';
+import { emptyArcMemory, reviseArcMemory } from '@/lib/arc-memory';
+import type { ArcMemorySave } from './arc-memory';
 import {
   applyVoiceProposal,
   undoVoiceState,
@@ -894,6 +896,9 @@ export default function Planner({
             ),
     };
   };
+  const saveArcMemory: ArcMemorySave = (record, id) => save((s) => ({
+    ...s, arc: {version:1,actions:s.arc?.actions ?? [],memory:reviseArcMemory(s.arc?.memory ?? emptyArcMemory(),record,id)},
+  }), record ? 'ARC memory saved.' : 'ARC memory deleted.');
   const postponeTask = (task: Task) => {
     void changeTask(task.id, true);
   };
@@ -1146,6 +1151,7 @@ export default function Planner({
             <LocalCoach
               accountId={account.id}
               onArcCommit={commitArc}
+              onArcMemorySave={saveArcMemory}
               mode={coachMode}
               onModeChange={setCoachMode}
               revision={voiceRevision}
