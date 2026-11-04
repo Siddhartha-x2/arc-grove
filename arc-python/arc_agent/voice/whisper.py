@@ -99,7 +99,7 @@ class WhisperEngine:
     def status(self) -> dict[str, Any]:
         return {"installed": bool(self.runtime), "busy": self._busy.locked(), "engine": "whisper.cpp", "model": "base.en Q5_1", "device": "CPU", "threads": self.threads}
 
-    def transcribe(self, wav: bytes, cancel: threading.Event | None = None) -> dict[str, Any]:
+    def transcribe(self, wav: bytes, cancel: threading.Event | None = None, prompt: str | None = None) -> dict[str, Any]:
         if not self.runtime:
             raise VoiceError("Local speech is not installed. Set ARC_SPEECH_DIR to your whisper.cpp folder. Text still works.")
         validate_audio(wav)
@@ -113,6 +113,8 @@ class WhisperEngine:
             # --output-* flag, so no file is written.
             args = [self.runtime["executable"], "-m", self.runtime["model"], "-f", "-", "-of", "arc-memory-only", "-ng",
                     "-t", str(self.threads), "-l", "en", "-np", "-nt", "-nf"]
+            if prompt:
+                args += ["--prompt", prompt[:200]]  # biases spelling, e.g. "Hey Arc."
             proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, shell=False, env=env,
                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self._job.add(proc)

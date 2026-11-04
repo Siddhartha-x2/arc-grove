@@ -49,6 +49,10 @@ class ApprovalQueue:
         self.audit("proposed", proposal=p.id, tool=tool)
         return p
 
+    def get(self, proposal_id: str) -> Proposal | None:
+        with self._lock:
+            return self._pending.get(proposal_id)
+
     def pending(self) -> list[dict[str, Any]]:
         with self._lock:
             return [p.public() for p in self._pending.values()]

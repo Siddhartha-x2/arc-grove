@@ -32,7 +32,7 @@ class WindowsSpeech:
     def busy(self) -> bool:
         return self._child is not None
 
-    def speak(self, text: str, volume: float, cancel: threading.Event, on_event: Callable[[str], None] = lambda e: None) -> None:
+    def speak(self, text: str, volume: float, cancel: threading.Event, on_event: Callable[[str], None] = lambda e: None, rate: int = -1, voice: str = "") -> None:
         if not self.supported:
             raise VoiceError("Windows voice needs Windows.")
         if cancel.is_set():
@@ -66,7 +66,7 @@ class WindowsSpeech:
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
         try:
-            child.stdin.write(json.dumps({"text": text, "volume": round(volume * 100)}).encode())  # type: ignore[union-attr]
+            child.stdin.write(json.dumps({"text": text, "volume": round(volume * 100), "rate": int(rate), "voice": voice}).encode())  # type: ignore[union-attr]
             child.stdin.close()  # type: ignore[union-attr]
         except OSError:
             pass
@@ -88,6 +88,21 @@ class WindowsSpeech:
             with self._lock:
                 if self._child is child:
                     self._child = None
+
+    def voices(self) -> list[str]:
+        """Installed, enabled English voices (names only)."""
+        if not self.supported:
+            return []
+        ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT), "-OwnerPid", str(os.getpid())],
+                           input=b'{"voices": true, "text": "x"}', capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = []
+        for line in r.stdout.decode("utf-8", "replace").splitlines():
+            try:
+                out.append(json.loads(line)["voice"])
+            except (ValueError, KeyError, TypeError):
+                pass
+        return out
 
     def close(self) -> None:
         c = self._child

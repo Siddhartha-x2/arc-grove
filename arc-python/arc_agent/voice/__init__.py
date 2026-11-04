@@ -26,13 +26,13 @@ class VoiceError(Exception):
 class SpeechToText(Protocol):
     def status(self) -> dict[str, Any]: ...
 
-    def transcribe(self, wav: bytes, cancel: threading.Event) -> dict[str, Any]: ...  # {text, milliseconds}
+    def transcribe(self, wav: bytes, cancel: threading.Event, prompt: str | None = None) -> dict[str, Any]: ...  # {text, milliseconds}
 
 
 class TextToSpeech(Protocol):
     supported: bool
 
-    def speak(self, text: str, volume: float, cancel: threading.Event, on_event: Callable[[str], None]) -> None: ...
+    def speak(self, text: str, volume: float, cancel: threading.Event, on_event: Callable[[str], None], rate: int = -1, voice: str = "") -> None: ...
 
 
 def wav_from_pcm(pcm: bytes) -> bytes:
@@ -62,7 +62,7 @@ class NullVoice:
     def status(self) -> dict[str, Any]:
         return {"installed": False}
 
-    def transcribe(self, wav: bytes, cancel: threading.Event) -> dict[str, Any]:
+    def transcribe(self, wav: bytes, cancel: threading.Event, prompt: str | None = None) -> dict[str, Any]:
         raise VoiceError("Local speech is not installed. Text still works.")
 
     def speak(self, text: str, volume: float, cancel: threading.Event, on_event: Callable[[str], None]) -> None:

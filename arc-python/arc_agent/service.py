@@ -39,6 +39,13 @@ from .voice.windows_speech import WindowsSpeech
 
 log = logging.getLogger("arc")
 
+# Proposals a spoken "yes" may confirm: reversible, clearly described changes.
+# Everything else (deletions, removals) needs a visible confirmation.
+VOICE_CONFIRMABLE = frozenset({
+    "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
+    "grove.schedule_block", "memory.remember", "desktop.open_app",
+})
+
 
 class ArcService:
     def __init__(
@@ -136,7 +143,7 @@ class ArcService:
         reply = r.get("reply", "")
         return reply[: -len(suffix)] + " Ask “what's my plan today?” to schedule it." if reply.endswith(suffix) else reply
 
-    def speak(self, text: str, volume: float = 0.9) -> dict[str, Any]:
+    def speak(self, text: str, volume: float = 0.9, rate: Any = None, voice: Any = None) -> dict[str, Any]:
         """One spoken reply at a time; a new one or /v1/voice/stop interrupts it."""
         text = str(text or "").strip()[:1600]
         if not text:
@@ -148,7 +155,12 @@ class ArcService:
             self._speaking = cancel
         started = {"v": False}
         try:
-            self.tts.speak(text, max(0.0, min(1.0, float(volume))), cancel, lambda e: started.update(v=started["v"] or e == "started"))
+            extra: dict[str, Any] = {}
+            if isinstance(rate, int) and not isinstance(rate, bool):
+                extra["rate"] = max(-10, min(10, rate))
+            if isinstance(voice, str) and voice.strip():
+                extra["voice"] = voice.strip()[:80]
+            self.tts.speak(text, max(0.0, min(1.0, float(volume))), cancel, lambda e: started.update(v=started["v"] or e == "started"), **extra)
             return {"state": "completed"}
         except VoiceError as e:
             return {"state": "stopped"} if cancel.is_set() else {"state": "error", "started": started["v"], "error": str(e)}
@@ -232,9 +244,13 @@ class ArcService:
                         return self._send(413, {"error": "Recordings are limited to 30 seconds."})
                     wav = self.rfile.read(length)
                     try:
-                        return self._send(200, service.stt.transcribe(wav, threading.Event()))
+                        wake = "purpose=wake" in (urlparse(self.path).query or "")
+                        return self._send(200, service.stt.transcribe(wav, threading.Event(), "Hey Arc." if wake else None))
                     except VoiceError as e:
                         return self._send(400, {"error": str(e)})
+                    except Exception:
+                        log.exception("transcription failed")
+                        return self._send(500, {"error": "Speech could not be transcribed. Text still works."})
                 body = self._body() if method in ("POST", "DELETE") else {}
                 if body is None:
                     return self._send(400, {"error": "Send a JSON object under 20 KB."})
@@ -246,15 +262,23 @@ class ArcService:
                     if method == "GET" and path == "/v1/status":
                         return self._send(200, service.status())
                     if method == "POST" and path == "/v1/message":
-                        return self._send(200, service.agent.handle(str(body.get("text", "")), body.get("session_id")))
+                        out = service.agent.handle(str(body.get("text", "")), body.get("session_id"))
+                        if out.get("proposal"):
+                            out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
+                        return self._send(200, out)
                     parts = path.strip("/").split("/")
                     if method == "POST" and len(parts) == 4 and parts[:2] == ["v1", "proposals"] and parts[3] in ("confirm", "reject"):
                         q = service.approvals
+                        if parts[3] == "confirm" and body.get("via") == "voice":
+                            p = q.get(parts[2])
+                            if p and p.tool not in VOICE_CONFIRMABLE:
+                                q.audit("voice_confirm_refused", proposal=p.id, tool=p.tool)
+                                return self._send(200, {"reply": "That change needs confirmation on screen, in the ARC tray menu. Nothing was changed.", "needs_visible": True})
                         return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
                     if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
                         return self._send(200, service.agent.undo(parts[2]))
                     if method == "POST" and path == "/v1/voice/speak":
-                        return self._send(200, service.speak(body.get("text", ""), body.get("volume", 0.9)))
+                        return self._send(200, service.speak(body.get("text", ""), body.get("volume", 0.9), body.get("rate"), body.get("voice")))
                     if method == "POST" and path == "/v1/voice/stop":
                         return self._send(200, service.stop_speaking())
                     if method == "GET" and path == "/v1/voice/status":

@@ -38,7 +38,7 @@ class FakeSTT:
     def status(self) -> dict:
         return {"installed": True}
 
-    def transcribe(self, wav: bytes, cancel: threading.Event) -> dict:
+    def transcribe(self, wav: bytes, cancel: threading.Event, prompt: str | None = None) -> dict:
         validate_audio(wav)
         return {"text": self.text, "milliseconds": 1}
 

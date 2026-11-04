@@ -42,20 +42,23 @@ class ArcApi:
     def _json(self, method: str, path: str, body: dict | None = None) -> dict[str, Any]:
         return self._call(method, path, json.dumps(body or {}).encode(), "application/json")
 
-    def transcribe(self, wav: bytes) -> dict[str, Any]:
-        return self._call("POST", "/v1/voice/transcribe", wav, "audio/wav")
+    def transcribe(self, wav: bytes, wake: bool = False) -> dict[str, Any]:
+        return self._call("POST", "/v1/voice/transcribe" + ("?purpose=wake" if wake else ""), wav, "audio/wav")
 
     def message(self, text: str, session_id: str | None = None) -> dict[str, Any]:
         return self._json("POST", "/v1/message", {"text": text, "session_id": session_id})
 
-    def speak(self, text: str) -> dict[str, Any]:
-        return self._json("POST", "/v1/voice/speak", {"text": text})
+    def speak(self, text: str, **voice: Any) -> dict[str, Any]:
+        return self._json("POST", "/v1/voice/speak", {"text": text, **voice})
 
     def stop(self) -> dict[str, Any]:
         return self._json("POST", "/v1/voice/stop")
 
-    def confirm(self, proposal_id: str) -> dict[str, Any]:
-        return self._json("POST", f"/v1/proposals/{proposal_id}/confirm")
+    def confirm(self, proposal_id: str, via: str | None = None) -> dict[str, Any]:
+        return self._json("POST", f"/v1/proposals/{proposal_id}/confirm", {"via": via} if via else {})
+
+    def status(self) -> dict[str, Any]:
+        return self._call("GET", "/v1/status", None, "application/json")
 
     def reject(self, proposal_id: str) -> dict[str, Any]:
         return self._json("POST", f"/v1/proposals/{proposal_id}/reject")

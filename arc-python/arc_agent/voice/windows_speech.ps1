@@ -12,17 +12,18 @@ using System.Linq;
 using System.Speech.Synthesis;
 using System.Threading;
 public static class ArcWindowsSpeech {
-  public static void Run(string text, int volume, bool silent, int ownerPid) {
+  public static void Run(string text, int volume, bool silent, int ownerPid, int rate, string voice) {
     using (var synth = new SpeechSynthesizer())
     using (var finished = new ManualResetEvent(false))
     using (var buffer = new MemoryStream()) {
       var voices = synth.GetInstalledVoices().Where(v => v.Enabled && v.VoiceInfo.Culture.TwoLetterISOLanguageName == "en").ToArray();
       if (voices.Length == 0) throw new Exception("No installed English voice");
-      synth.SelectVoice(voices[0].VoiceInfo.Name);
+      var chosen = voices.FirstOrDefault(v => voice.Length > 0 && v.VoiceInfo.Name.IndexOf(voice, StringComparison.OrdinalIgnoreCase) >= 0) ?? voices[0];
+      synth.SelectVoice(chosen.VoiceInfo.Name);
       if (silent) synth.SetOutputToWaveStream(buffer);
       else synth.SetOutputToDefaultAudioDevice();
       synth.Volume = volume;
-      synth.Rate = -1;
+      synth.Rate = Math.Max(-10, Math.Min(10, rate));
       bool started = false, success = false;
       synth.SpeakStarted += (sender, e) => {
         started = true;
@@ -53,7 +54,10 @@ public static class ArcWindowsSpeech {
   if($inputText.Length -gt 12000){throw 'Invalid speech request'}
   $request=$inputText | ConvertFrom-Json
   if($request.text -isnot [string] -or $request.text.Length -lt 1 -or $request.text.Length -gt 1600){throw 'Invalid text'}
-  [ArcWindowsSpeech]::Run($request.text,[int]$request.volume,[bool]$SilentTest,$OwnerPid)
+  if($request.voices -eq $true){ Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; foreach($v in $s.GetInstalledVoices()){ if($v.Enabled -and $v.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en'){ [Console]::WriteLine((@{voice=$v.VoiceInfo.Name} | ConvertTo-Json -Compress)) } }; exit 0 }
+  $rate=-1; if($request.rate -is [int] -or $request.rate -is [long]){ $rate=[int]$request.rate }
+  $voice=''; if($request.voice -is [string] -and $request.voice.Length -le 80){ $voice=$request.voice }
+  [ArcWindowsSpeech]::Run($request.text,[int]$request.volume,[bool]$SilentTest,$OwnerPid,$rate,$voice)
 } catch {
   if ($SilentTest) { [Console]::Error.WriteLine($_.Exception.Message) }
   [Console]::WriteLine('{"event":"failed"}')
