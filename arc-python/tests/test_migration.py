@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from arc_agent.memory import MemoryStore
+from arc_agent.migrate import dry_run
 from arc_agent.migration import MigrationLedger, apply_migration, plan_migration, rollback_migration
 
 NODE_ARC = {
@@ -122,6 +123,34 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):  # B cannot roll back A's batch
             rollback_migration(plan.batch_id, other, self.ledger)
         self.assertEqual(len(self.store.list()), 3)
+
+
+class DryRunCommandTests(unittest.TestCase):
+    def test_writes_nothing(self) -> None:
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name)
+        src = d / "grove-arc-memory.json"
+        src.write_text(json.dumps(GROVE_EXPORT))
+        before = hashlib.sha256(src.read_bytes()).hexdigest()
+        out = dry_run(src, "grove:synthetic", d / "no-arc-yet")
+        self.assertIn("Would import 2 record(s); would skip 1. Nothing was written.", out)
+        self.assertIn("+ [context, private] Synthetic private Grove note", out)
+        self.assertIn("ARC has no memory yet", out)
+        self.assertFalse((d / "no-arc-yet").exists(), "no ARC folder is created")
+        self.assertEqual(hashlib.sha256(src.read_bytes()).hexdigest(), before)
+        # With an existing ARC store: duplicates are found, and the real store is untouched.
+        arc = d / "arc"
+        arc.mkdir()
+        (arc / "profile.json").write_text(json.dumps({"profile_id": str(uuid.uuid4()), "created_at": "x"}))
+        store = MemoryStore(arc / "memory.sqlite3", json.loads((arc / "profile.json").read_text())["profile_id"])
+        store.add("project", "Synthetic Grove project")
+        store.close()
+        snapshot = {p.name: p.read_bytes() for p in arc.iterdir()}
+        out = dry_run(src, "grove:synthetic", arc)
+        self.assertIn("1 existing record(s)", out)
+        self.assertIn("already in ARC memory", out)
+        self.assertEqual({p.name: p.read_bytes() for p in arc.iterdir()}, snapshot, "ARC data unchanged")
 
 
 if __name__ == "__main__":
