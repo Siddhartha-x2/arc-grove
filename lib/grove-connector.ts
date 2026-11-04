@@ -6,8 +6,19 @@
 import type { PlannerState } from './planner';
 import { arcObject, type ArcTask } from './arc-contract';
 import { arcTask } from './arc-state';
+import {
+  validConnectorReceipts,
+  type ConnectorReceipt,
+} from './grove-connector-ops';
 
-export const CONNECTOR_SCOPES = ['tasks:read', 'tasks:write'] as const;
+export const CONNECTOR_SCOPES = [
+  'tasks:read',
+  'tasks:write',
+  'tasks:delete',
+  'schedule:read',
+  'schedule:write',
+  'focus:read',
+] as const;
 export type ConnectorScope = (typeof CONNECTOR_SCOPES)[number];
 export type ConnectorGrant = {
   id: string;
@@ -15,7 +26,11 @@ export type ConnectorGrant = {
   scopes: ConnectorScope[];
   createdAt: string;
 };
-export type GroveConnectors = { version: 1; arc?: ConnectorGrant };
+export type GroveConnectors = {
+  version: 1;
+  arc?: ConnectorGrant;
+  receipts?: ConnectorReceipt[];
+};
 
 const utf8 = new TextEncoder();
 const b64url = (bytes: Uint8Array) => {
@@ -47,7 +62,9 @@ export function validScopes(v: unknown): v is ConnectorScope[] {
 export function validConnectors(v: unknown): v is GroveConnectors {
   if (!arcObject(v) || v.version !== 1) return false;
   const keys = Object.keys(v);
-  if (!keys.every((k) => k === 'version' || k === 'arc')) return false;
+  if (!keys.every((k) => ['version', 'arc', 'receipts'].includes(k))) return false;
+  if (v.receipts !== undefined && !validConnectorReceipts(v.receipts))
+    return false;
   if (v.arc === undefined) return true;
   const g = v.arc;
   return (

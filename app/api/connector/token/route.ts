@@ -38,11 +38,12 @@ export async function POST(request: Request) {
   if ('error' in o) return o.error;
   const body = await readJson(request, 2000);
   if (!body || !validScopes(body.scopes))
-    return json({ error: 'Choose tasks:read and/or tasks:write.' }, 400);
+    return json({ error: 'Choose one or more valid connector permissions.' }, 400);
   const { token, grant } = await issueConnectorToken(o.userId, body.scopes);
   const saved = await saveConnectorState(o.userId, o.revision, {
     ...o.state,
-    connectors: { version: 1, arc: grant },
+    // Rotation keeps receipts so earlier ARC changes stay undoable.
+    connectors: { ...o.state.connectors, version: 1, arc: grant },
   });
   if (saved !== 'saved')
     return json({ error: 'Your planner changed. Try again.' }, 409);
@@ -52,7 +53,9 @@ export async function DELETE(request: Request) {
   const o = await owner(request, true);
   if ('error' in o) return o.error;
   const next = { ...o.state };
-  delete next.connectors;
+  const receipts = o.state.connectors?.receipts;
+  if (receipts?.length) next.connectors = { version: 1, receipts };
+  else delete next.connectors;
   const saved = await saveConnectorState(o.userId, o.revision, next);
   if (saved !== 'saved')
     return json({ error: 'Your planner changed. Try again.' }, 409);

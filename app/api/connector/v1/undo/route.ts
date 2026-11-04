@@ -1,23 +1,36 @@
-import { undoArcAction } from '@/lib/arc-state';
-import { connectorAccess, json, readJson, saveConnectorState } from '../../access';
+import {
+  ConnectorError,
+  OP_SCOPE,
+  undoConnectorOp,
+} from '@/lib/grove-connector-ops';
+import {
+  connectorAccess,
+  json,
+  lacks,
+  readJson,
+  saveConnectorState,
+} from '../../access';
 
 export const dynamic = 'force-dynamic';
-// Grove connector v1: undo a receipt only if nothing changed since it was saved.
+// Grove connector v1: undo a receipt only if the affected task or day is still
+// exactly as the operation left it; newer Grove changes are never overwritten.
 export async function POST(request: Request) {
   try {
-    const a = await connectorAccess(request, 'tasks:write');
-    if ('error' in a) return a.error;
     const body = await readJson(request, 2000);
     if (!body || typeof body.id !== 'string')
-      return json({ error: 'Send the action id to undo.' }, 400);
+      return json({ error: 'Send the receipt id to undo.' }, 400);
+    const a = await connectorAccess(request, null, 'writes');
+    if ('error' in a) return a.error;
+    const receipt = a.state.connectors?.receipts?.find((r) => r.id === body.id);
+    if (!receipt) return json({ error: 'Nothing to undo for that id.' }, 409);
+    const denied = lacks(a.grant, OP_SCOPE[receipt.type]);
+    if (denied) return denied;
     let next;
     try {
-      next = undoArcAction(structuredClone(a.state), body.id, a.revision);
+      next = undoConnectorOp(structuredClone(a.state), body.id);
     } catch (e) {
-      return json(
-        { error: e instanceof Error ? e.message : 'Undo is not safe.' },
-        409,
-      );
+      if (e instanceof ConnectorError) return json({ error: e.message }, 409);
+      throw e;
     }
     const saved = await saveConnectorState(a.userId, a.revision, next);
     if (saved !== 'saved')
