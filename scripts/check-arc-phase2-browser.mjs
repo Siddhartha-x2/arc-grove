@@ -426,6 +426,43 @@ try {
   assert.equal(otherSnapshot.memory.records.length, 0);
   assert(!JSON.stringify(otherSnapshot).includes(goal.text));
   await isolated.close();
+  const emptyPlanner = await read(c);
+  emptyPlanner.state.tasks = [];
+  assert.equal(
+    (
+      await c.request.put(origin + '/api/planner', {
+        headers: { Origin: origin },
+        data: emptyPlanner,
+      })
+    ).status(),
+    200,
+  );
+  const nextPair = new Promise((resolve) => child.once('message', resolve));
+  child.send('pair');
+  const newPair = await nextPair;
+  assert.equal(newPair.type, 'pair');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.reload();
+  await page.getByRole('heading', { name: 'Clock', exact: true }).waitFor();
+  await open();
+  await pair(newPair.code);
+  await prepare();
+  assert.match(
+    await page.locator('.arc-brief-result').innerText(),
+    /No unfinished tasks are recorded/,
+  );
+  for (const name of [
+    'Start Focus now',
+    'Review focus reservation',
+    'Review priority change',
+  ])
+    assert.equal(
+      await page.getByRole('button', { name, exact: true }).isEnabled(),
+      false,
+    );
+  assert.equal((await read(c)).state.tasks.length, 0);
+  report.emptyTasks =
+    'truthful briefing and disabled task actions; no invented tasks';
   assert.equal(errors.length, 0, JSON.stringify(errors));
   report.checks = [
     'real Qwen reads explicitly included relevant saved goal; private/inferred/unrelated records excluded',
@@ -433,6 +470,7 @@ try {
     'reviewed priority change, focus reservation, persistence and safe Undo',
     'memory edit/delete/source timestamps/export and separate-session persistence',
     'anonymous memory read denied; no browser console errors; narrow layout',
+    'empty-task briefing remains useful without invented tasks or enabled task writes',
   ];
   report.modelInputs = inputs;
   report.accountIsolation =

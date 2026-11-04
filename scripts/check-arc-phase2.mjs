@@ -15,6 +15,7 @@ const { applyArcAction, undoArcAction } =
 const { validArcAction } =
   await import('../work/workflow-tests/arc-contract.mjs');
 const { state, memory, today } = arcFixture();
+const realEmpty = process.env.GROVE_ARC_REAL_EMPTY === '1';
 const context = coachContext(state, Date.now());
 context.localTime = '09:00';
 context.availableMinutes = 120;
@@ -202,28 +203,31 @@ const companion = createCompanion({
       );
     assert(url.startsWith('http://127.0.0.1:1235/'));
     if (url.endsWith('/api/v1/models'))
-      return Response.json({
-        models: [
-          {
-            type: 'llm',
-            key: 'qwen3.5-9b',
-            display_name: 'Qwen3.5 9B',
-            loaded_instances: [{ id: 'qwen3.5-9b' }],
-          },
-        ],
-      });
+      return realEmpty
+        ? fetch(url, init)
+        : Response.json({
+            models: [
+              {
+                type: 'llm',
+                key: 'qwen3.5-9b',
+                display_name: 'Qwen3.5 9B',
+                loaded_instances: [{ id: 'qwen3.5-9b' }],
+              },
+            ],
+          });
     const input = JSON.parse(init.body);
     assert(!init.body.includes('_P2_SENTINEL'));
     assert(input.messages[1].content.includes('Prepare for'));
     modelCalls++;
     const p = input.response_format.json_schema.schema.properties;
+    if (realEmpty && p.taskId.type === 'null') return fetch(url, init);
     return Response.json({
       choices: [
         {
           finish_reason: 'stop',
           message: {
             content: JSON.stringify({
-              taskId: p.taskId.enum[0],
+              taskId: p.taskId.enum?.[0] ?? null,
               slotId: p.slotId.enum?.[0] ?? null,
               rescheduleTaskId: p.rescheduleTaskId.enum?.[0] ?? null,
             }),
@@ -244,7 +248,7 @@ const call = (path, body) =>
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-const proof = async (account = 'grove:phase2-a') => {
+const proof = async (account = 'grove:phase2-a', contextOverride = context) => {
   const { nonce } = await (await call('/arc/challenge')).json();
   return signArcSnapshot(
     {
@@ -253,7 +257,7 @@ const proof = async (account = 'grove:phase2-a') => {
       revision: 7,
       capturedAt: Date.now(),
       nonce,
-      context,
+      context: contextOverride,
       actions: [],
       memory: relevant,
     },
@@ -341,6 +345,22 @@ try {
       200,
     );
   }
+  const emptyContext = { ...context, tasks: [], priorities: [] };
+  const emptyResponse = await call('/arc/run', {
+    requestId: randomUUID(),
+    proof: await proof('grove:phase2-a', emptyContext),
+    memory: { version: 1, records: [] },
+    approvedMemory: false,
+    calendarMode: 'google',
+    followup: 'normal',
+    conversationId: '',
+  });
+  const emptyResult = await emptyResponse.json();
+  assert.equal(emptyResponse.status, 200, JSON.stringify(emptyResult));
+  assert.equal(emptyResult.priority.taskId, '');
+  assert.equal(emptyResult.action, null);
+  assert.match(emptyResult.text, /No unfinished tasks are recorded/);
+  assert(!emptyResult.text.includes('Your first priority is'));
   assert.equal(
     (
       await call('/arc/run', {
@@ -362,6 +382,11 @@ try {
         syntheticGoogle: true,
         model: 'fixture; separate browser test uses real Qwen',
         briefing: result,
+        emptySchedule: {
+          realQwen: realEmpty,
+          briefing: emptyResult.text,
+          proposedAction: emptyResult.action,
+        },
         checks: [
           'account-scoped source-preserving memory CRUD and relevant retrieval',
           'private/inferred/unrelated memory excluded',

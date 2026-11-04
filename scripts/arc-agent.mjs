@@ -187,16 +187,14 @@ export function createArcRoutes({
       args;
     // Deadline policy determines the eligible lead; Qwen cannot bypass urgency.
     const eligible = arcLead(context) ? [arcLead(context).id] : [];
-    if (!eligible.length)
-      throw new Error(
-        'There are no open tasks. Add one in Grove, then prepare ARC again.',
-      );
     const schema = {
       type: 'object',
       additionalProperties: false,
       required: ['taskId', 'slotId', 'rescheduleTaskId'],
       properties: {
-        taskId: { type: 'string', enum: eligible },
+        taskId: eligible.length
+          ? { type: 'string', enum: eligible }
+          : { type: 'null' },
         slotId: slots.length
           ? { type: 'string', enum: slots.map((s) => s.id) }
           : { type: 'null' },
@@ -277,7 +275,9 @@ export function createArcRoutes({
     const selected = JSON.parse(message.content);
     if (
       !arcKeys(selected, ['taskId', 'slotId', 'rescheduleTaskId']) ||
-      !eligible.includes(selected.taskId) ||
+      (eligible.length
+        ? !eligible.includes(selected.taskId)
+        : selected.taskId !== null) ||
       (slots.length
         ? !slots.some((s) => s.id === selected.slotId)
         : selected.slotId !== null) ||
@@ -939,12 +939,14 @@ export function createArcRoutes({
         const lead = c.tasks.find((t) => t.id === answer.selected.taskId),
           slot = slots.find((s) => s.id === answer.selected.slotId) ?? null;
         const reason =
-          c.priorities.find((p) => p.taskId === lead.id)?.reason ||
-          (lead.due < c.date
-            ? 'Its deadline is overdue.'
-            : lead.due === c.date
-              ? 'It is due today.'
-              : 'It has the nearest recorded deadline.');
+          c.priorities.find((p) => p.taskId === lead?.id)?.reason ||
+          (!lead
+            ? 'No unfinished tasks are recorded. Choose or draft your next task in Grove.'
+            : lead.due < c.date
+              ? 'Its deadline is overdue.'
+              : lead.due === c.date
+                ? 'It is due today.'
+                : 'It has the nearest recorded deadline.');
         const action = await tools.call(
           'grove.propose_reschedule',
           {
@@ -979,7 +981,7 @@ export function createArcRoutes({
           .slice(0, 3);
         const text = [
           `${greeting}. Here's what needs your attention today.`,
-          `Your first priority is ${lead.title}. ${reason}.`,
+          lead ? `Your first priority is ${lead.title}. ${reason}.` : reason,
           `${c.tasks.length} unfinished tasks are in this bounded Grove read.`,
           slot
             ? `A ${slot.end - slot.start}-minute focus session fits from ${minute(slot.start)} to ${minute(slot.end)} IST, outside the supplied commitments.`
@@ -1010,7 +1012,7 @@ export function createArcRoutes({
           .join(' ');
         conversation.turns.push({
           intent: body.followup,
-          taskId: lead.id,
+          taskId: lead?.id ?? null,
           slotId: slot?.id ?? null,
         });
         conversation.turns = conversation.turns.slice(-3);
@@ -1019,7 +1021,11 @@ export function createArcRoutes({
           conversationId: conversation.id,
           state: 'awaiting-review',
           text,
-          priority: { taskId: lead.id, title: lead.title, reason },
+          priority: {
+            taskId: lead?.id ?? '',
+            title: lead?.title ?? 'Choose your next task',
+            reason,
+          },
           slot,
           calendar: events,
           calendarSource: body.calendarMode,

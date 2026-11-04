@@ -1,0 +1,64 @@
+# ARC Calendar trial — authorization pending
+
+Approved baseline: `a4f5b08`. The owner approved a controlled read-only personal
+Calendar trial. No deployment, production writes or Windows startup settings
+changes are authorized by this trial.
+
+## Current result
+
+- LM Studio at `127.0.0.1:1235` and the existing companion at
+  `127.0.0.1:43177` are reachable.
+- No Desktop OAuth client configuration was found in the inspected process/user
+  environment or Grove private directory, and no standard downloaded Desktop
+  client JSON was found. No saved Calendar DPAPI credentials were present.
+- The owner completed Google Cloud sign-in. Google now requires first-use
+  Terms of Service acceptance; the owner must personally review and accept it
+  before client setup can continue. No billing/free-trial enrollment is needed.
+  **ARC's Calendar consent screen has not been generated or opened.**
+- No personal Google Calendar events have been requested or read. No Calendar
+  event has been created, edited or deleted. No personal OAuth token was issued.
+- The live account's visible task list is empty. The production ARC context
+  endpoint returns 404 because Phase 2 is not deployed. Combined personal
+  Grove/memory/Calendar verification still requires the controlled local trial;
+  this is not authorization to publish or weaken the signed-context bridge.
+
+## Trial preparation fix and verification
+
+The empty live task list exposed a local candidate blocker: the agent previously
+rejected all briefings without an unfinished task. ARC now permits a validated
+null task selection, summarizes supplied Calendar commitments, available time
+and recorded progress, and asks the user to choose/draft a task. No task is
+invented or saved. Task-specific Focus, priority and reservation controls stay
+disabled when no task exists. Existing nonempty task behavior is preserved.
+
+Passed TypeScript, changed-file lint and a production build after this fix.
+The Phase 2 browser workflow passed its restart/memory/actions/isolation checks
+and the new empty-task control checks using disposable local accounts. Those
+accounts were cleaned up. Real localhost Qwen also produced a valid empty-task
+selection with synthetic authorized Calendar events; this is **not** a personal
+Calendar result.
+
+Dedicated OAuth tests passed PKCE/state, exact read-only scope, expiry/refresh,
+invalid/broader permission rejection, account isolation, revocation/disconnection
+races and the synthetic Windows DPAPI/private-storage round trip. Google token
+and event endpoints in those tests were fixtures; real personal token expiration
+and disconnection have not been tested yet.
+
+## Required next step
+
+The owner reviews/accepts Google Cloud's terms, then a Desktop OAuth client can
+be prepared. Only then can a fresh PKCE/state consent request be generated.
+Before that screen opens, explain that the sole scope is
+`https://www.googleapis.com/auth/calendar.events.readonly` (viewing events on
+calendars the account can access), while ARC initially reads only the primary
+calendar. No Gmail, Drive, Contacts, Calendar-write or extra free/busy scope.
+
+The owner personally selects the Google account and approves access. Client
+secrets and tokens must not appear in commands, logs, screenshots or reports.
+Credentials use the existing account-partitioned CurrentUser DPAPI store and
+Disconnect/Revoke controls. Do not enable this through Windows startup settings.
+
+**Readiness:** local code/security checks pass. The real-account authorization,
+event/timezone/conflict/free-period reads, combined personal briefing and actual
+credential lifecycle remain pending. Phase 2 has not passed that release gate
+and has not been deployed.

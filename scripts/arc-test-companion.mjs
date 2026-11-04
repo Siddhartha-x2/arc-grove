@@ -66,7 +66,7 @@ const companion = createCompanion({
           finish_reason: 'stop',
           message: {
             content: JSON.stringify({
-              taskId: p.taskId.enum[0],
+              taskId: p.taskId.enum?.[0] ?? null,
               slotId: p.slotId.enum?.[0] ?? null,
               rescheduleTaskId: p.rescheduleTaskId.enum?.[0] ?? null,
             }),

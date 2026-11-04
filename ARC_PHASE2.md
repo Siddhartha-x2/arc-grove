@@ -105,7 +105,8 @@ access. No Cloudflare resource or database is required for that authorization.
   an atomic lock against subsequent external Calendar changes.
 - Local reasoning requires the Windows companion and model. Mobile retains account
   memory controls and cloud Grove functionality, with local-model fallback.
-  With no unfinished task, the existing flow asks the user to add/draft one.
+  With no unfinished task, ARC summarizes commitments and free time, then asks the
+  user to choose/draft a task. Task-specific actions remain disabled.
 - Existing action-history bounds remain: 100 durable receipts, 10 in a signed
   read. A fresh review is required after intervening planner changes or expiration.
 - Release requires both the updated frontend and companion; restart the existing

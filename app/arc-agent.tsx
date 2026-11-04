@@ -619,7 +619,9 @@ export default function ArcAgent({
           <div className="voice-actions">
             <button
               className="primary"
-              disabled={disabled || busy || !brief.slot}
+              disabled={
+                disabled || busy || !brief.slot || !brief.priority.taskId
+              }
               onClick={() => {
                 if (brief.slot)
                   onFocus(
@@ -635,7 +637,13 @@ export default function ArcAgent({
             </button>
             <button
               className="text-button"
-              disabled={busy || !paired || !brief.slot || mobile}
+              disabled={
+                busy ||
+                !paired ||
+                !brief.slot ||
+                mobile ||
+                !brief.priority.taskId
+              }
               onClick={() => void propose('reserve')}
             >
               Review focus reservation
@@ -654,7 +662,7 @@ export default function ArcAgent({
             </label>
             <button
               className="text-button"
-              disabled={busy || !paired || mobile}
+              disabled={busy || !paired || mobile || !brief.priority.taskId}
               onClick={() => void propose('priority')}
             >
               Review priority change
