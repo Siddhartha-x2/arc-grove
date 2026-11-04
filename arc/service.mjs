@@ -13,6 +13,7 @@ import { createModel } from './core/model.mjs';
 import { createAgent } from './core/agent.mjs';
 import { createGroveConnector, validGroveUrl } from './connectors/grove.mjs';
 import { createCalendarConnector } from './connectors/calendar.mjs';
+import { createGoogleCalendar, calendarStore, CALLBACK_PATH } from './connectors/google-calendar.mjs';
 import { createSettings } from './core/settings.mjs';
 
 export const ARC_PORT = 43190;
@@ -27,6 +28,12 @@ export async function createArcService({
   protectSecrets,
   // Tests may supply a synthetic Calendar reader; real Calendar OAuth stays paused.
   calendarReader = null,
+  // Real Google sign-in stays off unless explicitly enabled (owner approval).
+  googleOptions = {
+    enabled: process.env.ARC_GOOGLE_OAUTH === '1',
+    clientId: process.env.ARC_GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.ARC_GOOGLE_CLIENT_SECRET || '',
+  },
   now = Date.now,
 } = {}) {
   if (!Number.isInteger(port) || port <= 1024 || port >= 65536) throw new Error('Invalid ARC port.');
@@ -42,7 +49,10 @@ export async function createArcService({
     }
   };
   const settings = createSettings(dataDir);
-  const connectors = { 'google-calendar': createCalendarConnector({ reader: calendarReader }) };
+  const google = createGoogleCalendar({ ...googleOptions, port, store: calendarStore(secrets), now });
+  const connectors = {
+    'google-calendar': createCalendarConnector({ reader: calendarReader, google: calendarReader ? null : google }),
+  };
   async function loadGrove() {
     const cfg = readConfig().grove;
     const token = cfg ? await secrets.get('grove') : null;
@@ -63,6 +73,7 @@ export async function createArcService({
       res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(value));
     };
+    if ((req.url ?? '').split('?')[0] === CALLBACK_PATH) return google.callback(req, res);
     if (
       req.headers.origin ||
       ![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host) ||
@@ -104,6 +115,11 @@ export async function createArcService({
       m = /^\/v1\/memory\/([\w-]{1,80})$/.exec(url);
       if (req.method === 'DELETE' && m) return send(200, { removed: await memory.remove(m[1]) });
       if (req.method === 'POST' && m) return send(200, await memory.update(m[1], body));
+      if (req.method === 'POST' && url === '/v1/connectors/google-calendar/connect') {
+        if (!google.configured) return send(409, { error: 'Google Calendar sign-in is disabled until the owner approves it.' });
+        return send(200, google.begin());
+      }
+      if (req.method === 'DELETE' && url === '/v1/connectors/google-calendar') return send(200, await google.disconnect());
       if (url === '/v1/connectors/grove') {
         if (req.method === 'POST') {
           if (!validGroveUrl(body.baseUrl) || typeof body.token !== 'string' || !/^gv1\.[\w.-]{40,500}$/.test(body.token))
@@ -142,6 +158,7 @@ export async function createArcService({
       fs.writeFileSync(path.join(dataDir, 'control.json'), JSON.stringify({ port, token: control, pid: process.pid }), { mode: 0o600 });
     },
     async close() {
+      google.close();
       server.closeAllConnections();
       await new Promise((r) => server.close(r));
       try {

@@ -441,7 +441,7 @@ export function createAgent({
         const s = c ? await c.status() : { state: 'not-connected' };
         if (!c || s.state !== 'connected') return { reply: unavailable('google-calendar') };
         const date = dateOr(due);
-        const events = await c.listEvents(date);
+        const events = await c.listEvents(date, settings().timeZone);
         return { reply: events.length ? events.map((e) => e.title).join('; ') : `No events on ${date}.` };
       },
     })

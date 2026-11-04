@@ -35,7 +35,7 @@ export async function composeBriefing({ grove, calendar, memory, model, now, set
   ]);
   const calStatus = calendar ? await calendar.status() : { state: 'not-connected' };
   const calRead =
-    calStatus.state === 'connected' ? await read(calendar, (c) => c.listEvents(date)) : { state: calStatus.state };
+    calStatus.state === 'connected' ? await read(calendar, (c) => c.listEvents(date, zone)) : { state: calStatus.state };
 
   const open = (tasksRead.value?.tasks ?? []).filter((t) => !t.done);
   const overdue = open.filter((t) => t.due < date).sort(byUrgency);

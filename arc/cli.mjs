@@ -35,6 +35,12 @@ else if (command === 'connect-grove') {
   const token = fs.readFileSync(0, 'utf8').trim(); // stdin: never on the command line
   out = await call('POST', '/v1/connectors/grove', { baseUrl: value, token });
 } else if (command === 'disconnect-grove') out = await call('DELETE', '/v1/connectors/grove');
+else if (command === 'connect-calendar') {
+  // Prints Google's consent link; open it yourself. Read-only scope only.
+  out = await call('POST', '/v1/connectors/google-calendar/connect');
+  if (out.authorizationUrl) out.reply = `Open this link to allow read-only Calendar access (${out.scope}):
+${out.authorizationUrl}`;
+} else if (command === 'disconnect-calendar') out = await call('DELETE', '/v1/connectors/google-calendar');
 else {
   // Keep one conversation per CLI profile so follow-ups have context.
   const convFile = path.join(dataDir, 'cli-conversation.json');
