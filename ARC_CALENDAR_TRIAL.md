@@ -1,8 +1,11 @@
-# ARC Calendar trial — authorization pending
+# ARC Calendar trial — paused by owner
 
 Approved baseline: `a4f5b08`. The owner approved a controlled read-only personal
 Calendar trial. No deployment, production writes or Windows startup settings
-changes are authorized by this trial.
+changes are authorized by this trial. The owner subsequently instructed that
+Google setup be left as-is. That pause supersedes the earlier trial approval:
+do not create the Desktop client, change OAuth settings or open consent without
+new explicit approval.
 
 ## Current result
 
@@ -17,8 +20,8 @@ changes are authorized by this trial.
   The owner completed ARC × Grove app configuration, including Google's separate
   API Services User Data Policy. External/Testing audience is configured in the
   existing project. A Desktop client form named ARC Grove Windows Read-only
-  Calendar Trial is prepared but not submitted. Action-time approval is pending
-  for credential creation and Google's optional AI-agent designation (which
+  Calendar Trial is prepared but not submitted. The owner paused credential
+  creation and Google's optional AI-agent designation (which
   Google documents as granting no additional permissions). Automatic approval
   review rejected selecting that designation without explicit authorization; it
   remains unchecked. No billing/free-trial enrollment is needed.
@@ -54,8 +57,9 @@ and disconnection have not been tested yet.
 
 ## Required next step
 
-Obtain the requested action-time approval, complete the Desktop OAuth client,
-secure its configuration and prepare API/test-user access. Only then can a fresh
+Leave Google setup unchanged. If the owner later explicitly resumes the trial,
+obtain action-time approval before completing the Desktop OAuth client, secure
+its configuration and prepare API/test-user access. Only then can a fresh
 PKCE/state consent request be generated.
 Before that screen opens, explain that the sole scope is
 `https://www.googleapis.com/auth/calendar.events.readonly` (viewing events on
