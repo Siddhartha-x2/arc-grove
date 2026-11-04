@@ -39,6 +39,49 @@ class GroveTask:
 
 
 @dataclass(frozen=True)
+class Block:
+    """A Grove Clock block as the connector API returns it (minutes of day)."""
+
+    id: str
+    start: int
+    end: int
+    title: str
+    color: int
+    task_id: str | None = None
+
+    @classmethod
+    def parse(cls, raw: Any) -> "Block":
+        try:
+            b = cls(str(raw["id"]), int(raw["start"]), int(raw["end"]), str(raw["title"]), int(raw["color"]), raw.get("taskId"))
+        except (KeyError, TypeError, ValueError) as e:
+            raise ConnectorError("invalid", "Grove returned an unexpected Clock block.") from e
+        if not (0 <= b.start < b.end <= 1440):
+            raise ConnectorError("invalid", "Grove returned an unexpected Clock block.")
+        return b
+
+    def input(self) -> dict[str, Any]:
+        """The BlockInput shape Grove's block operations expect (hours)."""
+        out: dict[str, Any] = {"id": self.id, "s": self.start / 60, "e": self.end / 60, "title": self.title, "color": self.color}
+        if self.task_id:
+            out["taskId"] = self.task_id
+        return out
+
+
+@dataclass(frozen=True)
+class Day:
+    revision: int
+    date: str
+    blocks: tuple[Block, ...]
+
+
+@dataclass(frozen=True)
+class Focus:
+    total_minutes: int
+    sessions: int
+    daily_goal_minutes: int
+
+
+@dataclass(frozen=True)
 class TaskList:
     revision: int
     today: str
@@ -62,7 +105,15 @@ class GroveConnector:
     name = "grove"
     capabilities = (
         Capability("grove.list_tasks", "tasks:read", "read"),
+        Capability("grove.create_task", "tasks:write", "change, needs confirmation"),
         Capability("grove.reschedule_task", "tasks:write", "change, needs confirmation"),
+        Capability("grove.set_priority", "tasks:write", "change, needs confirmation"),
+        Capability("grove.complete_task", "tasks:write", "change, needs confirmation"),
+        Capability("grove.delete_task", "tasks:delete", "delete, needs confirmation"),
+        Capability("grove.show_schedule", "schedule:read", "read"),
+        Capability("grove.schedule_block", "schedule:write", "change, needs confirmation"),
+        Capability("grove.remove_block", "schedule:write", "change, needs confirmation"),
+        Capability("grove.focus_summary", "focus:read", "read"),
     )
 
     def __init__(self, base_url: str, token: str, timeout: float = 10.0, opener: Opener = urllib.request.urlopen) -> None:
@@ -91,7 +142,7 @@ class GroveConnector:
                 msg = json.loads(e.read() or b"{}").get("error")
             except ValueError:
                 msg = None
-            codes = {401: "unauthorized", 403: "forbidden", 409: "conflict", 429: "rate-limited"}
+            codes = {400: "invalid", 401: "unauthorized", 403: "forbidden", 409: "conflict", 429: "rate-limited"}
             code = codes.get(e.code, "unavailable")
             text = {
                 "unauthorized": "Grove rejected ARC's key (revoked or replaced). Reconnect Grove in its Settings.",
@@ -115,22 +166,52 @@ class GroveConnector:
             raise ConnectorError("invalid", "Grove returned an unexpected task list.")
         return TaskList(data["revision"], str(data.get("today", "")), str(data.get("timezone", "")), tuple(GroveTask.parse(t) for t in data["tasks"]))
 
-    def update_task(self, expected: GroveTask, changes: dict[str, Any]) -> str:
-        """Re-read Grove, refuse if the task changed, then submit one typed
-        task.update. Returns the receipt id (also the idempotency key)."""
-        allowed = {"due", "priority", "title"}
-        if not changes or set(changes) - allowed:
-            raise ConnectorError("invalid", "Only due date, priority or title can change.")
+    def schedule(self, day: str) -> Day:
+        data = self._call(f"/api/connector/v1/schedule?from={day}&days=1")
+        days = data.get("days")
+        if not isinstance(data.get("revision"), int) or not isinstance(days, list) or len(days) != 1 or not isinstance(days[0].get("blocks"), list):
+            raise ConnectorError("invalid", "Grove returned an unexpected schedule.")
+        return Day(data["revision"], str(days[0].get("date", day)), tuple(Block.parse(b) for b in days[0]["blocks"]))
+
+    def focus(self, days: int = 7) -> Focus:
+        data = self._call(f"/api/connector/v1/focus?days={int(days)}")
+        try:
+            return Focus(int(data["totalMinutes"]), len(data["sessions"]), int(data["dailyGoalMinutes"]))
+        except (KeyError, TypeError, ValueError):
+            raise ConnectorError("invalid", "Grove returned unexpected focus records.") from None
+
+    def submit(self, revision: int, op: dict[str, Any]) -> str:
+        """Send one typed operation. Returns its id, which is also Grove's
+        idempotency key and receipt id (used for Undo)."""
+        op_id = str(uuid.uuid4())
+        self._call("/api/connector/v1/actions", {"id": op_id, "revision": revision, "op": op})
+        return op_id
+
+    def task_op(self, expected: GroveTask, op: dict[str, Any]) -> str:
+        """Re-read Grove, refuse if the task changed since the proposal, then
+        submit `op` with the task as Grove now holds it as `expected`."""
         fresh = self.list_tasks()
         current = next((t for t in fresh.tasks if t.id == expected.id), None)
         if current != expected:
             raise ConnectorError("conflict", "That Grove task changed since ARC proposed this. Nothing was saved.")
-        op_id = str(uuid.uuid4())
-        self._call(
-            "/api/connector/v1/actions",
-            {"id": op_id, "revision": fresh.revision, "op": {"type": "task.update", "taskId": current.id, "expected": asdict(current), "changes": changes}},
-        )
-        return op_id
+        return self.submit(fresh.revision, {**op, "taskId": current.id, "expected": asdict(current)})
+
+    def create_task(self, task: dict[str, str]) -> str:
+        return self.submit(self.list_tasks().revision, {"type": "task.create", "task": task})
+
+    def update_task(self, expected: GroveTask, changes: dict[str, Any]) -> str:
+        allowed = {"due", "priority", "title"}
+        if not changes or set(changes) - allowed:
+            raise ConnectorError("invalid", "Only due date, priority or title can change.")
+        return self.task_op(expected, {"type": "task.update", "changes": changes})
+
+    def block_op(self, day: str, expected: dict[str, Any] | None, op: dict[str, Any]) -> str:
+        """Re-read the day, refuse if the block changed since the proposal."""
+        fresh = self.schedule(day)
+        current = next((b for b in fresh.blocks if expected and b.id == expected["id"]), None)
+        if (current.input() if current else None) != expected:
+            raise ConnectorError("conflict", "That Clock block changed since ARC proposed this. Nothing was saved.")
+        return self.submit(fresh.revision, op)
 
     def undo(self, op_id: str) -> None:
         self._call("/api/connector/v1/undo", {"id": op_id})

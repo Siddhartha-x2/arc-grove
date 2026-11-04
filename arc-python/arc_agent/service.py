@@ -144,6 +144,8 @@ class ArcService:
                     if method == "POST" and len(parts) == 4 and parts[:2] == ["v1", "proposals"] and parts[3] in ("confirm", "reject"):
                         q = service.approvals
                         return self._send(200, q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2]))
+                    if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
+                        return self._send(200, service.agent.undo(parts[2]))
                     if method == "GET" and path == "/v1/memory":
                         return self._send(200, {"records": [r.__dict__ for r in service.memory.list()]})
                     if method == "DELETE" and len(parts) == 3 and parts[:2] == ["v1", "memory"]:

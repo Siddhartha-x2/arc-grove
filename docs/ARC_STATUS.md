@@ -56,6 +56,24 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python ARC, stage P2: full Grove connector (2026-11-05)
+
+Python ARC now covers all of Grove connector v1. That includes creating tasks, changing priority, completing
+and deleting tasks; showing the Grove Clock and putting a task on it, moving it without duplicating, refusing
+overlaps and removing it; reading focus records; and Undo by receipt. Every change is a proposal that re-reads
+Grove before it is sent. Everything below was VERIFIED on 2026-11-05.
+
+| Check | Result |
+| --- | --- |
+| `npm run test:arc:python` | PASS: 59 tests (7 opt-in tests skipped), including 12 new P2 tests against a fake Grove that enforces scopes, expected state and safe Undo |
+| Live local Grove, fixture router | PASS 14/14 checks ported from the Node script, with 0 disposable accounts left in local D1 |
+| Live local Grove, real Qwen routing | PASS 14/14 (74 s for the whole run) |
+| Real Qwen unit run | PASS 6/6. Routed calls now take 2–4 s, up from 1.1–1.8 s at P1, because the router catalog grew from 6 to 14 tools. |
+| Regressions | `test:arc:grove-connector` (Node, live), `test:grove:connector-ops`, `test:arc:connectors`, `test:arc:standalone`, `test:arc:hardening`, `test:startup` and `tsc` PASS. The companion on 43177 was untouched. |
+
+Not ported: the Node daily-briefing live check moves with stage P3. Grove's Settings UI check stays in the
+Node script because it tests Grove, not ARC. Undo receipts are held in memory for one ARC run, as in Node.
+
 ## Python ARC, stage P1 vertical slice (2026-11-04)
 
 `arc-python/` is a standalone Python ARC core using the standard library only. It runs on 127.0.0.1:43191 with

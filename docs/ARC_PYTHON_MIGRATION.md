@@ -67,7 +67,7 @@ asks for broad scopes.
 | LLM provider (LM Studio Qwen) | **yes** | yes | — |
 | Persistent memory | **SQLite, new** | JSON (current source of truth) | legacy `state.arc.memory` export only |
 | Approvals / audit | **yes** | yes | receipts for its own data |
-| Grove connector | **tasks read + reschedule** | full v1 (tasks, Clock, focus) | owns `/api/connector/v1` |
+| Grove connector | **full v1: tasks, Clock, focus, Undo** (P2) | full v1 (fallback) | owns `/api/connector/v1` |
 | Briefing | no (stage P3) | **yes** | — |
 | Google Calendar connector | no (stage P4) | **yes** (OAuth trial paused) | — |
 | Files / apps / GitHub connectors | no (stage P4) | **yes** | — |
@@ -83,7 +83,7 @@ changes Grove.
 | Stage | Scope | Done when |
 |---|---|---|
 | **P1 — vertical slice** *(this session, done)* | core modules, real Qwen, SQLite memory, approvals, Grove tasks read + reschedule, migration tooling with synthetic data | Python suite plus real-Qwen and live-Grove runs pass; Node and Grove regressions still pass |
-| P2 — full Grove connector | task create/complete/delete, Clock blocks, focus read, Undo command; port `check-arc-grove-connector.mjs` cases | Python passes the same 15 live checks as Node |
+| **P2 — full Grove connector** *(2026-11-05, done)* | task create/priority/complete/delete, Clock show/schedule/move/remove, focus read, Undo (`POST /v1/undo/<receipt>`, `cli undo`); 14 live checks ported from `check-arc-grove-connector.mjs` | 14/14 live checks pass with the fixture router and with real Qwen (the Node briefing check moves with P3; Grove's Settings UI check stays a Grove check) |
 | P3 — briefing + scheduler job | port `briefing.mjs`, `time.mjs`; daily job via `scheduler.py` | `test:arc:briefing` cases pass in Python; Node job switched off only with owner approval |
 | P4 — other connectors | Calendar (same single read-only scope, ARC-owned OAuth, no new consent without approval), files, apps, GitHub | each connector's Node test cases pass in Python |
 | P5 — voice | whisper.cpp and Windows speech behind `voice.py`; push-to-talk only | `test:arc:voice` cases pass; no background listening |
@@ -119,6 +119,7 @@ python -m arc_agent                         # start (port 43191, %LOCALAPPDATA%\
 python -m arc_agent.cli "/echo hello"       # in another terminal
 python -m arc_agent.cli "what are my grove tasks?"
 python -m arc_agent.cli confirm <proposal-id>
+python -m arc_agent.cli undo <receipt-id>   # Grove changes only, while Grove still holds what ARC left
 python -m unittest discover -s tests -t .   # offline suite
 ```
 

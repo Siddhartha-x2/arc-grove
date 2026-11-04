@@ -44,7 +44,7 @@ Python ARC (`arc-python/`, migration stage P1; see `ARC_PYTHON_MIGRATION.md`):
 arc_agent/service.py   own process, 127.0.0.1:43191, %LOCALAPPDATA%\ARC\python, control token, no browsers
 arc_agent/agent.py     typed tool registry, Qwen router (enum of tools), proposals, confirm/reject, audit
 arc_agent/memory.py    SQLite memory per ARC profile; migration.py imports Node/Grove memory (dry run, rollback)
-arc_agent/connectors/grove.py  Grove connector API client (tasks read + reschedule so far)
+arc_agent/connectors/grove.py  Grove connector API client (full v1: tasks, Clock, focus, Undo)
 ```
 
 Node ARC (`arc/`, still the full-featured ARC until cutover):
@@ -182,6 +182,6 @@ Phase 2 release and rollback: `docs/ARC_PHASE2_RELEASE.md`.
 > docs/ARC_STATUS.md and docs/ARC_PYTHON_MIGRATION.md. ARC is a standalone agent
 > (Python core in `arc-python/`, Node `arc/` until cutover); Grove is one connector.
 > Work on arc/claude-handoff and verify `git status -sb` first. Continue the Python
-> migration (next: stage P2, the full Grove connector in Python). Do not deploy, migrate, run wrangler
+> migration (next: stage P3, the briefing and its daily job in Python). Do not deploy, migrate, run wrangler
 > login, touch Google Cloud, edit Windows startup, enable background microphone
 > listening or create repositories without fresh explicit approval.

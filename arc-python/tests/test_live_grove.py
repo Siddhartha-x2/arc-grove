@@ -1,19 +1,27 @@
 """Python ARC against a REAL local Grove dev server through Grove's connector
 API only (`npx vinext dev --port 3000`). Opt-in with
-ARC_GROVE_TEST_ORIGIN=http://localhost:3000. Uses two disposable @grove.test
-accounts in LOCAL D1 with synthetic tasks and deletes them afterwards, the same
-recipe as scripts/check-arc-grove-connector.mjs. Never touches production."""
+ARC_GROVE_TEST_ORIGIN=http://localhost:3000; ARC_REAL_MODEL=1 routes with the
+real local Qwen instead of the fixture router. Uses two disposable @grove.test
+accounts in LOCAL D1 with synthetic data and deletes them afterwards, the same
+recipe as scripts/check-arc-grove-connector.mjs. Never touches production.
+
+Ports 14 of the Node live checks; the daily briefing check moves with the
+briefing in stage P3. Grove's own Settings UI check (Playwright) stays a Grove
+check in the Node script."""
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import secrets
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timedelta
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -23,17 +31,37 @@ from arc_agent.config import Settings
 from arc_agent.scheduler import zone
 from arc_agent.service import ArcService
 
-from .fakes import free_port
-from .test_grove import router
-from .fakes import ScriptedModel
+from .fakes import ScriptedModel, fixture_router, free_port
+from .test_service import call
 
 ORIGIN = os.environ.get("ARC_GROVE_TEST_ORIGIN", "")
+REAL = os.environ.get("ARC_REAL_MODEL") == "1"
 REPO = Path(__file__).resolve().parents[2]
 ALL = ["tasks:read", "tasks:write", "tasks:delete", "schedule:read", "schedule:write", "focus:read"]
 
 
 def ist(days: int = 0) -> str:
     return (datetime.now(zone("Asia/Kolkata")) + timedelta(days=days)).date().isoformat()
+
+
+def http(method: str, path: str, headers: dict, body: object = None, opener=None) -> tuple[int, dict]:
+    if body is not None:
+        headers = {**headers, "Content-Type": "application/json"}
+    data = (body if isinstance(body, bytes) else json.dumps(body).encode()) if body is not None else None
+    r = urllib.request.Request(ORIGIN + path, data, headers, method=method)
+    try:
+        with (opener.open if opener else urllib.request.urlopen)(r, timeout=60) as res:
+            return res.status, json.loads(res.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+
+
+def connector(token: str, path: str, body: object = None, origin: bool = False) -> tuple[int, dict]:
+    h = {"Authorization": f"Bearer {token}", **({"Origin": ORIGIN} if origin else {})}
+    return http("POST" if body is not None else "GET", path, h, body)
 
 
 class GroveAccount:
@@ -43,37 +71,42 @@ class GroveAccount:
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
     def req(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-        headers = {"Content-Type": "application/json"} if body is not None else {}
-        if method != "GET":
-            headers["Origin"] = ORIGIN
-        r = urllib.request.Request(ORIGIN + path, json.dumps(body).encode() if body is not None else None, headers, method=method)
-        try:
-            with self.opener.open(r, timeout=60) as res:
-                return res.status, json.loads(res.read() or b"{}")
-        except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read() or b"{}")
+        return http(method, path, {"Origin": ORIGIN} if method != "GET" else {}, body, self.opener)
 
     def setup(self) -> None:
         code, out = self.req("POST", "/api/auth/sign-up/email", {"email": self.email, "password": secrets.token_urlsafe(24), "name": "ARC Python QA"})
-        assert code == 200, out
-        planner = self.planner()
-        state = planner["state"]
-        state["tasks"] = [
+        assert code == 200, (code, out)
+        p = self.planner()
+        p["state"]["tasks"] = [
             {"id": f"{self.label}-java", "title": f"Synthetic {self.label} Java assignment", "subject": "Java", "due": ist(0), "priority": "high", "done": False},
             {"id": f"{self.label}-portfolio", "title": f"Synthetic {self.label} portfolio research", "subject": "Projects", "due": ist(3), "priority": "low", "done": False},
         ]
-        code, out = self.req("PUT", "/api/planner", {"state": state, "revision": planner["revision"]})
-        assert code == 200, out
+        p["state"]["sessions"] = [{"id": str(uuid.uuid4()), "date": ist(0), "minutes": 25, "task": "Synthetic focus"}]
+        self.save(p)
 
     def planner(self) -> dict:
         return self.req("GET", "/api/planner")[1]
 
-    def task(self, tid: str) -> dict:
-        return next(t for t in self.planner()["state"]["tasks"] if t["id"] == tid)
+    def save(self, p: dict) -> None:
+        code, out = self.req("PUT", "/api/planner", {"state": p["state"], "revision": p["revision"]})
+        assert code == 200, (code, out)
+
+    def task(self, tid: str) -> dict | None:
+        return next((t for t in self.planner()["state"]["tasks"] if t["id"] == tid), None)
+
+    def blocks(self) -> list[dict]:
+        return self.planner()["state"]["days"].get(ist(0), [])
+
+    def key(self, scopes: list[str]) -> str:
+        code, out = self.req("POST", "/api/connector/token", {"scopes": scopes})
+        assert code == 200, (code, out)
+        return out["token"]
 
 
 @unittest.skipUnless(ORIGIN, "set ARC_GROVE_TEST_ORIGIN=http://localhost:3000 with a local Grove dev server")
 class LiveGroveTests(unittest.TestCase):
+    checks: list[str] = []
+
     @classmethod
     def setUpClass(cls) -> None:
         assert urlparse(ORIGIN).hostname in ("localhost", "127.0.0.1"), "local Grove only"
@@ -88,6 +121,10 @@ class LiveGroveTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         cls.cleanup()
+        sys.stdout.reconfigure(errors="replace")  # Windows consoles without UTF-8
+        print(f"\n  [live Grove, {'real Qwen' if REAL else 'fixture router'}] {len(cls.checks)} checks:")
+        for c in cls.checks:
+            print("   -", c)
 
     @classmethod
     def cleanup(cls) -> None:
@@ -104,57 +141,158 @@ class LiveGroveTests(unittest.TestCase):
 
     def test_python_arc_with_real_grove(self) -> None:
         a, b = self.accounts
-        code, issued = a.req("POST", "/api/connector/token", {"scopes": ALL})
-        self.assertEqual(code, 200, issued)
-        token = issued["token"]
+        check = self.checks.append
+        target = ist(5)
+
+        # 1. Token issuance and isolation (Grove's side of the contract).
+        self.assertEqual(a.req("POST", "/api/connector/token", {"scopes": ["tasks:admin"]})[0], 400)
+        self.assertEqual(http("POST", "/api/connector/token", {"Origin": ORIGIN, "Cookie": "x=y"}, {"scopes": ["tasks:read"]})[0], 401)
+        token = a.key(ALL)
+        text = json.dumps(a.planner())
+        self.assertTrue("connectors" not in text and token.split(".")[-1] not in text, "grants never reach the browser")
+        p = a.planner()
+        p["state"]["connectors"] = {"version": 1}
+        a.save(p)
+        self.assertTrue(a.req("GET", "/api/connector/token")[1]["connected"], "browser save cannot drop the grant")
+        self.assertEqual(connector(token, "/api/connector/v1/tasks", origin=True)[0], 403)
+        _, _, gid, secret = token.split(".")
+        b_user = b.req("GET", "/api/auth/get-session")[1]["user"]["id"]
+        forged = "gv1." + base64.urlsafe_b64encode(f"grove:{b_user}".encode()).decode().rstrip("=") + f".{gid}.{secret}"
+        self.assertEqual(connector(forged, "/api/connector/v1/tasks")[0], 401, "A's secret cannot open B")
+        check("scoped key issued by owner; hidden from browser; browser, forged and cross-account access refused")
 
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         port = free_port()
-        model = ScriptedModel(router) if os.environ.get("ARC_REAL_MODEL") != "1" else None
-        svc = ArcService(Settings(data_dir=Path(tmp.name), port=port), model=model)
+        svc = ArcService(Settings(data_dir=Path(tmp.name), port=port), model=None if REAL else ScriptedModel(fixture_router))
         svc.start()
         self.addCleanup(lambda: svc._server and svc.stop())
-        st = svc.connect_grove(ORIGIN, token)
-        self.assertEqual(st["state"], "connected")
+        t = svc.control_token
+        arc = lambda method, path, body=None: call(port, method, path, t, body)[1]  # noqa: E731
+        say = lambda text: arc("POST", "/v1/message", {"text": text})  # noqa: E731
 
-        r = svc.agent.handle("what are my tasks?")
+        def confirm(r: dict) -> dict:
+            self.assertIn("proposal", r, r)
+            return arc("POST", f"/v1/proposals/{r['proposal']['id']}/confirm", {})
+
+        def undo(r: dict) -> dict:
+            self.assertIn("receipt_id", r, r)
+            return arc("POST", f"/v1/undo/{r['receipt_id']}", {})
+
+        self.assertEqual(arc("POST", "/v1/connectors/grove", {"base_url": ORIGIN + "/", "token": token})["grove"]["state"], "connected")
+        r = say("what are my grove tasks?")
         self.assertIn("Synthetic a Java assignment", r["reply"])
-        self.assertNotIn("Synthetic b", r["reply"], "only the authorizing account")
+        self.assertNotIn("Synthetic b", r["reply"])
+        check("ARC reads authorized Grove tasks headlessly")
 
-        # This router (or the real model) proposes moving the task to a later date.
-        r = svc.agent.handle("move my java assignment to tomorrow")
-        self.assertIn("proposal", r, r)
-        self.assertEqual(a.task("a-java")["due"], ist(0), "nothing changes before confirm")
-        target = r["proposal"]["preview"]["after"]["due"]
-        out = svc.approvals.confirm(r["proposal"]["id"])
-        self.assertNotIn("failed", out, out)
-        self.assertEqual(a.task("a-java")["due"], target)
-        self.assertEqual(b.task("b-java")["due"], ist(0), "the other account is untouched")
-        receipt = out["receipt_id"]
-
-        # A stale proposal is refused by Grove's expected-state check.
-        r = svc.agent.handle("move my portfolio research to tomorrow")
-        p = a.planner()
-        next(t for t in p["state"]["tasks"] if t["id"] == "a-portfolio")["title"] = "Synthetic a portfolio research (edited in Grove)"
-        self.assertEqual(a.req("PUT", "/api/planner", {"state": p["state"], "revision": p["revision"]})[0], 200)
-        out = svc.approvals.confirm(r["proposal"]["id"])
-        self.assertTrue(out.get("failed"), out)
+        r = say(f"move my portfolio research task to {target}")
+        self.assertEqual(a.task("a-portfolio")["due"], ist(3), "proposal changes nothing")
+        r = confirm(r)
+        self.assertIn("now due", r["reply"])
+        self.assertEqual(a.task("a-portfolio")["due"], target)
+        self.assertIn("Undone", undo(r)["reply"])
         self.assertEqual(a.task("a-portfolio")["due"], ist(3))
+        check("reschedule: proposal → confirm → saved in Grove → Undo")
 
-        # Undo through the connector restores the task.
-        svc.connectors.get("grove").undo(receipt)
-        self.assertEqual(a.task("a-java")["due"], ist(0))
+        r = say("set my portfolio research task priority to high")
+        arc("POST", f"/v1/proposals/{r['proposal']['id']}/reject", {})
+        self.assertEqual(a.task("a-portfolio")["priority"], "low")
+        check("reject leaves Grove unchanged")
 
-        # Revoking the key in Grove: ARC reports it and keeps working.
+        r = confirm(say(f"add a task called Synthetic DSA graph practice due {target}"))
+        created = next((x for x in a.planner()["state"]["tasks"] if x["title"] == "Synthetic DSA graph practice"), None)
+        self.assertTrue(created and created["due"] == target and not created["done"], created)
+        undo(r)
+        self.assertFalse(any(x["title"] == "Synthetic DSA graph practice" for x in a.planner()["state"]["tasks"]))
+        check("create task → visible in Grove → Undo removes it")
+
+        r = confirm(say("mark my java assignment complete"))
+        s = a.planner()["state"]
+        java = next(x for x in s["tasks"] if x["id"] == "a-java")
+        self.assertEqual((java["done"], java.get("completedAt")), (True, ist(0)))
+        self.assertEqual(s["dailyPilot"]["history"][-1]["action"], "completed")
+        undo(r)
+        self.assertFalse(a.task("a-java")["done"])
+        check("complete task with Grove history → Undo reopens")
+
+        confirm(say("schedule my portfolio research task at 6 PM"))
+        block = [x for x in a.blocks() if x.get("taskId") == "a-portfolio"]
+        self.assertEqual((len(block), block[0]["s"], block[0]["e"]), (1, 18, 19))
+        self.assertIn("18:00–19:00 Synthetic a portfolio research", say("/schedule")["reply"])
+        confirm(say("schedule my portfolio research task at 20:00 for 30 minutes"))
+        block = [x for x in a.blocks() if x.get("taskId") == "a-portfolio"]
+        self.assertEqual((len(block), block[0]["s"], block[0]["e"]), (1, 20, 20.5), "moved, not duplicated")
+        clash = say("schedule my java assignment at 20:15")
+        self.assertTrue("proposal" not in clash and "overlaps" in clash["reply"], clash)
+        removed = confirm(say("remove portfolio research from my clock"))
+        self.assertFalse(any(x.get("taskId") == "a-portfolio" for x in a.blocks()))
+        undo(removed)
+        self.assertTrue(any(x.get("taskId") == "a-portfolio" for x in a.blocks()))
+        check("Grove Clock: schedule task at 6 PM, move without duplicating, overlap refused, remove, Undo")
+
+        self.assertIn("25 focus minutes across 1 session", say("how much focus did I record this week?")["reply"])
+        check("focus sessions readable with focus:read")
+
+        r = say(f"move my portfolio research task to {target}")
+        p = a.planner()
+        next(x for x in p["state"]["tasks"] if x["id"] == "a-portfolio")["title"] = "Synthetic a portfolio research (edited in Grove)"
+        a.save(p)
+        r = confirm(r)
+        self.assertTrue(r.get("failed") and "changed" in r["reply"], r)
+        r = confirm(say(f"move my portfolio research task to {target}"))
+        p = a.planner()
+        next(x for x in p["state"]["tasks"] if x["id"] == "a-portfolio")["priority"] = "medium"
+        a.save(p)
+        u = undo(r)
+        self.assertTrue(u.get("failed"), u)
+        self.assertEqual(a.task("a-portfolio")["priority"], "medium")
+        check("stale proposal and unsafe Undo refused; newer Grove edits kept")
+
+        fresh = connector(token, "/api/connector/v1/tasks")[1]
+        cur = next(x for x in fresh["tasks"] if x["id"] == "a-portfolio")
+        body = {"id": str(uuid.uuid4()), "revision": fresh["revision"], "op": {"type": "task.update", "taskId": cur["id"], "expected": cur, "changes": {"priority": "high"}}}
+        first, retry = connector(token, "/api/connector/v1/actions", body), connector(token, "/api/connector/v1/actions", body)
+        self.assertEqual((first[0], retry[0], retry[1].get("replay")), (200, 200, True))
+        check("retrying an operation id is idempotent")
+
+        no_delete = a.key([x for x in ALL if x != "tasks:delete"])
+        arc("POST", "/v1/connectors/grove", {"base_url": ORIGIN, "token": no_delete})
+        r = confirm(say("delete my java assignment"))
+        self.assertTrue(r.get("failed") and "tasks:delete" in r["reply"], r)
+        self.assertIsNotNone(a.task("a-java"))
+        self.assertEqual(connector(token, "/api/connector/v1/tasks")[0], 401, "old key stops after replacement")
+        arc("POST", "/v1/connectors/grove", {"base_url": ORIGIN, "token": a.key(ALL)})
+        r = confirm(say("delete my java assignment"))
+        self.assertIsNone(a.task("a-java"))
+        undo(r)
+        self.assertIsNotNone(a.task("a-java"), "Undo restores the deleted task")
+        ro = a.key(["tasks:read"])
+        arc("POST", "/v1/connectors/grove", {"base_url": ORIGIN, "token": ro})
+        r = confirm(say("set my java assignment priority to low"))
+        self.assertTrue(r.get("failed") and "tasks:write" in r["reply"], r)
+        self.assertIn("schedule:read", say("/schedule")["reply"])
+        check("delete needs tasks:delete; read-only cannot write or read the Clock; replacing a key stops the old one; delete → Undo restores")
+
+        limited_at = next((i for i in range(1, 126) if connector(ro, "/api/connector/v1/tasks")[0] == 429), 0)
+        self.assertTrue(100 < limited_at <= 125, limited_at)
+        self.assertIn("rate-limited", arc("GET", "/v1/status")["connectors"]["grove"]["state"])
+        check(f"per-key read limit returns 429 (at request {limited_at}) and ARC reports it")
+
         self.assertIn(a.req("DELETE", "/api/connector/token")[0], (200, 204))
-        self.assertEqual(svc.status()["connectors"]["grove"]["state"], "unauthorized")
-        self.assertIn("Echo: alive", svc.agent.handle("/echo alive")["reply"])
+        self.assertRegex(say("/tasks")["reply"], "rejected|Reconnect")
+        confirm(say("remember that my portfolio deadline matters most this month"))
+        arc("DELETE", "/v1/connectors/grove", {})
+        arc("POST", "/v1/connectors/grove", {"base_url": f"http://127.0.0.1:{free_port()}/", "token": "gv1." + "x" * 60})
+        self.assertIn("unavailable", say("/tasks")["reply"])
+        self.assertIn("portfolio deadline matters most", say("/memory")["reply"])
+        check("revoked or offline Grove reported; ARC memory independent")
 
-        # Grove with ARC stopped: Grove keeps working on its own.
         svc.stop()
         p = a.planner()
-        self.assertEqual(a.req("PUT", "/api/planner", {"state": p["state"], "revision": p["revision"]})[0], 200)
+        next(x for x in p["state"]["tasks"] if x["id"] == "a-java")["priority"] = "medium"
+        a.save(p)
+        check("Grove planner saves normally with ARC stopped")
+        self.assertEqual(len(self.checks), 14)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Text client for a running ARC service.
 
   python -m arc_agent.cli "what are my grove tasks?"
-  python -m arc_agent.cli confirm <id> | reject <id> | status | memory
+  python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
 """
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     cmd = args[0] if args else ""
     if cmd in ("confirm", "reject"):
         out = call("POST", f"/v1/proposals/{args[1]}/{cmd}", {})
+    elif cmd == "undo":
+        out = call("POST", f"/v1/undo/{args[1]}", {})
     elif cmd == "status":
         out = call("GET", "/v1/status")
     elif cmd == "memory":
@@ -59,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         out = call("POST", "/v1/message", {"text": " ".join(args)})
     print(out.get("reply") or out.get("error") or json.dumps(out, indent=2))
+    if out.get("receipt_id"):
+        print(f"Undo: python -m arc_agent.cli undo {out['receipt_id']}")
     if out.get("proposal"):
         print(f"Proposal {out['proposal']['id']}: python -m arc_agent.cli confirm {out['proposal']['id']}  (or reject)")
     return 0

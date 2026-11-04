@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import socket
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
@@ -37,7 +39,8 @@ class ScriptedModel:
         if schema is None:
             return "Hello from the scripted model."
         request = json.loads(messages[-1]["content"])["request"]
-        out = {"tool": "chat", "text": "", "kind": "", "task_query": "", "due": ""}
+        out = {k: "" for k in schema["properties"]}
+        out["tool"] = "chat"
         out.update(self.route(request))
         return out
 
@@ -100,53 +103,133 @@ class FakeLMStudio(_Server):
 
 
 TOKEN = "gv1.dGVzdA.0123456789abcdef.synthetic-secret"
+OP_SCOPE = {"task.create": "tasks:write", "task.update": "tasks:write", "task.complete": "tasks:write",
+            "task.delete": "tasks:delete", "block.set": "schedule:write", "block.delete": "schedule:write"}
+ALL_SCOPES = {"tasks:read", "tasks:write", "tasks:delete", "schedule:read", "schedule:write", "focus:read"}
 
 
 class FakeGrove(_Server):
-    """Implements the slice of /api/connector/v1 ARC uses, with Grove's rules
-    for revision, expected-state and idempotent receipts."""
+    """Implements /api/connector/v1 with Grove's rules: scopes, revision and
+    expected-state checks, idempotent receipts, and Undo only while the task
+    or day is exactly as the operation left it."""
 
-    def __init__(self, tasks: list[dict[str, Any]], token: str = TOKEN) -> None:
+    def __init__(self, tasks: list[dict[str, Any]], token: str = TOKEN, today: str = "2026-11-04") -> None:
         self.tasks, self.token, self.revision, self.receipts, self.down = copy.deepcopy(tasks), token, 1, {}, False
+        self.today, self.days, self.scopes = today, {}, set(ALL_SCOPES)
+        self.sessions = [{"date": today, "minutes": 25, "task": "Synthetic focus"}]
         super().__init__(lambda srv: type("H", (BaseHTTPRequestHandler,), {
             "log_message": lambda *a: None,
             "do_GET": lambda h: srv._handle(h, "GET"),
             "do_POST": lambda h: srv._handle(h, "POST"),
         }))
 
+    def _need(self, h, scope: str) -> bool:
+        if scope in self.scopes:
+            return True
+        _json(h, 403, {"error": f"ARC's Grove key lacks {scope}."})
+        return False
+
+    @staticmethod
+    def _view(b: dict[str, Any]) -> dict[str, Any]:
+        out = {"id": b["id"], "start": round(b["s"] * 60), "end": round(b["e"] * 60), "title": b["title"], "color": b["color"]}
+        if b.get("taskId"):
+            out["taskId"] = b["taskId"]
+        return out
+
+    def _snap(self, kind: str, key: str) -> Any:
+        if kind == "task":
+            return copy.deepcopy(next((t for t in self.tasks if t["id"] == key), None))
+        return copy.deepcopy(self.days.get(key, []))
+
     def _handle(self, h, method: str) -> None:
         if self.down:
             return _json(h, 503, {"error": "Grove could not save. Nothing changed."})
         if h.headers.get("Authorization") != f"Bearer {self.token}":
             return _json(h, 401, {"error": "Unauthorized."})
-        if method == "GET" and h.path == "/api/connector/v1/tasks":
-            return _json(h, 200, {"revision": self.revision, "today": "2026-11-04", "timezone": "Asia/Kolkata", "tasks": self.tasks})
+        path, _, query = h.path.partition("?")
+        params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+        if method == "GET" and path == "/api/connector/v1/tasks":
+            if self._need(h, "tasks:read"):
+                _json(h, 200, {"revision": self.revision, "today": self.today, "timezone": "Asia/Kolkata", "tasks": self.tasks})
+            return
+        if method == "GET" and path == "/api/connector/v1/schedule":
+            if self._need(h, "schedule:read"):
+                day = params.get("from", self.today)
+                blocks = [self._view(b) for b in self.days.get(day, [])]
+                _json(h, 200, {"revision": self.revision, "today": self.today, "timezone": "Asia/Kolkata", "days": [{"date": day, "source": "day", "blocks": blocks}]})
+            return
+        if method == "GET" and path == "/api/connector/v1/focus":
+            if self._need(h, "focus:read"):
+                total = sum(x["minutes"] for x in self.sessions)
+                _json(h, 200, {"revision": self.revision, "today": self.today, "sessions": self.sessions, "totalMinutes": total, "dailyGoalMinutes": 120})
+            return
         body = json.loads(h.rfile.read(int(h.headers.get("Content-Length") or 0)) or b"{}")
-        if h.path == "/api/connector/v1/actions":
-            if body["id"] in self.receipts:
-                return _json(h, 200, {"revision": self.revision, "receipt": self.receipts[body["id"]], "replay": True})
-            if body["revision"] != self.revision:
-                return _json(h, 409, {"error": "Grove changed since this was prepared. Read it again."})
-            op = body["op"]
-            task = next((t for t in self.tasks if t["id"] == op["taskId"]), None)
+        if path == "/api/connector/v1/actions":
+            return self._action(h, body)
+        if path == "/api/connector/v1/undo":
+            return self._undo(h, body)
+        _json(h, 404, {"error": "Not found."})
+
+    def _action(self, h, body: dict[str, Any]) -> None:
+        op = body["op"]
+        t = op["type"]
+        if not self._need(h, OP_SCOPE[t]):
+            return
+        if body["id"] in self.receipts:
+            return _json(h, 200, {"revision": self.revision, "receipt": {"id": body["id"]}, "replay": True})
+        if body["revision"] != self.revision:
+            return _json(h, 409, {"error": "Grove changed since this was prepared. Read it again."})
+        if t == "task.create":
+            new = {"id": str(uuid.uuid4()), "done": False, **op["task"]}
+            kind, key, before = "task", new["id"], None
+            self.tasks.append(new)
+        elif t.startswith("task."):
+            task = next((x for x in self.tasks if x["id"] == op["taskId"]), None)
             if task is None or task != op["expected"]:
                 return _json(h, 409, {"error": "That task changed in Grove. Read it again."})
-            before = copy.deepcopy(task)
-            task.update(op["changes"])
-            self.revision += 1
-            self.receipts[body["id"]] = {"id": body["id"], "before": before}
-            return _json(h, 200, {"revision": self.revision, "receipt": self.receipts[body["id"]]})
-        if h.path == "/api/connector/v1/undo":
-            r = self.receipts.pop(body["id"], None)
-            if not r:
-                return _json(h, 409, {"error": "Nothing to undo."})
-            for t in self.tasks:
-                if t["id"] == r["before"]["id"]:
-                    t.clear()
-                    t.update(r["before"])
-            self.revision += 1
-            return _json(h, 200, {"revision": self.revision})
-        _json(h, 404, {"error": "Not found."})
+            kind, key, before = "task", task["id"], copy.deepcopy(task)
+            if t == "task.update":
+                task.update(op["changes"])
+            elif t == "task.complete":
+                task["done"] = True
+            else:
+                self.tasks.remove(task)
+        else:
+            day = op["date"]
+            blocks = self.days.setdefault(day, [])
+            block_id = op.get("blockId") or op["block"]["id"]
+            existing = next((b for b in blocks if b["id"] == block_id), None)
+            if existing != op["expected"]:
+                return _json(h, 409, {"error": "That Clock block changed in Grove. Read the schedule again."})
+            kind, key, before = "day", day, copy.deepcopy(blocks)
+            if existing:
+                blocks.remove(existing)
+            if t == "block.set":
+                blocks.append(dict(op["block"]))
+                blocks.sort(key=lambda b: b["s"])
+        self.revision += 1
+        self.receipts[body["id"]] = {"kind": kind, "key": key, "before": before, "after": self._snap(kind, key), "type": t}
+        _json(h, 200, {"revision": self.revision, "receipt": {"id": body["id"]}})
+
+    def _undo(self, h, body: dict[str, Any]) -> None:
+        r = self.receipts.get(body["id"])
+        if not r:
+            return _json(h, 409, {"error": "Nothing to undo for that id."})
+        if not self._need(h, OP_SCOPE[r["type"]]):
+            return
+        if self._snap(r["kind"], r["key"]) != r["after"]:
+            return _json(h, 409, {"error": "That changed in Grove after ARC's change, so Undo is not safe."})
+        if r["kind"] == "day":
+            self.days[r["key"]] = r["before"]
+        else:
+            idx = next((i for i, x in enumerate(self.tasks) if x["id"] == r["key"]), None)
+            if idx is not None:
+                self.tasks.pop(idx)
+            if r["before"] is not None:
+                self.tasks.insert(len(self.tasks) if idx is None else idx, r["before"])
+        del self.receipts[body["id"]]
+        self.revision += 1
+        _json(h, 200, {"revision": self.revision, "undone": body["id"]})
 
 
 SYNTHETIC_TASKS = [
@@ -154,3 +237,46 @@ SYNTHETIC_TASKS = [
     {"id": "t-portfolio", "title": "Synthetic portfolio research", "due": "2026-11-07", "subject": "Projects", "priority": "low", "done": False},
     {"id": "t-done", "title": "Synthetic finished essay", "due": "2026-11-01", "subject": "English", "priority": "medium", "done": True},
 ]
+
+
+def fixture_router(request: str) -> dict[str, str]:
+    """Deterministic stand-in for Qwen's routing, mirroring
+    scripts/arc-fixture-model.mjs. Real-model runs replace it."""
+    t = request.lower()
+    found = re.search(r"\d{4}-\d{2}-\d{2}", request)
+    day = found[0] if found else ""
+    time = ""
+    if m := re.search(r"\bat (\d{1,2}):(\d{2})\b", t):
+        time = f"{int(m[1]):02d}:{m[2]}"
+    elif m := re.search(r"\bat (\d{1,2}) ?(am|pm)\b", t):
+        time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
+    if t.startswith("echo "):
+        return {"tool": "system.echo", "text": request[5:]}
+    if t.startswith("remember"):
+        return {"tool": "memory.remember", "text": re.sub(r"^remember( that)?\s*", "", request, flags=re.I), "kind": "goal"}
+    if re.search(r"what do i|do you remember", t):
+        return {"tool": "memory.recall"}
+    if re.match(r"^(add|create) (a )?task", t):
+        title = re.sub(r"\s+due .*$", "", re.sub(r"^(add|create) (a )?task( called)?\s*", "", request, flags=re.I), flags=re.I)
+        return {"tool": "grove.create_task", "title": title, "due": day}
+    if re.match(r"^remove .* from (my )?(grove )?clock", t):
+        return {"tool": "grove.remove_block", "title": request, "due": day}
+    if time:
+        m = re.search(r"for (\d+) minutes", t)
+        return {"tool": "grove.schedule_block", "task_query": request, "due": day, "time": time, "minutes": m[1] if m else ""}
+    if t.startswith("delete"):
+        return {"tool": "grove.delete_task", "task_query": request}
+    if re.search(r"\b(complete|done)\b", t):
+        return {"tool": "grove.complete_task", "task_query": request}
+    if re.search(r"\bmove\b", t):
+        return {"tool": "grove.reschedule_task", "task_query": request, "due": day}
+    if "priority" in t:
+        m = re.search(r"\b(high|medium|low)\b", t)
+        return {"tool": "grove.set_priority", "task_query": request, "priority": m[1] if m else ""}
+    if re.search(r"\bfocus\b", t):
+        return {"tool": "grove.focus_summary"}
+    if re.search(r"schedule|clock", t):
+        return {"tool": "grove.show_schedule", "due": day}
+    if "tasks" in t:
+        return {"tool": "grove.list_tasks"}
+    return {"tool": "chat"}
