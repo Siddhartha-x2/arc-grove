@@ -13,6 +13,7 @@ import { createModel } from './core/model.mjs';
 import { createAgent } from './core/agent.mjs';
 import { createGroveConnector, validGroveUrl } from './connectors/grove.mjs';
 import { createCalendarConnector } from './connectors/calendar.mjs';
+import { createSettings } from './core/settings.mjs';
 
 export const ARC_PORT = 43190;
 export const defaultDataDir = () =>
@@ -24,6 +25,8 @@ export async function createArcService({
   model = createModel({ apiKey: process.env.ARC_LM_API_KEY || '' }),
   fetchImpl = fetch,
   protectSecrets,
+  // Tests may supply a synthetic Calendar reader; real Calendar OAuth stays paused.
+  calendarReader = null,
   now = Date.now,
 } = {}) {
   if (!Number.isInteger(port) || port <= 1024 || port >= 65536) throw new Error('Invalid ARC port.');
@@ -38,7 +41,8 @@ export async function createArcService({
       return {};
     }
   };
-  const connectors = { 'google-calendar': createCalendarConnector() };
+  const settings = createSettings(dataDir);
+  const connectors = { 'google-calendar': createCalendarConnector({ reader: calendarReader }) };
   async function loadGrove() {
     const cfg = readConfig().grove;
     const token = cfg ? await secrets.get('grove') : null;
@@ -47,7 +51,7 @@ export async function createArcService({
     else delete connectors.grove;
   }
   await loadGrove();
-  const agent = createAgent({ model, memory, connectors, dataDir, now });
+  const agent = createAgent({ model, memory, connectors, dataDir, settings: settings.get, now });
   const control = randomBytes(32).toString('base64url');
   const same = (a, b) => {
     const x = Buffer.from(String(a ?? '')),
@@ -87,7 +91,11 @@ export async function createArcService({
         out.pending = agent.pending();
         return send(200, out);
       }
-      if (req.method === 'POST' && url === '/v1/message') return send(200, await agent.message(body.text));
+      if (req.method === 'POST' && url === '/v1/message') return send(200, await agent.message(body.text, body.conversationId));
+      if (url === '/v1/settings') {
+        if (req.method === 'GET') return send(200, settings.get());
+        if (req.method === 'POST') return send(200, settings.set(body));
+      }
       let m = /^\/v1\/proposals\/([\w-]{36})\/(confirm|reject)$/.exec(url);
       if (req.method === 'POST' && m) return send(200, await agent[m[2]](m[1]));
       m = /^\/v1\/undo\/([\w-]{36})$/.exec(url);

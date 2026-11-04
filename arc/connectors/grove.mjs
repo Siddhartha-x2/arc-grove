@@ -1,6 +1,8 @@
 // Grove connector for the standalone ARC agent. Talks only to Grove's
 // documented connector API (/api/connector/v1) with a scoped, revocable token.
 // No database access, no browser session, no Grove tab required.
+import { validZone } from '../core/time.mjs';
+
 export const GROVE_CAPABILITIES = [
   { tool: 'grove.list_tasks', scope: 'tasks:read', effect: 'read' },
   { tool: 'grove.create_task', scope: 'tasks:write', effect: 'change, needs confirmation' },
@@ -70,7 +72,12 @@ export function createGroveConnector({ baseUrl, token, fetchImpl = fetch }) {
     const data = await call('/api/connector/v1/tasks');
     if (!Number.isSafeInteger(data?.revision) || !Array.isArray(data.tasks))
       throw new Error('Grove returned an unexpected task list.');
-    return { revision: data.revision, today: data.today, tasks: data.tasks.map(taskView) };
+    return {
+      revision: data.revision,
+      today: data.today,
+      timezone: typeof data.timezone === 'string' && validZone(data.timezone) ? data.timezone : undefined,
+      tasks: data.tasks.map(taskView),
+    };
   }
   async function schedule(from, days = 1) {
     const q = new URLSearchParams({ ...(from ? { from } : {}), days: String(days) });

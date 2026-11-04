@@ -1,6 +1,6 @@
 // Text client for the running ARC service.
 //   node arc/cli.mjs "what are my grove tasks?"
-//   node arc/cli.mjs confirm <id> | reject <id> | undo <receiptId> | status | memory
+//   node arc/cli.mjs /today | confirm <id> | reject <id> | undo <receiptId> | status | memory
 //   node arc/cli.mjs connect-grove https://grove.example   (token read from stdin)
 //   node arc/cli.mjs disconnect-grove
 import fs from 'node:fs';
@@ -35,7 +35,16 @@ else if (command === 'connect-grove') {
   const token = fs.readFileSync(0, 'utf8').trim(); // stdin: never on the command line
   out = await call('POST', '/v1/connectors/grove', { baseUrl: value, token });
 } else if (command === 'disconnect-grove') out = await call('DELETE', '/v1/connectors/grove');
-else out = await call('POST', '/v1/message', { text: args.join(' ') });
+else {
+  // Keep one conversation per CLI profile so follow-ups have context.
+  const convFile = path.join(dataDir, 'cli-conversation.json');
+  let conversationId;
+  try {
+    conversationId = JSON.parse(fs.readFileSync(convFile, 'utf8')).id;
+  } catch {}
+  out = await call('POST', '/v1/message', { text: args.join(' '), conversationId });
+  if (out.conversationId) fs.writeFileSync(convFile, JSON.stringify({ id: out.conversationId }), { mode: 0o600 });
+}
 console.log(out.reply ?? JSON.stringify(out, null, 2));
 if (out.proposal) console.log(`Proposal ${out.proposal.id}: node arc/cli.mjs confirm ${out.proposal.id}  (or reject)`);
 if (out.receiptId) console.log(`Undo: node arc/cli.mjs undo ${out.receiptId}`);

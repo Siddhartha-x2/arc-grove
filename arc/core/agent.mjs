@@ -7,6 +7,10 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { MEMORY_KINDS } from './memory.mjs';
 import { sameTask } from '../connectors/grove.mjs';
+import { composeBriefing } from './briefing.mjs';
+import { createConversations } from './conversation.mjs';
+import { DEFAULT_SETTINGS } from './settings.mjs';
+import { clock } from './time.mjs';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (d) =>
@@ -24,7 +28,6 @@ export function localDate(ms, timeZone) {
 }
 const addDays = (d, n) =>
   new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const parseTime = (t) => {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(t ?? '');
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -55,12 +58,13 @@ export function createAgent({
   memory,
   connectors,
   dataDir,
-  timeZone = 'Asia/Kolkata',
+  settings = () => DEFAULT_SETTINGS,
   now = Date.now,
 }) {
   const proposals = new Map(),
-    receipts = new Map();
-  const today = () => localDate(now(), timeZone);
+    receipts = new Map(),
+    conversations = createConversations({ now });
+  const today = () => localDate(now(), settings().timeZone);
   const audit = async (event, fields = {}) => {
     // IDs, tool names and outcomes only: no request text, task text or secrets.
     if (!dataDir) return;
@@ -141,6 +145,29 @@ export function createAgent({
     ...(b.taskId ? { taskId: b.taskId } : {}),
   });
   const dateOr = (d) => (validDate(d) ? d : today());
+  // Shared by grove.schedule_block and the briefing suggestion.
+  async function proposeBlock({ task, name, date, start, length }) {
+    length = Math.min(240, Math.max(5, length));
+    const end = Math.min(1440, start + length);
+    name = String(name ?? '').trim().slice(0, 80);
+    if (!name) return { reply: 'What should this block be called?' };
+    const day = (await grove().schedule(date, 1)).days[0];
+    const existing = task ? day.blocks.find((b) => b.taskId === task.id) : null;
+    const clash = day.blocks.filter((b) => b.id !== existing?.id && b.start < end && b.end > start);
+    if (clash.length)
+      return { reply: `${clock(start)}–${clock(end)} on ${date} overlaps ${clash.map((b) => `“${b.title}” (${clock(b.start)}–${clock(b.end)})`).join(', ')}. Choose another time.` };
+    const expected = existing ? blockInput(existing) : null;
+    const block = { id: existing?.id ?? randomUUID(), s: start / 60, e: end / 60, title: name, color: existing?.color ?? 2, ...(task ? { taskId: task.id } : {}) };
+    return propose({
+      tool: 'grove.schedule_block',
+      summary: existing
+        ? `Move “${name}” on your Grove Clock (${date}) from ${clock(existing.start)}–${clock(existing.end)} to ${clock(start)}–${clock(end)}.`
+        : `Add “${name}” to your Grove Clock on ${date}, ${clock(start)}–${clock(end)}.`,
+      preview: { connector: 'grove', date, before: expected, after: block },
+      execute: () =>
+        groveBlockOp(date, expected, () => ({ type: 'block.set', date, block, expected }), `Scheduled “${name}” at ${clock(start)} on ${date} in Grove.`),
+    });
+  }
   const tools = new ToolRegistry()
     .register({
       name: 'arc.status',
@@ -334,33 +361,13 @@ export function createAgent({
       async run({ taskQuery, title, due, time, minutes }) {
         const start = parseTime(time);
         if (start === null) return { reply: 'What time should it start (for example 18:00)?' };
-        const length = Math.min(240, Math.max(5, Number(minutes) || 60));
-        const end = Math.min(1440, start + length);
-        const date = dateOr(due);
         let task = null;
         if (taskQuery.trim()) {
           const found = await findTask(taskQuery);
           if (found.error && !title.trim()) return { reply: found.error };
           task = found.task ?? null;
         }
-        const name = (task?.title ?? title).trim().slice(0, 80);
-        if (!name) return { reply: 'What should this block be called?' };
-        const day = (await grove().schedule(date, 1)).days[0];
-        const existing = task ? day.blocks.find((b) => b.taskId === task.id) : null;
-        const clash = day.blocks.filter((b) => b.id !== existing?.id && b.start < end && b.end > start);
-        if (clash.length)
-          return { reply: `${clock(start)}–${clock(end)} on ${date} overlaps ${clash.map((b) => `“${b.title}” (${clock(b.start)}–${clock(b.end)})`).join(', ')}. Choose another time.` };
-        const expected = existing ? blockInput(existing) : null;
-        const block = { id: existing?.id ?? randomUUID(), s: start / 60, e: end / 60, title: name, color: existing?.color ?? 2, ...(task ? { taskId: task.id } : {}) };
-        return propose({
-          tool: 'grove.schedule_block',
-          summary: existing
-            ? `Move “${name}” on your Grove Clock (${date}) from ${clock(existing.start)}–${clock(existing.end)} to ${clock(start)}–${clock(end)}.`
-            : `Add “${name}” to your Grove Clock on ${date}, ${clock(start)}–${clock(end)}.`,
-          preview: { connector: 'grove', date, before: expected, after: block },
-          execute: () =>
-            groveBlockOp(date, expected, () => ({ type: 'block.set', date, block, expected }), `Scheduled “${name}” at ${clock(start)} on ${date} in Grove.`),
-        });
+        return proposeBlock({ task, name: task?.title ?? title, date: dateOr(due), start, length: Number(minutes) || 60 });
       },
     })
     .register({
@@ -400,6 +407,28 @@ export function createAgent({
           reply: `Grove recorded ${f.totalMinutes} focus minutes across ${f.sessions.length} session${f.sessions.length === 1 ? '' : 's'} in the last 7 days (daily goal ${f.dailyGoalMinutes} minutes).`,
           data: f,
         };
+      },
+    })
+    .register({
+      name: 'briefing.today',
+      description: 'Brief the user on today: deadlines, Grove Clock, Calendar, focus and a suggested next step. Use for “what’s my plan today”, “what do I have today”, “brief me”.',
+      connector: 'arc',
+      effect: 'read',
+      async run(_, text) {
+        const b = await composeBriefing({
+          grove: connector('grove'),
+          calendar: connector('google-calendar'),
+          memory,
+          model,
+          now: now(),
+          settings: settings(),
+          query: text,
+        });
+        if (!b.suggestion) return { reply: b.text, data: b.data };
+        const s = b.suggestion;
+        const offer = await proposeBlock({ task: s.task, name: s.task.title, date: s.date, start: s.start, length: s.minutes });
+        if (!offer.proposal) return { reply: b.text, data: b.data };
+        return { reply: `${b.text} I can add it to your Grove Clock: confirm or reject.`, proposal: offer.proposal, data: b.data };
       },
     })
     .register({
@@ -454,7 +483,7 @@ export function createAgent({
       memoryKind: { type: 'string', enum: ['', ...MEMORY_KINDS] },
     },
   });
-  async function route(text) {
+  async function route(text, recent) {
     const d = today();
     const catalog = tools.catalog();
     const out = await model.complete({
@@ -467,9 +496,10 @@ export function createAgent({
             `You route requests for ARC, a personal assistant. Pick exactly one tool from the catalog. Today is ${d}; tomorrow is ${addDays(d, 1)}. ` +
             'Fill only the fields the tool needs and leave the rest as "". taskQuery: the user’s own words naming an existing task. title: the name for a new task or block. ' +
             'due: YYYY-MM-DD. time: 24-hour HH:MM (6 PM is 18:00). minutes: a duration in minutes as digits. ' +
-            'memoryText: only for memory.remember, the fact to save. Use grove.schedule_block when the user gives a clock time for a task. Use chat for anything else. Return JSON only.',
+            'memoryText: only for memory.remember, the fact to save. Use grove.schedule_block when the user gives a clock time for a task. Use briefing.today for questions about today’s plan or day. Use chat for anything else. Return JSON only.',
         },
-        { role: 'user', content: JSON.stringify({ catalog, request: text }) },
+        // Recent turns are context only; the current request decides the tool.
+        { role: 'user', content: JSON.stringify({ catalog, recentConversation: recent, request: text }) },
       ],
     });
     if (!tools.get(out?.tool)) throw new Error('ARC could not choose a valid tool.');
@@ -480,36 +510,43 @@ export function createAgent({
     '/tasks': 'grove.list_tasks',
     '/memory': 'memory.recall',
     '/schedule': 'grove.show_schedule',
+    '/today': 'briefing.today',
   };
+  async function handle(text, conversation) {
+    if (!text || text.length > 2000) return { reply: 'Say something under 2000 characters.' };
+    let args = Object.fromEntries(FIELDS.map((f) => [f, ''])),
+      name = slash[text.split(/\s+/)[0]];
+    if (!name) {
+      try {
+        args = { ...args, ...(await route(text, conversations.recent(conversation))) };
+        name = args.tool;
+      } catch (e) {
+        await audit('route-failed', { reason: e.code ?? 'error' });
+        return {
+          reply: e.code?.startsWith('model_')
+            ? 'My local model is unavailable right now. I can still answer /status, /today, /tasks, /schedule and /memory.'
+            : 'I could not understand that safely. Nothing was changed.',
+        };
+      }
+    }
+    const tool = tools.get(name);
+    await audit('tool', { tool: name });
+    try {
+      return { tool: name, ...(await tool.run(args, text)) };
+    } catch (e) {
+      await audit('tool-failed', { tool: name, reason: e.code ?? 'error' });
+      return { tool: name, reply: e.message || 'That did not work. Nothing was changed.' };
+    }
+  }
   return {
     tools,
-    async message(text) {
-      text = String(text ?? '').trim();
-      if (!text || text.length > 2000) return { reply: 'Say something under 2000 characters.' };
-      let args = Object.fromEntries(FIELDS.map((f) => [f, ''])),
-        name = slash[text.split(/\s+/)[0]];
-      if (!name) {
-        try {
-          args = { ...args, ...(await route(text)) };
-          name = args.tool;
-        } catch (e) {
-          await audit('route-failed', { reason: e.code ?? 'error' });
-          return {
-            reply: e.code?.startsWith('model_')
-              ? 'My local model is unavailable right now. I can still answer /status, /tasks, /schedule and /memory.'
-              : 'I could not understand that safely. Nothing was changed.',
-          };
-        }
-      }
-      const tool = tools.get(name);
-      await audit('tool', { tool: name });
-      try {
-        return { tool: name, ...(await tool.run(args, text)) };
-      } catch (e) {
-        await audit('tool-failed', { tool: name, reason: e.code ?? 'error' });
-        return { tool: name, reply: e.message || 'That did not work. Nothing was changed.' };
-      }
+    async message(text, conversationId) {
+      const conversation = conversations.open(conversationId);
+      const result = await handle(String(text ?? '').trim(), conversation);
+      conversations.add(conversation, { user: text, tool: result.tool, reply: result.reply });
+      return { ...result, conversationId: conversation };
     },
+    conversations,
     async confirm(id) {
       const p = proposals.get(id);
       if (!p) return { reply: 'That proposal is no longer pending.' };
