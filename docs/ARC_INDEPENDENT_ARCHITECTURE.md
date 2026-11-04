@@ -105,7 +105,7 @@ or block IDs.
 | Model status/inference in the companion | **ARC core**: `arc/core/model.mjs` |
 | `lib/arc-contract.ts` time and slot helpers, memory schema | **ARC core**: time and slot logic now in `arc/core/time.mjs` and `briefing.mjs`; memory schema in `arc/core/memory.mjs` |
 | `scripts/arc-calendar.mjs` OAuth, PKCE, DPAPI | **Calendar connector**: ported to `arc/connectors/google-calendar.mjs` (ARC profile, ARC DPAPI store, ARC callback). The original stays only for the legacy companion |
-| `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller** |
+| `scripts/local-speech.mjs`, `speech-worker.mjs`, `windows-speech.mjs` | **ARC voice controller**: used by the ARC service for `/v1/voice/*` now; move into `arc/voice/` at the repo split |
 | `/api/arc/context` snapshot bridge | **Retire** after the Grove connector covers briefing reads |
 | `state.arc.memory` in the planner | **Retire**: the reviewed, reversible import into ARC exists (`memory-import`); retire after the owner migrates |
 | `state.arc.actions` receipts, `applyArcAction`/`undoArcAction` | **Keep in Grove**: Grove's action semantics behind the connector API |
@@ -146,12 +146,15 @@ or block IDs.
    - **Commit:** happens once; a batch Undo keeps anything edited since.
    - **Grove's copy is never touched.**
    - **Still to do:** stop Grove-side memory writes once the owner has moved their memory (part of stage 7). Production Grove has no memory panel today, so this applies to memory in a local or future Grove, or to the owner's own lists.
-5. **Voice and presence:**
-   - push-to-talk with a global hotkey
-   - tray with mute/disable
-   - spoken replies and interruption
-   - ARC startup entry *(approval)*
-   - opt-in "Hey Arc" wake word *(approval; no background mic before that)*
+5. **Voice and presence.**
+   - **Done:** push-to-talk with a global shortcut, local whisper.cpp transcription,
+     spoken replies you can interrupt, and a microphone mute. It all lives in
+     `arc/voice/`, `arc/voice-client.mjs` (`npm run arc:voice`) and ARC's
+     `/v1/voice/*` routes, and is tested with a synthetic recording. Proposals are
+     confirmed by key, never by voice.
+   - **Not yet tested:** a physical microphone and speakers.
+   - **Still to do:** a tray with mute/disable, an ARC startup entry *(approval)*,
+     and an opt-in "Hey Arc" wake word *(approval; no background microphone before that)*.
 6. **More connectors:**
    - Windows desktop: an allowlisted app launcher such as VS Code, with confirmation
    - read-only files

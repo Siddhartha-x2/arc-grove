@@ -34,6 +34,13 @@ Verified locally on `arc/claude-handoff`:
   memory export or a plain list (`node arc/cli.mjs memory-import <file>`, then
   accept, edit or skip each record and commit; `import-undo` reverses it).
   `test:arc:memory-import` passes. Grove is never contacted.
+- **ARC stage 5 (2026-11-04):** push-to-talk voice in a console client you start
+  yourself (`npm run arc:voice`).
+  - **Shortcut:** Ctrl+Alt+Space, or the first free fallback. On this laptop that's Ctrl+Alt+A, because Ctrl+Alt+Space is taken.
+  - **Speech:** local transcription takes about 0.8–0.9 s; spoken replies use Windows speech and can be interrupted.
+  - **Safety:** proposals are confirmed by key only, `m` mutes the microphone, and the microphone is open only while you talk. No audio is stored.
+  - **Tests:** `test:arc:voice` passes with a synthetic recording and silent synthesis.
+  - **Not tested:** a physical microphone and speakers.
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 

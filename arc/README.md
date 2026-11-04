@@ -24,6 +24,11 @@ node arc/cli.mjs "what are my grove tasks?"
 - Google Calendar is read-only, owned by ARC, and off until the owner approves the trial (`ARC_GOOGLE_OAUTH=1` plus a Desktop client id). Then run `node arc/cli.mjs connect-calendar` and open the printed link; `disconnect-calendar` revokes.
 - Move memory in from Grove (or your own list): run `node arc/cli.mjs memory-import <export.json>`, then review each record with `import-accept`, `import-edit` or `import-skip`, and finish with `import-commit`. `import-undo` reverses the import. Nothing is saved before you commit.
 - Ask "what's my plan today?" (or `/today`) for a briefing from whatever is connected.
+- Voice: with ARC running, start `npm run arc:voice`.
+  - **Talk:** press Enter, Space or the global shortcut, then press again to stop. The shortcut is Ctrl+Alt+Space, or the first free of Ctrl+Alt+A, Ctrl+Shift+Space and Ctrl+Alt+J; choose one with `--shortcut`. Pressing again while ARC is speaking stops it.
+  - **Proposals:** `y` / `n` confirms or rejects them. Voice never confirms.
+  - **Other keys:** `m` turns the microphone off or on, and `q` quits.
+  - **Privacy:** the microphone is open only while you talk, transcription stays on this PC, and no audio is saved. There's no startup entry, tray or always-on listening.
 - Settings (`GET`/`POST /v1/settings`): `timeZone`, `dayStart`/`dayEnd` (minutes from midnight), `focusMinutes`.
 - The model is the existing Qwen in LM Studio at `127.0.0.1:1235`. Without it, `/status`, `/today`, `/tasks`, `/schedule` and `/memory` still work.
 
