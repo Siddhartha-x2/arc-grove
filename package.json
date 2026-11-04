@@ -21,6 +21,7 @@
     "test:arc:browser": "node scripts/check-arc-browser.mjs",
     "test:arc:phase2": "node scripts/check-arc-phase2.mjs",
     "test:arc:phase2:browser": "node scripts/check-arc-phase2-browser.mjs",
+    "test:arc:hardening": "node scripts/check-arc-hardening.mjs",
     "test:briefing": "node scripts/check-briefing-speech.mjs",
     "test:briefing:browser": "node scripts/check-briefing-browser.mjs",
     "test:voice:lifecycle": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-speech-lifecycle.ps1",
