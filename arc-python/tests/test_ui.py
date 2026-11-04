@@ -138,6 +138,24 @@ class UiServiceTests(unittest.TestCase):
         self.assertIn("Undone", json.loads(raw)["reply"])
         self.assertEqual(self.grove.tasks[0]["priority"], "high")
 
+    def test_overview_skills_and_name(self) -> None:
+        tok = self.window_token()
+        day = self.svc.overview()["date"]
+        self.grove.days[day] = [{"id": "b1", "s": 0, "e": 24, "title": "Synthetic all-day block", "color": 1}]
+        self.assertEqual(req(self.port, "POST", "/v1/settings", {"display_name": "Synthetic Name"}, self.ui(tok))[0], 200)
+        self.assertEqual(req(self.port, "POST", "/v1/settings", {"display_name": "x" * 41}, self.ui(tok))[0], 400)
+        o = json.loads(req(self.port, "GET", "/v1/overview", headers=self.ui(tok))[2])
+        self.assertEqual(o["name"], "Synthetic Name")
+        self.assertEqual((o["next"]["kind"], o["next"]["title"]), ("block", "Synthetic all-day block"))
+        self.assertTrue(any(d["title"] == "Synthetic Java assignment" for d in o["due"]), "due/overdue tasks come from Grove")
+        self.svc.disconnect_grove()
+        o = json.loads(req(self.port, "GET", "/v1/overview", headers=self.ui(tok))[2])
+        self.assertEqual((o["next"], o["due"]), (None, []), "nothing is invented without Grove")
+        skills = json.loads(req(self.port, "GET", "/v1/skills", headers=self.ui(tok))[2])["skills"]
+        names = {s["name"] for s in skills}
+        self.assertIn("grove.reschedule_task", names)
+        self.assertFalse(names & {"chat", "system.echo"}, "internal tools are not listed")
+
     def test_voice_source_is_reported(self) -> None:
         last = self.svc.events.last_id
         req(self.port, "POST", "/v1/message", {"text": "echo hi", "source": "voice"}, self.control)

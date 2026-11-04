@@ -20,6 +20,7 @@ class Preferences:
     day_end: int = 22 * 60
     focus_minutes: int = 45
     briefing_time: int | None = None  # minutes from midnight, or None (off)
+    display_name: str = ""  # how ARC greets you; empty = no name
 
     def validate(self) -> "Preferences":
         minute = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 1440  # noqa: E731
@@ -28,6 +29,8 @@ class Preferences:
             and minute(self.day_start) and minute(self.day_end) and self.day_end > self.day_start
             and isinstance(self.focus_minutes, int) and not isinstance(self.focus_minutes, bool) and 15 <= self.focus_minutes <= 120
             and (self.briefing_time is None or minute(self.briefing_time))
+            and isinstance(self.display_name, str) and len(self.display_name) <= 40
+            and all(c.isprintable() for c in self.display_name)
         )
         if not ok:
             raise ValueError("Those settings are not valid.")

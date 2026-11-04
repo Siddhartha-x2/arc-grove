@@ -101,6 +101,7 @@ class ArcService:
         self.github = GithubConnector(settings.data_dir, self.secrets, github_transport, now)
         for c in (self.desktop, self.files, self.github):
             self.connectors.connect(c)
+        self.now = now
         self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout)
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
@@ -201,6 +202,38 @@ class ArcService:
             if self._speaking:
                 self._speaking.set()
         return {"stopped": was}
+
+    def overview(self) -> dict[str, Any]:
+        """Read-only facts for the window's home view. Nothing here is invented:
+        what a source can't provide is simply absent."""
+        from .timeutil import zoned
+
+        prefs = self.prefs.get()
+        day, minute = zoned(self.now(), prefs.time_zone)
+        out: dict[str, Any] = {"name": prefs.display_name, "date": day, "minute": minute, "time_zone": prefs.time_zone,
+                               "next": None, "due": [], "pending": len(self.approvals.pending())}
+        grove = self.connectors.get("grove")
+        if grove is None:
+            return out
+        try:
+            blocks = grove.schedule(day).blocks  # type: ignore[attr-defined]
+            upcoming = [b for b in blocks if b.end > minute]
+            if upcoming:
+                b = upcoming[0]
+                out["next"] = {"kind": "block", "title": b.title, "start": b.start, "end": b.end}
+        except Exception:
+            pass
+        try:
+            tasks = [t for t in grove.list_tasks().tasks if not t.done]  # type: ignore[attr-defined]
+            rank = {"high": 0, "medium": 1, "low": 2}
+            tasks.sort(key=lambda t: (t.due, rank.get(t.priority, 3)))
+            out["due"] = [{"title": t.title, "due": t.due, "priority": t.priority, "overdue": t.due < day} for t in tasks if t.due <= day][:4]
+            if out["next"] is None and tasks:
+                t = tasks[0]
+                out["next"] = {"kind": "task", "title": t.title, "due": t.due, "priority": t.priority}
+        except Exception:
+            pass
+        return out
 
     def status(self) -> dict[str, Any]:
         st = self.model.status()
@@ -363,6 +396,10 @@ class ArcService:
                             out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
                         service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client)
                         return self._send(200, out)
+                    if method == "GET" and path == "/v1/overview":
+                        return self._send(200, service.overview())
+                    if method == "GET" and path == "/v1/skills":
+                        return self._send(200, {"skills": [t for t in service.agent.tools.catalog() if t["name"] not in ("chat", "system.echo")]})
                     if method == "GET" and path == "/v1/events":
                         q = parse_qs(url.query)
                         after = int((q.get("after") or ["0"])[0] or 0)

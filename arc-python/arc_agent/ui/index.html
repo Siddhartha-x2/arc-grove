@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-state="idle">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,138 +10,252 @@
 <script src="/ui/app.js" defer></script>
 </head>
 <body>
-<div class="backdrop" aria-hidden="true"><div class="glow g1"></div><div class="glow g2"></div><div class="grain"></div></div>
+<div class="backdrop" aria-hidden="true">
+  <div class="sweep s1"></div><div class="sweep s2"></div><div class="vignette"></div>
+</div>
+
+<!-- shared SVG symbols -->
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe2a3"/><stop offset=".45" stop-color="#f2b55a"/><stop offset="1" stop-color="#b9772a"/></linearGradient>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2.5 8.5 4.8v9.4L12 21.5l-8.5-4.8V7.3L12 2.5z"/><path d="m3.5 7.3 8.5 4.8 8.5-4.8M12 12.1v9.4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5 10.5 13.5M21.5 2.5l-7 19-4-8-8-4 19-7z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 6v12"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="i-study" viewBox="0 0 24 24"><path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9z"/><path d="M6.5 11v4.5c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3V11"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4C10 4 4 9 4 16c0 1.4.3 2.6.8 3.6C6 13 11 9 16 8c-4 2-8 6-10 12 2 .5 4 .4 6-.3C18 17.5 20 11 20 4z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.5 1.4-4.5-2.2-6.3-2.7M15 21.5v-3.3a3 3 0 0 0-.8-2.2c2.8-.3 5.7-1.4 5.7-6.2a4.8 4.8 0 0 0-1.3-3.3 4.5 4.5 0 0 0-.1-3.3s-1-.3-3.4 1.3a11.7 11.7 0 0 0-6.2 0C6.5 2.9 5.4 3.2 5.4 3.2a4.5 4.5 0 0 0-.1 3.3A4.8 4.8 0 0 0 4 9.8c0 4.8 2.9 5.9 5.7 6.2a3 3 0 0 0-.8 2.2v3.3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V6.5z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16v4"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5-12-7.5z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.3-3.8 4.2-5.5 7.5-5.5s6.2 1.7 7.5 5.5"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 64 64"><path d="M8 54 30.5 10a1.7 1.7 0 0 1 3 0L56 54l-9-6.5L32 20 17 47.5 8 54z"/></symbol>
+  </defs>
+</svg>
 
 <div id="gate" class="gate" hidden>
   <div class="gate-card">
-    <div class="mini-orb" aria-hidden="true"></div>
+    <svg class="gate-logo"><use href="#i-logo"/></svg>
     <h1>ARC is locked</h1>
     <p id="gate-text">Open ARC from the tray icon (right-click → Open ARC window) to sign this window in.</p>
   </div>
 </div>
 
-<div id="app" class="app" hidden>
-  <header class="topbar">
+<div id="app" class="app" hidden data-view="chat">
+  <!-- ============ sidebar ============ -->
+  <nav class="side" aria-label="ARC">
     <div class="brand">
-      <svg viewBox="0 0 32 32" class="logo" aria-hidden="true"><circle cx="16" cy="16" r="12" /><path d="M9 21 16 8l7 13M11.5 17h9" /></svg>
-      <span>ARC</span>
+      <svg class="brand-mark"><use href="#i-logo"/></svg>
+      <div><div class="brand-name">ARC</div><div class="brand-sub">Your Personal AI</div></div>
     </div>
-    <div class="pills" id="pills" aria-label="Status"></div>
-    <div class="top-actions">
-      <button class="icon-btn" id="speak-toggle" aria-pressed="true" title="Speak replies aloud (Windows voice)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-      </button>
-      <button class="icon-btn panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="panel" title="Show or hide the side panel">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
-      </button>
+    <ul class="nav">
+      <li><button class="nav-item" data-go="chat" aria-current="page"><svg><use href="#i-chat"/></svg><span>Chat</span></button></li>
+      <li><button class="nav-item" data-go="memory"><svg><use href="#i-memory"/></svg><span>Memory</span></button></li>
+      <li><button class="nav-item" data-go="actions"><svg><use href="#i-bolt"/></svg><span>Actions</span><b class="nav-badge" id="nav-pending" hidden>0</b></button></li>
+      <li><button class="nav-item" data-go="integrations"><svg><use href="#i-grid"/></svg><span>Integrations</span></button></li>
+      <li><button class="nav-item" data-go="skills"><svg><use href="#i-cube"/></svg><span>Skills</span></button></li>
+      <li class="nav-sep" aria-hidden="true"></li>
+      <li><button class="nav-item" data-go="settings"><svg><use href="#i-gear"/></svg><span>Settings</span></button></li>
+    </ul>
+    <div class="online" id="online">
+      <div>
+        <div class="online-title"><i class="led"></i><span id="online-title">ARC Online</span></div>
+        <div class="online-sub" id="online-sub">Ready</div>
+      </div>
+      <svg class="online-wave"><use href="#i-wave"/></svg>
     </div>
-  </header>
+  </nav>
 
-  <main class="stage">
-    <section class="hero" aria-label="ARC status">
-      <button class="orb" id="orb" data-state="idle" aria-label="Hold to talk to ARC">
-        <span class="halo"></span><span class="ring"></span><span class="ring r2"></span><span class="core"></span><span class="spark"></span>
-      </button>
-      <div class="state-line"><span class="dot"></span><span id="state-text">Ready</span></div>
-      <p class="hint" id="hint">Hold <kbd>Space</kbd> or the orb to talk · type below</p>
-    </section>
+  <!-- ============ top-right ============ -->
+  <div class="corner">
+    <button class="round" id="speak-toggle" aria-pressed="true" title="Speak replies aloud (Windows voice)"><svg><use href="#i-speaker"/></svg></button>
+    <button class="round bell" id="bell" title="Waiting for your approval"><svg><use href="#i-bell"/></svg><b id="bell-dot" hidden></b></button>
+    <button class="round avatar" id="avatar" title="Settings"><span id="initials"></span><svg id="avatar-icon"><use href="#i-user"/></svg></button>
+  </div>
 
-    <section class="chat" id="chat" aria-live="polite" aria-label="Conversation">
-      <div class="empty" id="empty">
-        <h2 id="greeting">Hi.</h2>
-        <p>Ask anything, or try one of these.</p>
-        <div class="chips">
-          <button class="chip" data-say="What's my plan today?">What's my plan today?</button>
-          <button class="chip" data-say="What tasks do I have in Grove?">My Grove tasks</button>
-          <button class="chip" data-say="What's on my Grove Clock today?">Today's Clock</button>
-          <button class="chip" data-say="Summarize my coding project progress">Coding progress</button>
-          <button class="chip" data-say="Remember that ">Remember something…</button>
+  <!-- ============ main ============ -->
+  <main class="main">
+    <!-- chat view -->
+    <section class="view view-chat" data-view="chat">
+      <header class="hello">
+        <p class="eyebrow"><i></i><span id="eyebrow">Good evening</span><i></i></p>
+        <h1 class="title">I’m <span class="gold">ARC.</span></h1>
+        <p class="subtitle">Your personal AI assistant.</p>
+      </header>
+
+      <div class="orb-wrap">
+        <button class="orb" id="orb" aria-label="Hold to talk to ARC">
+          <svg class="orbit" viewBox="0 0 200 200" aria-hidden="true">
+            <circle cx="100" cy="100" r="96" class="orbit-line"/>
+            <path d="M100 4a96 96 0 0 1 83 48" class="orbit-arc"/>
+            <path d="M17 148a96 96 0 0 1-13-48" class="orbit-arc"/>
+            <g class="ticks"><circle cx="196" cy="100" r="1.4"/><circle cx="4" cy="100" r="1.4"/><circle cx="100" cy="196" r="1.4"/><circle cx="168" cy="32" r="1.1"/><circle cx="32" cy="168" r="1.1"/></g>
+          </svg>
+          <span class="glass">
+            <svg class="waves" viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true">
+              <g class="wv w1"><path d="M-100 118C-60 78-20 160 20 120S100 70 140 112 220 150 300 100"/></g>
+              <g class="wv w2"><path d="M-100 125C-55 92-15 150 25 126S105 84 145 118 225 140 300 108"/></g>
+              <g class="wv w3"><path d="M-100 112C-50 140-10 86 30 112S110 140 150 104 230 86 300 120"/></g>
+            </svg>
+            <svg class="orb-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+            <span class="shine"></span>
+          </span>
+        </button>
+        <ol class="steps" id="steps" aria-label="What ARC is doing">
+          <li data-step="listening">Listening</li><li data-step="thinking">Thinking</li><li data-step="working">Working</li><li data-step="speaking">Speaking</li>
+        </ol>
+        <div class="floor" aria-hidden="true"></div>
+      </div>
+
+      <div class="chat" id="chat" aria-live="polite" aria-label="Conversation"></div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <button type="button" class="mic" id="mic" aria-label="Hold to talk" title="Hold to talk (or hold Space)"><svg><use href="#i-mic"/></svg></button>
+        <textarea id="input" rows="1" placeholder="Ask me anything, or give me a task…" aria-label="Message ARC"></textarea>
+        <span class="level" id="level" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <button type="button" class="round stop" id="stop" hidden title="Stop speaking (Esc)"><svg><use href="#i-stop"/></svg></button>
+        <button type="submit" class="send" id="send" aria-label="Send" disabled><svg><use href="#i-send"/></svg></button>
+      </form>
+
+      <div class="quick" id="quick">
+        <button class="qa" data-say="What's my plan today?"><svg><use href="#i-cal"/></svg>Plan my day</button>
+        <button class="qa" data-say="What should I focus on next?"><svg><use href="#i-target"/></svg>Focus me</button>
+        <button class="qa" data-fill="Summarize my "><svg><use href="#i-code"/></svg>Explain a file</button>
+        <button class="qa" data-fill="Help me study "><svg><use href="#i-study"/></svg>Study with me</button>
+        <div class="more">
+          <button class="qa icon-only" id="more-btn" aria-haspopup="true" aria-expanded="false" title="More"><svg><use href="#i-dots"/></svg></button>
+          <div class="menu" id="more-menu" hidden>
+            <button data-say="What tasks do I have in Grove?">My Grove tasks</button>
+            <button data-say="What's on my Grove Clock today?">Today's Clock</button>
+            <button data-say="How much focus did I record this week?">My focus this week</button>
+            <button data-say="Summarize my coding project progress">Coding progress</button>
+            <button data-fill="Remember that ">Remember something…</button>
+          </div>
         </div>
       </div>
     </section>
 
-    <form class="composer" id="composer" autocomplete="off">
-      <button type="button" class="mic" id="mic" aria-label="Hold to talk" title="Hold to talk (or hold Space)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-        <span class="meter" id="meter"></span>
-      </button>
-      <textarea id="input" rows="1" placeholder="Message ARC…" aria-label="Message ARC"></textarea>
-      <button type="button" class="icon-btn stop" id="stop" hidden title="Stop speaking (Esc)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
-      </button>
-      <button type="submit" class="send" id="send" aria-label="Send" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
-      </button>
-    </form>
+    <!-- memory view -->
+    <section class="view page" data-view="memory" hidden>
+      <header class="page-head"><h2>Memory</h2><p>What ARC remembers about you. Only things you approved; private ones never reach the model.</p></header>
+      <div class="toolbar"><input class="field search" id="mem-search" type="search" placeholder="Filter memories" aria-label="Filter memories"><span class="count" id="mem-count">0</span></div>
+      <ul class="tiles" id="mem-list"></ul>
+      <p class="note">To add one, tell ARC “remember that …” and approve it.</p>
+    </section>
+
+    <!-- actions view -->
+    <section class="view page" data-view="actions" hidden>
+      <header class="page-head"><h2>Actions</h2><p>Changes ARC proposed. Nothing happens until you approve; applied changes can be undone.</p></header>
+      <h3 class="sub">Waiting for you</h3>
+      <div class="stack" id="pending-list"></div>
+      <h3 class="sub">Recent</h3>
+      <div class="stack" id="recent-list"></div>
+    </section>
+
+    <!-- integrations view -->
+    <section class="view page" data-view="integrations" hidden>
+      <header class="page-head"><h2>Integrations</h2><p>Apps ARC can reach, each with its own permission. ARC works when any of them is offline.</p></header>
+      <div class="grid2" id="int-list"></div>
+      <p class="note">Keys, folders and repositories are managed from the ARC command line — never from this window.</p>
+    </section>
+
+    <!-- skills view -->
+    <section class="view page" data-view="skills" hidden>
+      <header class="page-head"><h2>Skills</h2><p>Everything ARC can do. “Asks first” skills only propose a change for your approval.</p></header>
+      <div class="grid2" id="skill-list"></div>
+    </section>
+
+    <!-- settings view -->
+    <section class="view page" data-view="settings" hidden>
+      <header class="page-head"><h2>Settings</h2><p>Stored only on this PC.</p></header>
+      <div class="grid2">
+        <form class="card form" id="profile-form">
+          <h3>You</h3>
+          <label class="row"><span>Your name</span><input class="field" id="set-name" maxlength="40" placeholder="How ARC greets you"></label>
+          <label class="row"><span>Time zone</span><input class="field" id="set-tz" spellcheck="false"></label>
+          <button class="btn gold" type="submit">Save</button><span class="saved" id="profile-saved" hidden>Saved</span>
+        </form>
+        <form class="card form" id="voice-form">
+          <h3>Voice</h3>
+          <label class="row"><span>Speak replies</span><input type="checkbox" id="set-speak" class="switch"></label>
+          <label class="row"><span>Voice</span><select class="field" id="set-voice"><option value="">Default voice</option></select></label>
+          <label class="row"><span>Speed</span><input type="range" id="set-rate" min="-5" max="5" step="1"><output id="rate-out">-1</output></label>
+          <button type="button" class="btn" id="test-voice">Test voice</button>
+        </form>
+        <form class="card form" id="day-form">
+          <h3>Your day</h3>
+          <label class="row"><span>Day starts</span><input class="field" id="set-start" type="time"></label>
+          <label class="row"><span>Day ends</span><input class="field" id="set-end" type="time"></label>
+          <label class="row"><span>Focus length (min)</span><input class="field" id="set-focus" type="number" min="15" max="120" step="5"></label>
+          <label class="row"><span>Daily briefing</span><input id="set-brief-on" type="checkbox" class="switch"></label>
+          <label class="row"><span>Briefing time</span><input class="field" id="set-brief" type="time"></label>
+          <button class="btn gold" type="submit">Save</button><span class="saved" id="day-saved" hidden>Saved</span>
+        </form>
+        <div class="card">
+          <h3>Shortcuts</h3>
+          <ul class="keys">
+            <li><kbd>Space</kbd> hold to talk</li>
+            <li><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</li>
+            <li><kbd>Esc</kbd> stop speaking / cancel</li>
+            <li><kbd>Ctrl</kbd>+<kbd>K</kbd> focus the message box</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> talk to ARC from any app (tray)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <aside class="panel" id="panel" aria-label="ARC panel">
-    <nav class="tabs" role="tablist">
-      <button role="tab" class="tab" data-tab="today" aria-selected="true">Today</button>
-      <button role="tab" class="tab" data-tab="connections" aria-selected="false">Connections</button>
-      <button role="tab" class="tab" data-tab="memory" aria-selected="false">Memory</button>
-      <button role="tab" class="tab" data-tab="settings" aria-selected="false">Settings</button>
-    </nav>
+  <!-- ============ right rail (chat view) ============ -->
+  <aside class="rail" aria-label="Today">
+    <div class="card clock">
+      <svg class="clock-icon"><use href="#i-cal"/></svg>
+      <div>
+        <div class="time" id="clock-time">--:--</div>
+        <div class="date" id="clock-date"></div>
+      </div>
+      <div class="model" id="clock-model"><div class="label">Local model</div><div class="value" id="model-name">…</div></div>
+    </div>
 
-    <div class="tabpanel" data-panel="today">
-      <div class="card brief">
-        <div class="card-head"><h3>Your day</h3><button class="ghost" id="brief-btn">Brief me</button></div>
-        <p class="muted" id="brief-text">Get a grounded briefing from Grove, your Clock, calendar and memory.</p>
+    <div class="card">
+      <h3 class="card-title"><svg><use href="#i-link"/></svg>Connected Systems</h3>
+      <ul class="systems" id="systems"></ul>
+    </div>
+
+    <div class="card grove" id="grove-card">
+      <div class="grove-head">
+        <svg class="grove-icon"><use href="#i-leaf"/></svg>
+        <div><div class="grove-title">Grove</div><div class="grove-sub">Your productivity workspace</div></div>
       </div>
-      <div class="card">
-        <div class="card-head"><h3>Waiting for you</h3><span class="count" id="pending-count">0</span></div>
-        <ul class="list" id="pending-list"><li class="muted">Nothing needs approval.</li></ul>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Shortcuts</h3></div>
-        <ul class="keys">
-          <li><kbd>Space</kbd> hold to talk</li>
-          <li><kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</li>
-          <li><kbd>Esc</kbd> stop speaking / cancel</li>
-          <li><kbd>Ctrl</kbd>+<kbd>K</kbd> focus the message box</li>
-        </ul>
+      <div class="grove-next" id="grove-next">
+        <div class="tiles9" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div>
+          <div class="next-label" id="next-label">Next in Grove</div>
+          <div class="next-title" id="next-title">—</div>
+          <div class="next-time" id="next-time"></div>
+        </div>
       </div>
     </div>
 
-    <div class="tabpanel" data-panel="connections" hidden>
-      <div class="card">
-        <div class="card-head"><h3>Local model</h3></div>
-        <div id="model-row" class="conn"></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3>Connected apps</h3><button class="ghost" id="refresh-conn">Refresh</button></div>
-        <ul class="list" id="conn-list"></ul>
-        <p class="muted small">Keys and folders are managed from the ARC command line, never from this window.</p>
-      </div>
-    </div>
-
-    <div class="tabpanel" data-panel="memory" hidden>
-      <div class="card">
-        <div class="card-head"><h3>What ARC remembers</h3><span class="count" id="mem-count">0</span></div>
-        <input class="search" id="mem-search" type="search" placeholder="Filter memories" aria-label="Filter memories">
-        <ul class="list mem" id="mem-list"></ul>
-        <p class="muted small">To add one, tell ARC “remember that …” and approve it.</p>
-      </div>
-    </div>
-
-    <div class="tabpanel" data-panel="settings" hidden>
-      <form class="card settings" id="voice-form">
-        <div class="card-head"><h3>Voice</h3></div>
-        <label class="row"><span>Speak replies</span><input type="checkbox" id="set-speak" class="switch"></label>
-        <label class="row"><span>Voice</span><select id="set-voice"><option value="">Default voice</option></select></label>
-        <label class="row"><span>Speed</span><input type="range" id="set-rate" min="-5" max="5" step="1"><output id="rate-out">-1</output></label>
-        <button type="button" class="ghost" id="test-voice">Test voice</button>
-      </form>
-      <form class="card settings" id="prefs-form">
-        <div class="card-head"><h3>Your day</h3><span class="saved" id="prefs-saved" hidden>Saved</span></div>
-        <label class="row"><span>Time zone</span><input id="set-tz" type="text" spellcheck="false"></label>
-        <label class="row"><span>Day starts</span><input id="set-start" type="time"></label>
-        <label class="row"><span>Day ends</span><input id="set-end" type="time"></label>
-        <label class="row"><span>Focus length (min)</span><input id="set-focus" type="number" min="15" max="120" step="5"></label>
-        <label class="row"><span>Daily briefing</span><input id="set-brief-on" type="checkbox" class="switch"></label>
-        <label class="row"><span>Briefing time</span><input id="set-brief" type="time"></label>
-        <button type="submit" class="primary">Save</button>
-      </form>
+    <div class="card">
+      <h3 class="card-title"><svg><use href="#i-spark"/></svg>Suggestions for you</h3>
+      <div class="suggest" id="suggest"></div>
     </div>
   </aside>
 </div>

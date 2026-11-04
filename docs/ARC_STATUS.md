@@ -56,7 +56,26 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
-## ARC window (2026-11-05)
+## ARC window redesign (2026-11-05)
+
+The window was rebuilt in the owner's black-and-gold design: left nav, glass orb with a silk ribbon, status
+steps, quick actions, and a right rail (clock and model, Connected Systems, Next in Grove, Suggestions), plus
+full Memory, Actions, Integrations, Skills and Settings views. New read-only `/v1/overview` and `/v1/skills`,
+and a `display_name` preference. Every card shows real data: there is no weather, and no fake "connected".
+
+VERIFIED 2026-11-05:
+- `npm run test:arc:python`: 123 pass, 13 skipped.
+- In the built-in browser at 1672×941 and 375×812, against a demo ARC:
+  - greeting with the name
+  - Next in Grove from the Clock, and suggestions from real tasks
+  - a briefing with its card, and a change card approved from Actions, moving to Recent with Undo
+  - Skills and Settings
+  - phone layout with a bottom nav and no sideways scroll
+- Fixed during the check:
+  - Squashed rail cards.
+  - A briefing hidden behind the short card text.
+  - Phone overflow and overlap.
+
 
 ARC now has its own window, opened from the tray. It shows a live state orb and a chat that includes spoken
 turns, approval cards with Approve, Reject and Undo, and push-to-talk (hold Space). The side panel covers Today,

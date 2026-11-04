@@ -33,6 +33,19 @@ yourself: it never adds itself to Windows startup.
 
 ## The ARC window
 
+**Design (2026-11-05):** black and gold. It has:
+- a left nav: Chat, Memory, Actions, Integrations, Skills, Settings, plus an "ARC Online" status card
+- a greeting ("Good evening, <your name>", with the name set in Settings)
+- a glass orb with a gold rim and a flowing silk ribbon that reacts to your voice
+- a Listening · Thinking · Working · Speaking step row
+- a pill composer and quick actions: Plan my day, Focus me, Explain a file, Study with me, and more
+- a right rail: live clock and local model, Connected Systems, Next in Grove, and Suggestions built from your real tasks
+
+There is no weather card (ARC has no weather source and stays offline), and a system is shown as connected only
+when ARC really reaches it. Actions lists waiting and recent changes, with Undo. Skills lists what ARC can do
+("Reads" or "Asks first").
+
+
 **Open ARC window** in the tray (or a left-click on the icon) opens ARC's own window, an app-style window in
 Edge, Brave or Chrome served by ARC on 127.0.0.1. It needs no Grove and no internet.
 
