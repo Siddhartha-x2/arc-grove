@@ -1,5 +1,6 @@
-import { Activity as ActivityIcon, CircleDot, Link2, Star, X } from "lucide-react";
+import { Activity as ActivityIcon, CircleDot, Link2, Star, User, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { useArc, type Accent, type View } from "../store";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -73,11 +74,83 @@ export function TopBar() {
           ))}
         </div>
         <span className="mx-2 h-6 w-px bg-white/10" />
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-noir-800 text-[0.8rem] font-semibold text-bone-100 ring-1 ring-white/10" title={overview?.name || "Set your name: python -m arc_agent.cli"}>
-          {initial}
-        </span>
+        <Profile initial={initial} />
       </div>
     </header>
+  );
+}
+
+function Profile({ initial }: { initial: string }) {
+  const { overview, saveName, speak, setSpeak } = useArc();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    setName(overview?.name || "");
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("pointerdown", away);
+    addEventListener("keydown", esc);
+    return () => {
+      removeEventListener("pointerdown", away);
+      removeEventListener("keydown", esc);
+    };
+  }, [open, overview?.name]);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="Profile and preferences"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="focus-ring grid h-9 w-9 place-items-center rounded-full bg-noir-800 text-[0.82rem] font-semibold text-bone-100 ring-1 ring-white/10 transition hover:ring-[var(--accent)]"
+      >
+        {initial === "·" ? <User className="h-4 w-4 text-bone-300" /> : initial}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="card absolute right-0 top-12 z-40 w-72 p-4"
+            role="dialog"
+            aria-label="Profile"
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveName(name);
+                setOpen(false);
+              }}
+            >
+              <label className="text-[0.74rem] text-bone-400" htmlFor="arc-name">How ARC greets you</label>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  id="arc-name"
+                  value={name}
+                  maxLength={40}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Your name"
+                  className="focus-ring min-w-0 flex-1 rounded-xl border border-white/10 bg-noir-900 px-3 py-2 text-[0.88rem] text-bone-50 outline-none placeholder:text-bone-500"
+                />
+                <button type="submit" className="pill pill-accent focus-ring">Save</button>
+              </div>
+            </form>
+            <label className="mt-4 flex cursor-pointer items-center justify-between text-[0.86rem] text-bone-100">
+              Speak replies in this window
+              <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+            </label>
+            <div className="mt-4 border-t border-white/[0.06] pt-3 text-[0.74rem] leading-relaxed text-bone-400">
+              <p><kbd className="text-bone-200">Space</kbd> talk · <kbd className="text-bone-200">/</kbd> type · <kbd className="text-bone-200">Esc</kbd> stop</p>
+              <p className="mt-1"><kbd className="text-bone-200">Ctrl + Alt + A</kbd> talk from any app</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 

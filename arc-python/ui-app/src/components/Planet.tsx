@@ -67,7 +67,7 @@ export function Planet({ phase, level, onPress, onRelease }: { phase: Phase; lev
 
       const cx = w / 2;
       const cy = h * 0.46;
-      const R = Math.max(34, Math.min(h * 0.2, w * 0.1, 80));
+      const R = Math.max(34, Math.min(h * 0.23, w * 0.11, 130));
 
       // stars
       for (const s of stars) {
@@ -79,7 +79,7 @@ export function Planet({ phase, level, onPress, onRelease }: { phase: Phase; lev
       }
 
       // outer orbit
-      const orx = Math.min(w * 0.38, R * 4.3);
+      const orx = Math.min(w * 0.4, R * 4.1);
       const ory = orx * 0.34;
       const tilt = -0.12;
       ctx.save();

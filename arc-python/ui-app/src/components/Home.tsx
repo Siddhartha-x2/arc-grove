@@ -45,7 +45,7 @@ function Chips({ status, recording }: { status: Status | null; recording: boolea
   const items: { label: string; tone: "on" | "ok" | "bad" | "off" | "live"; title: string }[] = [
     { label: "Grove", tone: grove === "connected" ? "on" : grove && grove !== "not-connected" ? "bad" : "off", title: `Grove: ${grove || "…"}` },
     { label: "LM Studio", tone: model === "ready" ? "ok" : "bad", title: `Local model: ${model || "…"}` },
-    { label: "Mic", tone: recording ? "live" : "bad", title: recording ? "Listening now" : "Microphone closed: it opens only while you talk" },
+    { label: recording ? "Listening" : "Mic", tone: recording ? "live" : "off", title: recording ? "Listening now" : "Microphone closed: it opens only while you talk" },
     { label: "Calendar", tone: cal === "connected" ? "on" : "off", title: `Google Calendar: ${cal || "not connected"}` },
   ];
   return (
@@ -180,7 +180,7 @@ function TurnView({ t }: { t: Turn }) {
           </span>
         </p>
       ) : (
-        <p className="whitespace-pre-line text-[1.02rem] leading-relaxed text-bone-50">{t.reply}</p>
+        <p className="whitespace-pre-line text-[1.08rem] leading-relaxed text-bone-50">{t.reply}</p>
       )}
       {t.proposal && !t.pending && <ProposalBlock p={t.proposal} />}
     </div>
@@ -209,7 +209,7 @@ function Brief() {
           {last ? (
             <TurnView t={last} />
           ) : (
-            <p className="text-[1.05rem] leading-relaxed text-bone-50">{brief.text}</p>
+            <p className="text-[1.1rem] leading-relaxed text-bone-50">{brief.text}</p>
           )}
           <div className="mt-3.5 flex flex-wrap gap-2">
             {!last &&

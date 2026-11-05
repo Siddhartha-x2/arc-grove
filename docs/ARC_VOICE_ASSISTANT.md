@@ -77,6 +77,15 @@ running ARC never needs npm. Open it from the tray (**Open ARC window**, or a le
 - **Phone width:** the layout stacks, the rail becomes a bottom bar, there's no sideways scroll, and Move and
   Forget stay visible on touch.
 
+**Refinements (2026-11-05, owner feedback on a 2000 px laptop screen):**
+- **Fits large screens:** type and spacing scale with the screen, and the right column fills the hero's height.
+- **The ARC mark:** a copper planet with a crossing ring, drawn by `arc_agent/brand.py`. It is the window,
+  taskbar and title-bar icon (ICO/PNG/SVG) and the tray icon, at the system's icon size, with a coloured status
+  dot.
+- **Profile menu (avatar):** set your name, toggle spoken replies, see the shortcuts.
+- **Empty states:** prompts instead of blanks.
+- **Other polish:** round memory stars, a calm mic chip, and an active marker on the rail.
+
 **Security is unchanged:**
 - **Sign-in:** a one-time code from the tray. The window session is kept in memory only.
 - **Origin rules:** same origin only; the control token never works from a browser.

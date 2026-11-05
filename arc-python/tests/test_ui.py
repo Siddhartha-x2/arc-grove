@@ -211,6 +211,35 @@ class UiServiceTests(unittest.TestCase):
         self.assertEqual(self.svc.events.since(last)[0]["source"], "voice")
 
 
+class BrandTests(unittest.TestCase):
+    """The ARC mark: one renderer for the tray and the window/taskbar icons."""
+
+    def test_mark_renders_and_ships(self) -> None:
+        import struct
+        import zlib
+
+        from arc_agent import brand, service
+
+        px = brand.render(32)
+        self.assertEqual(len(px), 32 * 32)
+        self.assertEqual(px[0][3], 0, "transparent corners")
+        r, g, b, a = px[16 * 32 + 14]
+        self.assertTrue(a == 255 and r > b, "a copper planet in the middle")
+        data = brand.png(48)
+        self.assertEqual(data[:4], bytes([0x89, 0x50, 0x4E, 0x47]), "a PNG")
+        w, h = struct.unpack(">II", data[16:24])
+        self.assertEqual((w, h), (48, 48))
+        ico = brand.ico()
+        self.assertEqual(struct.unpack("<HHH", ico[:6]), (0, 1, 3))
+        dot = brand.render(32, (232, 99, 78))
+        self.assertNotEqual(dot[25 * 32 + 25], px[25 * 32 + 25], "the tray status dot is drawn")
+        for name in ("favicon.ico", "icon-32.png", "icon-192.png", "icon.svg"):
+            self.assertTrue((service.UI_DIR / name).is_file(), name)
+        html = (service.UI_DIR / "index.html").read_text("utf-8")
+        self.assertIn("/ui/favicon.ico", html)
+        self.assertIn("/ui/icon-192.png", html)
+
+
 class OpenWindowTests(unittest.TestCase):
     def test_tray_hides_the_window_until_there_is_one(self) -> None:
         from arc_agent.assistant import app as app_mod

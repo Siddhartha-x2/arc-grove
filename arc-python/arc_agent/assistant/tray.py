@@ -34,10 +34,10 @@ TPM_RETURNCMD, TPM_RIGHTBUTTON = 0x100, 0x2
 MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MOD_NOREPEAT = 0x1, 0x2, 0x4, 0x8, 0x4000
 HOTKEY_ID = 1
 
-COLORS = {  # state -> (R, G, B)
-    "idle": (128, 128, 128), "wake": (40, 110, 220), "active": (0, 150, 136), "recording": (220, 40, 40),
-    "processing": (240, 160, 0), "speaking": (60, 170, 60), "muted": (70, 70, 70), "error": (150, 50, 160),
-    "offline": (180, 180, 180),
+COLORS = {  # state -> status dot on the ARC mark (None = the plain mark)
+    "idle": None, "wake": (92, 200, 178), "active": (92, 200, 178), "recording": (232, 99, 78),
+    "processing": (231, 183, 90), "speaking": (242, 201, 160), "muted": (110, 103, 95), "error": (232, 99, 78),
+    "offline": (110, 103, 95),
 }
 
 
@@ -128,18 +128,19 @@ def parse_hotkey(text: str) -> tuple[int, int]:
     return mods, vk
 
 
-def _make_icon(rgb: tuple[int, int, int]) -> int:
-    size = 16
+def _make_icon(dot: tuple[int, int, int] | None) -> int:
+    """The ARC mark (copper planet and ring) at the system's small-icon size, with an optional status dot."""
+    from ..brand import render
+
+    size = max(16, min(64, user32.GetSystemMetrics(49) or 16))  # SM_CXSMICON follows the display scale
     bmi = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), size, -size, 1, 32, 0, 0, 0, 0, 0, 0)
     bits = ctypes.c_void_p()
     color = gdi32.CreateDIBSection(None, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
     px = (ctypes.c_uint32 * (size * size)).from_address(bits.value)
-    r, g, b = rgb
-    for y in range(size):
-        for x in range(size):
-            d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
-            px[y * size + x] = (0xFF << 24 | r << 16 | g << 8 | b) if d <= 7 else 0
-    mask = gdi32.CreateBitmap(size, size, 1, 1, (ctypes.c_byte * (size * size // 8))())
+    for i, (r, g, b, a) in enumerate(render(size, dot, ss=3)):
+        # premultiplied BGRA for a smooth alpha edge
+        px[i] = (a << 24) | ((r * a // 255) << 16) | ((g * a // 255) << 8) | (b * a // 255)
+    mask = gdi32.CreateBitmap(size, size, 1, 1, (ctypes.c_byte * (((size + 15) // 16) * 2 * size))())  # rows are WORD-aligned
     info = ICONINFO(True, 0, 0, mask, color)
     icon = user32.CreateIconIndirect(ctypes.byref(info))
     gdi32.DeleteObject(mask)
@@ -196,7 +197,7 @@ class Tray:
 
     def _icon(self, state: str) -> int:
         if state not in self._icons:
-            self._icons[state] = _make_icon(COLORS.get(state, COLORS["idle"]))
+            self._icons[state] = _make_icon(COLORS.get(state))
         return self._icons[state]
 
     def _balloon(self, title: str, text: str) -> None:

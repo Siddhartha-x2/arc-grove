@@ -169,6 +169,19 @@ function useArcState(onLocked: (text: string) => void) {
     [call, refresh, toast],
   );
 
+  const saveName = useCallback(
+    async (name: string) => {
+      try {
+        await call("POST", "/v1/settings", { display_name: name.trim().slice(0, 40) });
+        toast(name.trim() ? `Hi, ${name.trim()}.` : "Name cleared.", "ok");
+        void refresh();
+      } catch (e) {
+        toast((e as Error).message, "bad");
+      }
+    },
+    [call, refresh, toast],
+  );
+
   const stopSpeaking = useCallback(() => void call("POST", "/v1/voice/stop", {}).catch(() => {}), [call]);
 
   const stopTalk = useCallback(
@@ -289,7 +302,7 @@ function useArcState(onLocked: (text: string) => void) {
     accent, setAccent: (a: Accent) => (setAccentState(a), write("accent", a)),
     size, setSize: (n: number) => (setSizeState(n), write("size", n)),
     speak, setSpeak: (v: boolean) => (setSpeakState(v), write("speak", v)),
-    refresh, send, decide, undo, forget, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
+    refresh, send, decide, undo, forget, saveName, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
   };
 }
 

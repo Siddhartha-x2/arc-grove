@@ -55,7 +55,7 @@ WAKE_PROMPT = "Voice commands for an assistant named Arc."
 # redesign; the backend it used (one-time sign-in, window sessions, /v1/events, /v1/overview, /v1/skills) stays.
 UI_DIR = Path(__file__).with_name("ui")
 UI_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-            ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png"}
+            ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".ico": "image/x-icon"}
 UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; "
           "media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
