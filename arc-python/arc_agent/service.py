@@ -317,29 +317,37 @@ class ArcService:
         day, minute = zoned(self.now(), prefs.time_zone)
         out: dict[str, Any] = {"name": prefs.display_name, "date": day, "minute": minute, "time_zone": prefs.time_zone,
                                "day_start": prefs.day_start, "day_end": prefs.day_end,
-                               "next": None, "due": [], "blocks": [], "pending": len(self.approvals.pending())}
+                               "next": None, "due": [], "later": [], "blocks": [], "pending": len(self.approvals.pending()),
+                               "sources": {"tasks": "not-connected", "schedule": "not-connected"}}
         grove = self.connectors.get("grove")
         if grove is None:
             return out
         try:
-            blocks = grove.schedule(day).blocks  # type: ignore[attr-defined]
+            blocks = sorted(grove.schedule(day).blocks, key=lambda b: (b.start, b.end))  # type: ignore[attr-defined]
+            out["sources"]["schedule"] = "ready"
             out["blocks"] = [{"title": b.title, "start": b.start, "end": b.end, "task": bool(b.task_id)} for b in blocks][:24]
             upcoming = [b for b in blocks if b.end > minute]
             if upcoming:
                 b = upcoming[0]
                 out["next"] = {"kind": "block", "title": b.title, "start": b.start, "end": b.end}
         except Exception:
-            pass
+            out["sources"]["schedule"] = "unavailable"
         try:
             tasks = [t for t in grove.list_tasks().tasks if not t.done]  # type: ignore[attr-defined]
             rank = {"high": 0, "medium": 1, "low": 2}
-            tasks.sort(key=lambda t: (t.due, rank.get(t.priority, 3)))
-            out["due"] = [{"title": t.title, "due": t.due, "priority": t.priority, "overdue": t.due < day} for t in tasks if t.due <= day][:4]
+            tasks.sort(key=lambda t: (t.due or "9999-12-31", rank.get(t.priority, 3)))
+            out["sources"]["tasks"] = "ready"
+
+            def row(t: Any) -> dict[str, Any]:
+                return {"title": t.title, "due": t.due, "priority": t.priority, "overdue": bool(t.due) and t.due < day,
+                        "subject": str(getattr(t, "subject", "") or "")[:40]}
+            out["due"] = [row(t) for t in tasks if t.due and t.due <= day][:10]
+            out["later"] = [row(t) for t in tasks if not t.due or t.due > day][:5]
             if out["next"] is None and tasks:
                 t = tasks[0]
                 out["next"] = {"kind": "task", "title": t.title, "due": t.due, "priority": t.priority}
         except Exception:
-            pass
+            out["sources"]["tasks"] = "unavailable"
         return out
 
     def status(self) -> dict[str, Any]:

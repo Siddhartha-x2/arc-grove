@@ -45,46 +45,40 @@ Built from the owner's design concept: **Noir · Instrument Serif + Manrope**. T
 running ARC never needs npm. Open it from the tray (**Open ARC window**, or a left-click on the icon), or with
 `python -m arc_agent.cli window`.
 
-- **Top bar:**
-  - ARC, and the local model ("Qwen3.5 9B · on this PC").
-  - **Aa** buttons for three text sizes.
-  - Three accent swatches: **Dawn** (copper, default), **Amber** and **Ember**. The planet, buttons and lines all
-    follow the swatch.
-  - Your initial.
-- **Rail:** Home, Memory, Connections, Activity.
-- **Home:**
-  - "Good evening, *name*." with live date and time, and status chips: Grove, LM Studio, Mic (hollow = closed,
-    pulsing = listening), Calendar.
-  - **The planet:** a copper sphere with a tilted ring, an orbit with four moons, stars, and a voice wave. The
-    ring glows with your voice while listening, the moons speed up while ARC thinks or works, and the planet
-    pulses while it speaks. Tap or hold it to talk.
-  - **Phase line:** *Ready* / *Listening* / *Thinking* / *Working* / *Speaking*, with a diamond that moves along it.
-  - **Brief card:** before you say anything, it's a brief written from real data only, for example "Evening brief:
-    2 Grove tasks left today and Lab session at 21:37. Calendar isn't connected…", with action chips. After you
-    ask, it shows ARC's reply, approval cards (**Approve** / **Reject**, and whether voice is allowed) and
-    **Undo**. "Earlier" shows the rest of the conversation.
-- **Right column:**
-  - **Up next:** Clock blocks still ahead, then tasks due today with no time, each with **Move**, which pre-fills
-    the request.
-  - **Memory:** a constellation of what ARC remembers (hover a star to read it), and **Wants to remember** with
-    **Save** / **Skip** for a waiting memory proposal.
-  - **Activity:** approved changes, refusals, reported failures and notifications, from the new read-only
-    `/v1/activity`. It never shows your words.
-- **Composer:** a mic button (tap to start and again to send, or hold and release; Space works too), a live level
-  meter, the message box, and **Reset** for a new conversation. `/` focuses the box and Esc stops speaking.
-- **Pages:** Memory (grouped by kind, with Forget), Connections (states, plus the command line to connect each
-  one), Activity (the full list).
-- **Phone width:** the layout stacks, the rail becomes a bottom bar, there's no sideways scroll, and Move and
-  Forget stay visible on touch.
-
-**Refinements (2026-11-05, owner feedback on a 2000 px laptop screen):**
-- **Fits large screens:** type and spacing scale with the screen, and the right column fills the hero's height.
-- **The ARC mark:** a copper planet with a crossing ring, drawn by `arc_agent/brand.py`. It is the window,
-  taskbar and title-bar icon (ICO/PNG/SVG) and the tray icon, at the system's icon size, with a coloured status
-  dot.
-- **Profile menu (avatar):** set your name, toggle spoken replies, see the shortcuts.
-- **Empty states:** prompts instead of blanks.
-- **Other polish:** round memory stars, a calm mic chip, and an active marker on the rail.
+**Workspace redesign (2026-11-05, owner feedback: "looks like a demo dashboard", sized for a 2560×1600 laptop
+at 150%):** the window is now a working dashboard rather than a showcase. It opens maximized.
+- **Sidebar:** the ARC mark, **Today / Memory / Connections / Activity** (with the approval count and the number
+  of memories), a **System** list (local model, Grove, Calendar, microphone, each with a state dot) and your
+  profile at the bottom. The profile menu holds your name, the accent (Dawn, Amber or Ember), the text size,
+  spoken replies and the shortcuts.
+- **Today:**
+  - **Header:** "Good evening, *name*.", the live date and time, and ARC's presence: the mark with a ring that
+    breathes while ARC listens, thinks, works or speaks.
+  - **Four tiles from real data:** Due today (with the number that are high priority), Overdue, what's on your
+    Clock now or next, and Needs your approval. Each tile jumps to its panel. With no Grove they show "—",
+    never a guess.
+  - **Assistant:** a proper conversation thread. ARC opens with a note written from real data only (tasks due,
+    overdue, the Clock, and one thing to start with) and suggested asks. Your messages sit on the right, ARC's on
+    the left, and proposals appear inline with **Approve** / **Reject** and then **Undo**. The composer at the bottom
+    has the mic (tap, or hold and release; Space works too), a growing text box (Enter sends, Shift+Enter adds a
+    line) and **Stop** while ARC speaks.
+  - **Right column:**
+    - **Needs your approval**, shown only when something is waiting.
+    - **Today's schedule**, a timeline strip of your Clock with a now marker, then the blocks. **Now** shows on the
+      current one, and finished ones are dimmed.
+    - **Tasks**: due and overdue, then **Coming up**, with priority badges and the subject. The tick button asks to
+      complete the task, and the arrow pre-fills a move. Both still go through approval.
+    - **Reminders**, from `/v1/proactive` (read-only), with **Cancel**, which pre-fills the request.
+    - **Memory**: the latest four memories.
+    - **Recent activity**.
+- **Pages:**
+  - **Memory:** search, cards grouped by kind, and a two-step **Forget**.
+  - **Connections:** each service with what it can do, a state badge, and the command to connect it.
+  - **Activity:** grouped by day.
+- **Gone:** the large planet canvas, the phase line, the memory constellation and the top-bar controls. The
+  overview endpoint now also reports `sources` (ready / unavailable / not-connected), `later` tasks and each
+  task's subject, so the window can say a source failed instead of showing an empty list.
+- **Phone width:** one column, a bottom navigation bar, and no sideways scroll.
 
 **Security is unchanged:**
 - **Sign-in:** a one-time code from the tray. The window session is kept in memory only.

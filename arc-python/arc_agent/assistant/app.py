@@ -234,7 +234,7 @@ class Assistant:
         url = f"{r['url']}#code={r['code']}"
         browser = browser_for_app_window()
         if browser:
-            subprocess.Popen([browser, f"--app={url}", "--window-size=1180,820"], shell=False, close_fds=True)
+            subprocess.Popen([browser, f"--app={url}", "--start-maximized"], shell=False, close_fds=True)
         else:
             os.startfile(url)  # type: ignore[attr-defined]  # default browser
 

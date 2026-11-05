@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type Memory, type Overview, type Proposal, type Reply, type Status } from "./api";
+import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type Memory, type Overview, type Proposal, type Reminder, type Reply, type Status } from "./api";
 import { startRecording, type Recording } from "./voice";
 
 export type View = "home" | "memory" | "connections" | "activity";
@@ -31,6 +31,8 @@ function useArcState(onLocked: (text: string) => void) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [online, setOnline] = useState(true);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
@@ -86,6 +88,8 @@ function useArcState(onLocked: (text: string) => void) {
       setOverview(o);
       setMemories(m.records);
       setActivity(a.activity);
+      setLoaded(true);
+      call<{ reminders: Reminder[] }>("GET", "/v1/proactive").then((r) => setReminders(r.reminders || []), () => {});
     } catch {
       /* shown as offline */
     }
@@ -298,7 +302,7 @@ function useArcState(onLocked: (text: string) => void) {
   const pending = status?.pending ?? [];
 
   return {
-    view, setView, status, overview, memories, activity, online, turns, decisions, busy, phase, level, toasts, toast, pending,
+    view, setView, status, overview, memories, activity, reminders, loaded, online, turns, decisions, busy, phase, level, toasts, toast, pending,
     accent, setAccent: (a: Accent) => (setAccentState(a), write("accent", a)),
     size, setSize: (n: number) => (setSizeState(n), write("size", n)),
     speak, setSpeak: (v: boolean) => (setSpeakState(v), write("speak", v)),

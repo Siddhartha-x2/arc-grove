@@ -60,9 +60,13 @@ Verified locally on `arc/claude-handoff`:
 
 The owner supplied a design concept (Noir · Instrument Serif + Manrope) and asked for it to be built. The window
 is back, rebuilt from that design. Details are in ARC_VOICE_ASSISTANT.md → "The ARC window".
-- **Built:** the planet (canvas, reacts to ARC's state and your voice), the phase line, a brief from real data,
-  approvals with Undo, Up next, the memory constellation with Save/Skip, Activity, the composer with a mic,
-  three accents and three text sizes, the Memory/Connections/Activity pages, and a phone layout.
+- **Built (first pass):** the planet canvas, the phase line, a brief from real data, approvals with Undo, Up next,
+  the memory constellation, Activity, the composer with a mic, three accents and text sizes, the pages, and a phone layout.
+- **Redesigned the same evening** after the owner said it looked like a demo. It is now a working dashboard:
+  a sidebar with system status, a Today view with four real-data tiles, a full conversation thread, and a right
+  column for schedule, tasks, reminders, memory and activity. It opens maximized. Codex had left an unfinished
+  rewrite of the same files; at the owner's choice it was set aside in `git stash` ("Codex unfinished ARC
+  window rewrite"), not merged.
 - **New read-only endpoint:** `/v1/activity`, which gives labels only, never request text.
 - **Bug found while checking it in the browser, and fixed:** a notification's own id overwrote the live event
   feed's numeric id, so `/v1/events` failed with a 500 after any reminder or briefing. That broke the tray's live

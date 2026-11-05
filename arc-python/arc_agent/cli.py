@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
             url = f"{out['url']}#code={out['code']}"
             browser = browser_for_app_window()
             if browser:
-                subprocess.Popen([browser, f"--app={url}", "--window-size=1440,900"], shell=False, close_fds=True)
+                subprocess.Popen([browser, f"--app={url}", "--start-maximized"], shell=False, close_fds=True)
             else:
                 os.startfile(url)  # type: ignore[attr-defined]
             out = {"reply": "Opened the ARC window."}

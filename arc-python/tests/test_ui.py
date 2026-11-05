@@ -197,9 +197,13 @@ class UiServiceTests(unittest.TestCase):
         self.assertEqual(o["blocks"], [{"title": "Synthetic all-day block", "start": 0, "end": 1440, "task": False}])
         self.assertLess(o["day_start"], o["day_end"])
         self.assertTrue(any(d["title"] == "Synthetic Java assignment" for d in o["due"]), "due/overdue tasks come from Grove")
+        self.assertEqual(o["sources"], {"tasks": "ready", "schedule": "ready"})
+        self.assertTrue(all(t["due"] > day or not t["due"] for t in o["later"]), "later holds only tasks after today")
+        self.assertEqual(req(self.port, "GET", "/v1/proactive", headers=self.ui(tok))[0], 200, "the window can list reminders")
         self.svc.disconnect_grove()
         o = json.loads(req(self.port, "GET", "/v1/overview", headers=self.ui(tok))[2])
-        self.assertEqual((o["next"], o["due"]), (None, []), "nothing is invented without Grove")
+        self.assertEqual((o["next"], o["due"], o["later"]), (None, [], []), "nothing is invented without Grove")
+        self.assertEqual(o["sources"], {"tasks": "not-connected", "schedule": "not-connected"})
         skills = json.loads(req(self.port, "GET", "/v1/skills", headers=self.ui(tok))[2])["skills"]
         names = {s["name"] for s in skills}
         self.assertIn("grove.reschedule_task", names)

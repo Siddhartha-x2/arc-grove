@@ -22,13 +22,18 @@ export type Overview = {
   date: string;
   time_zone: string;
   next: null | { kind: "block"; title: string; start: number; end: number } | { kind: "task"; title: string; due: string; priority: string };
-  due: { title: string; due: string; priority: string; overdue: boolean }[];
+  due: TaskRow[];
+  later?: TaskRow[];
+  sources?: { tasks: SourceState; schedule: SourceState };
   blocks: { title: string; start: number; end: number; task: boolean }[];
   day_start: number;
   day_end: number;
   minute: number;
   pending: number;
 };
+export type SourceState = "ready" | "unavailable" | "not-connected";
+export type TaskRow = { title: string; due: string; priority: string; overdue: boolean; subject?: string };
+export type Reminder = { id: string; text: string; at: string; kind?: string };
 export type Memory = { id: string; kind: string; text: string; share: boolean; updated_at: string };
 export type Skill = { name: string; description: string; connector: string; effect: string };
 export type Prefs = {
