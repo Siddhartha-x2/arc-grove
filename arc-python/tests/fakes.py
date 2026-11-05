@@ -257,6 +257,22 @@ def fixture_router(request: str) -> dict[str, str]:
         time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
     if re.search(r"plan (for )?today|what do i have today|brief me|my day", t):
         return {"tool": "briefing.today"}
+    # P8 intents
+    if re.match(r"^(actually|no,|correction)", t):
+        return {"tool": "memory.correct"}
+    if t.startswith("forget "):
+        return {"tool": "memory.forget"}
+    if re.search(r"falling behind|behind on", t):
+        return {"tool": "review.behind"}
+    if re.search(r"active projects|my projects", t):
+        return {"tool": "review.projects"}
+    if re.search(r"what changed|since (our|my) last", t):
+        return {"tool": "review.changes"}
+    if re.search(r"what should i (work on|do|prioriti)|best way to finish|prioriti[sz]e|what next", t):
+        m = re.search(r"(\d+) minutes", t)
+        return {"tool": "plan.next", "minutes": m[1] if m else ""}
+    if re.match(r"^(i want to|help me (learn|improve|get better)|i'd like to (learn|get better))", t):
+        return {"tool": "plan.goal"}
     if re.search(r"github|commits|coding project progress", t):
         m = re.search(r"[\w.-]+/[\w.-]+", request)
         return {"tool": "github.recent_activity", "target": m[0] if m else ""}

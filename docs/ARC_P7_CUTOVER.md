@@ -1,7 +1,8 @@
 # ARC P7: cutover to Python ARC — readiness, runbook, rollback
 
-**Status (2026-11-05):** P7 *preparation* is done and tested locally. The *cutover* itself is not done: each
-step marked **(approval)** below needs the owner's explicit go-ahead. Node ARC (`arc/`) is kept, unchanged, as
+**Status (2026-11-05):** P7 *preparation* is complete and tested locally. That covers instance safety, the
+data move, the migration with provenance, cutover preflight, verify and a proven rollback runtime. The
+*cutover* itself is not done: each step marked **(approval)** below needs the owner's explicit go-ahead. Node ARC (`arc/`) is kept, unchanged, as
 the rollback runtime. ARC has no window: the owner removed the window design, and nothing here needs one.
 
 ## 1. What P7 preparation added
@@ -50,14 +51,42 @@ The move went like this:
 to start (exit code 4). This stops it from quietly creating a second, empty ARC. `doctor` reports it as a
 problem.
 
+**Why not `%LOCALAPPDATA%\ARC\python`?** The owner's preferred location was checked again on 2026-11-05. With
+the Microsoft Store Python, that is exactly the folder Windows redirects into the package, which is the problem
+§2 fixed. `%USERPROFILE%\ARC` stays the default for as long as ARC runs on the Store Python.
+`%LOCALAPPDATA%\ARC\python` becomes safe once ARC runs on a non-Store Python, which needs approval because it
+installs a runtime. The move is repeatable with `arc_agent.relocate`.
+
+## 2a. P7 tools (all tested with synthetic data; none of them switches anything over)
+
+| Command | What it does | Writes |
+|---|---|---|
+| `python -m arc_agent.relocate --from OLD --to NEW` | Data-folder move. It inventories the folder (names, sizes, SHA-256 only), refuses if ARC is running on either folder or the target holds a different or newer ARC, and reports "already done" when it was. | Dry run: nothing. With `--yes`: stages the copy, verifies every hash, renames it into place, and writes `relocation.json`. The source is never touched. |
+| `python -m arc_agent.migrate dry-run FILE --identity node-arc:owner` | Node ARC `memory.json` (or Grove export) migration preview: what would be imported or skipped, and why. | Nothing. It works on a temporary copy of memory. |
+| `python -m arc_agent.migrate apply FILE --identity node-arc:owner --yes` | Imports in one transaction. It keeps original timestamps and the source record's id, kind and reference, and skips anything already migrated, even if edited. | A verified backup in `backups/`, then the records. ARC must be stopped. |
+| `python -m arc_agent.migrate rollback BATCH --yes` / `batches` | Removes a batch's records except ones you changed since. | A backup first. |
+| `python -m arc_agent.cutover preflight [--backup]` | Runs `doctor`, checks for one active agent, takes or finds a verified memory backup, dry-runs the Node memory migration, and checks the rollback runtime. Ends by printing the final approval gate. | Only the optional backup. |
+| `python -m arc_agent.cutover verify` | Post-cutover check: ARC answers, round-trips `/echo`, nothing is pending unseen, Node is stopped and memory is intact. | Nothing. |
+| `python -m arc_agent.cutover rollback-check` | Starts Node ARC from this checkout in a throwaway folder on a free port, checks it answers, then stops it. | Only a temporary folder. |
+| `python -m arc_agent.cutover rollback-plan` | Prints the rollback steps. | Nothing. |
+
+Verified on the owner's PC (2026-11-05):
+- `cutover preflight` passed. It found no Node ARC memory to migrate and one active agent.
+- `cutover rollback-check` passed: Node ARC started and answered on a throwaway port.
+
 ## 3. Cutover runbook
 
-Run `python -m arc_agent.cli doctor` before and after each step. It must end with "Ready: 0 problem(s)".
+Run `python -m arc_agent.cli doctor` before and after each step. It must end with "Ready: 0 problem(s)". Start
+with `python -m arc_agent.cutover preflight --backup` and finish with `python -m arc_agent.cutover verify`.
 
 1. **Data location.** Done (§2).
-2. **Memory (P6, approval).** There is no Node ARC memory on this PC. The only possible source is legacy memory in
-   production Grove: the owner exports it from Grove → Settings → Connect ARC → Export. Then run a dry run with
-   `migration.plan_migration`, have the owner review it, apply it, and verify. Rollback removes the batch.
+2. **Memory (P6, approval).** There is no Node ARC memory on this PC; `cutover preflight` confirms it. If there
+   ever is some, or the owner downloads the legacy Grove export (Grove → Settings → Connect ARC → Export):
+   1. Run `python -m arc_agent.migrate dry-run <file>` and have the owner review the output.
+   2. Stop ARC.
+   3. Run `migrate apply <file> --identity … --yes`.
+   4. Verify with `cli memory`.
+   5. If needed, `migrate rollback <batch> --yes` undoes it.
 3. **Grove key (owner action).** Issue a key in Grove → Settings → Connect ARC, then run
    `python -m arc_agent.cli connect-grove <grove-url>` and paste the key on stdin. Only one agent should hold a
    Grove key at a time: if Node ARC has one, revoke it in the same Settings page.
@@ -93,7 +122,7 @@ Memory added in Python after cutover doesn't flow back to Node automatically. If
 | "Another ARC is already using …" (exit code 3) | Run `doctor` to see the pid holding the folder. Quit that ARC (tray) or end that process, then start again. |
 | "Port 43191 is already in use" | Something else holds the port. `doctor` shows it. Never stop 43177 (companion) or LM Studio. |
 | Memory file damaged | ARC sets it aside as `memory.sqlite3.damaged-<time>` and opens a clean store. Records can be recovered from the set-aside copy by hand. |
-| LM Studio off | Status, memory, tasks and echo still work. Chat and routing say the model is unavailable. |
+| LM Studio off | Read-only questions are still answered without the model, and say so: tasks, schedule, briefing, what to work on, what's behind, projects, changes and memory. Changes and open-ended chat say the model is unavailable, and nothing is proposed. |
 | Grove offline or key revoked | `doctor` and status show it, and everything else keeps working. Reconnect with a new key. |
 
 ## 6. Owner's real-device voice acceptance checklist

@@ -10,7 +10,9 @@ record moves:
 * dry run first: plan_migration() writes nothing;
 * atomic apply: all records of a batch are inserted in one transaction, and
   the same source content can't be applied twice;
-* rollback: removes that batch's records unless edited since;
+* provenance: original timestamps and the source record id/kind/reference are kept
+  (`origin`), and a source record already migrated is skipped even if edited;
+* rollback: removes that batch's records unless edited or corrected since;
 * the source is never modified or deleted.
 """
 
@@ -67,7 +69,16 @@ def plan_migration(raw: str, source_identity: str, store: MemoryStore) -> Migrat
         raise ValueError("Memory file has an invalid or oversized record list.")
     canonical = json.dumps(sorted((str(r.get("kind")), str(r.get("text"))) for r in records if isinstance(r, dict)))
     plan = MigrationPlan(str(uuid.uuid4()), fmt, source_identity, store.profile_id, hashlib.sha256(canonical.encode()).hexdigest())
-    seen = {_norm(r.text) for r in store.list()}
+    current = store.list(include_superseded=True)
+    seen = {_norm(r.text) for r in current if r.current}
+    migrated = set()
+    for r in current:
+        try:
+            o = json.loads(r.origin) if r.origin else {}
+        except ValueError:
+            o = {}
+        if isinstance(o, dict) and o.get("id"):
+            migrated.add((o.get("format"), o.get("id")))
     for r in records:
         text = r.get("text") if isinstance(r, dict) else None
         if not isinstance(text, str) or not text.strip() or len(text) > 240 or any(ord(c) < 32 and c not in "\t\n\r" for c in text):
@@ -83,13 +94,22 @@ def plan_migration(raw: str, source_identity: str, store: MemoryStore) -> Migrat
         if not kind:
             plan.skipped.append({"text": text, "reason": f"unknown kind {str(r.get('kind'))[:20]}"})
             continue
+        source_id = str(r.get("id", ""))[:80]
+        if source_id and (fmt, source_id) in migrated:
+            plan.skipped.append({"text": text, "reason": "already migrated (same source record)"})
+            continue
         if _norm(text) in seen:
             plan.skipped.append({"text": text, "reason": "already in ARC memory or repeated"})
             continue
         seen.add(_norm(text))
         # Grove saved records are private unless shared; Node ARC stores share explicitly.
         share = r.get("share") is True if fmt == "grove-export" else r.get("share") is not False
-        plan.items.append({"kind": kind, "text": text.strip(), "share": share, "source_id": str(r.get("id", ""))[:80]})
+        src = r.get("source") if isinstance(r.get("source"), dict) else {}
+        origin = {"format": fmt, "identity": source_identity[:60], "id": source_id,
+                  "source": str(src.get("kind", ""))[:20], "ref": str(src.get("reference", ""))[:80], "kind": str(r.get("kind"))[:20]}
+        plan.items.append({"kind": kind, "text": text.strip(), "share": share, "source_id": source_id,
+                           "created_at": r.get("createdAt") or r.get("created_at"), "updated_at": r.get("updatedAt") or r.get("updated_at"),
+                           "origin": json.dumps(origin, separators=(",", ":"))[:400]})
     return plan
 
 
@@ -120,7 +140,11 @@ def apply_migration(plan: MigrationPlan, store: MemoryStore, ledger: MigrationLe
         raise ValueError(f"{plan.source_identity} is already mapped to another ARC profile.")
     if any(b["fingerprint"] == plan.fingerprint and b["status"] == "applied" for b in data["batches"].values()):
         raise ValueError("This exact source was already migrated. Roll it back first to re-apply.")
-    ids = store.add_many([(i["kind"], i["text"], i["share"]) for i in plan.items], "migration", f"migration:{plan.batch_id}")
+    ids = store.add_many(
+        [(i["kind"], i["text"], i["share"], {"created_at": i.get("created_at"), "updated_at": i.get("updated_at"), "origin": i.get("origin", "")}) for i in plan.items],
+        "migration", f"migration:{plan.batch_id}",
+    )
+    stamps = {rid: store.get(rid).updated_at for rid in ids}  # type: ignore[union-attr]
     data["identities"][plan.source_identity] = store.profile_id
     data["batches"][plan.batch_id] = {
         "source_format": plan.source_format,
@@ -128,6 +152,7 @@ def apply_migration(plan: MigrationPlan, store: MemoryStore, ledger: MigrationLe
         "target_profile": store.profile_id,
         "fingerprint": plan.fingerprint,
         "created_ids": ids,
+        "created_stamps": stamps,
         "at": datetime.now(timezone.utc).isoformat(),
         "status": "applied",
     }
@@ -147,7 +172,8 @@ def rollback_migration(batch_id: str, store: MemoryStore, ledger: MigrationLedge
         r = store.get(rid)
         if not r:
             continue
-        if r.updated_at == r.created_at:
+        recorded = (batch.get("created_stamps") or {}).get(rid, r.created_at)
+        if r.updated_at == recorded and r.current:  # untouched since the migration: safe to remove
             store.remove(rid)
             removed += 1
         else:

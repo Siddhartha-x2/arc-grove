@@ -307,7 +307,12 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_i_model_unavailable(self) -> None:
         self.model.state = "offline"
-        self.assertIn("unavailable", self.say("plan my day").get("reply", "").lower())
+        out = self.say("plan my day")
+        self.assertTrue(out["reply"].startswith("My local model is offline, so I answered without it."), out["reply"])
+        self.assertIn("Synthetic Java assignment", out["reply"], "a read-only answer from Grove, not a guess")
+        self.assertNotIn("proposal", out, "no change is offered while the model is offline")
+        self.assertNotIn("confirm or reject", out["reply"].lower())
+        self.assertIn("unavailable", self.say("tell me a joke")["reply"].lower(), "anything else says the model is unavailable")
         self.assertIn("Echo: ok", self.say("/echo ok")["reply"])
         st = call(self.port, "GET", "/v1/status", self.svc.control_token)[1]
         self.assertEqual(st["model"]["state"], "offline")

@@ -23,7 +23,7 @@ class SessionStore:
             if session_id and session_id in self._sessions:
                 return session_id
             sid = str(uuid.uuid4())
-            self._sessions[sid] = {"turns": [], "updated": self.now()}
+            self._sessions[sid] = {"turns": [], "updated": self.now(), "topic": None}
             while len(self._sessions) > self.max_sessions:
                 self._sessions.popitem(last=False)
             return sid
@@ -40,3 +40,16 @@ class SessionStore:
             s["turns"] = (s["turns"] + [{"user": user[:200], "tool": tool or "", "reply": reply[:200]}])[-self.max_turns :]
             s["updated"] = self.now()
             self._sessions.move_to_end(session_id)
+
+    def set_topic(self, session_id: str, topic: dict[str, Any] | None) -> None:
+        """What the conversation is about (the last plan or review and its inputs), so a follow-up like
+        "what if I only have one hour?" can reuse it. Small, typed, in memory only."""
+        with self._lock:
+            s = self._sessions.get(session_id)
+            if s is not None:
+                s["topic"] = topic
+
+    def topic(self, session_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            s = self._sessions.get(session_id)
+            return dict(s["topic"]) if s and s.get("topic") else None

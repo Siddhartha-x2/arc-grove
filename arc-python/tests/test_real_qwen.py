@@ -142,6 +142,34 @@ class RealQwenTests(unittest.TestCase):
         self.assertEqual(r.get("tool"), "calendar.list_events")
         self.assertIn("Synthetic seminar", r["reply"])
 
+    # ---- P8: real Qwen routes the personal-intelligence requests ------------------------------------
+    def test_p8_plan_and_follow_up(self) -> None:
+        r = self.timed("plan.next", "ARC, what should I work on today?")
+        self.assertEqual(r.get("tool"), "plan.next", r.get("reply"))
+        self.assertTrue(r["data"]["steps"], r)
+        hour = self.agent.handle("What if I only have one hour?", r["session_id"])
+        self.assertEqual(hour.get("tool"), "plan.next")
+        self.assertEqual(hour["data"]["budget"], 60)
+        r = self.timed("plan.next (multi-step)", "Check my Grove tasks and suggest the best way to finish the important ones")
+        self.assertEqual(r.get("tool"), "plan.next", r.get("reply"))
+
+    def test_p8_goal_plan_is_a_labeled_suggestion(self) -> None:
+        r = self.timed("plan.goal", "I want to improve my backend development skills")
+        self.assertEqual(r.get("tool"), "plan.goal", r.get("reply"))
+        self.assertIn("my suggestion, not saved", r["reply"])
+        self.assertTrue(r["data"]["milestones"], r)
+        self.assertEqual(self.memory.list(), [], "nothing saved without approval")
+
+    def test_p8_reviews_and_corrections(self) -> None:
+        r = self.timed("review.behind", "What am I falling behind on?")
+        self.assertEqual(r.get("tool"), "review.behind", r.get("reply"))
+        r = self.timed("review.projects", "Summarize my active projects")
+        self.assertEqual(r.get("tool"), "review.projects", r.get("reply"))
+        self.memory.add("commitment", "My synthetic demo is on Friday")
+        r = self.timed("memory.correct", "Actually, my synthetic demo is on Monday, not Friday")
+        self.assertEqual(r.get("tool"), "memory.correct", r.get("reply"))
+        self.assertEqual(r["proposal"]["preview"]["before"], "My synthetic demo is on Friday")
+
     def test_timeout_is_reported(self) -> None:
         tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)
         with self.assertRaises(ModelError) as e:

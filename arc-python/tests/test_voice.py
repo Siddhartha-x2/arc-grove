@@ -160,10 +160,11 @@ class VoiceServiceTests(unittest.TestCase):
         s.idle()
         self.assertEqual(len(started), 1)
         self.assertIn("You: what should I work on today", lines)
-        self.assertTrue(any(line.startswith("ARC: Hello from the scripted model.") for line in lines), lines)
+        # "What should I work on today" now goes to the planner (P8); with no Grove it says so instead of guessing.
+        self.assertTrue(any(line.startswith("ARC: ") and "Grove tasks" in line for line in lines), lines)
         self.assertEqual(states[:4], ["recording", "transcribing", "thinking", "speaking"])
         self.assertEqual(s.state, "idle")
-        self.assertEqual(tts.spoken, ["Hello from the scripted model."])
+        self.assertEqual(tts.spoken, ["I can't see your Grove tasks (not connected), so I won't guess at deadlines."], "the reply is spoken once")
         files = [str(p) for p in self.dir.rglob("*")]
         self.assertFalse(any(f.lower().endswith((".wav", ".pcm", ".raw")) for f in files), files)
 

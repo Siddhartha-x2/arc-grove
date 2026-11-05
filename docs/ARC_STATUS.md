@@ -56,6 +56,76 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python P7 tooling + P8 personal intelligence (2026-11-05)
+
+**Stage reached:**
+- P7 preparation is complete.
+- P8 (personal intelligence) is implemented and tested.
+- P7b, the actual cutover, still waits on the owner's approval.
+
+Details: [ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md) §2a and [ARC_P8_INTELLIGENCE.md](ARC_P8_INTELLIGENCE.md). No UI
+was added.
+
+**P7 added:**
+- `relocate`: a verified, idempotent data move that never overwrites newer data.
+- `migrate apply/rollback`: takes a verified backup first, needs ARC stopped and `--yes`, keeps original
+  timestamps and source provenance, and never duplicates a record that was already migrated.
+- `migrate dry-run`: now truly writes nothing. Before, a read-only SQLite open could leave a `-shm` file.
+- `cutover preflight/verify/rollback-check/rollback-plan`.
+
+**Data location:** `%USERPROFILE%\ARC` stays the default. The owner preferred `%LOCALAPPDATA%\ARC\python`,
+but that is the exact folder Store Python redirects. The approved move to `%USERPROFILE%\ARC` is complete and
+verified, and was not repeated.
+
+**P8 added:**
+- **Memory:** schema v2 (provenance, superseding corrections, freshness, the `plan` kind; v1 upgrades in one
+  transaction).
+- **Context:** `context.py` builds a bounded, labeled context that treats app text as data.
+- **Follow-ups:** session-scoped and thread-local ("what if I only have one hour?", "why?", "save this plan").
+- **New tools:**
+  - `plan.next`: deterministic ranking with one Clock proposal.
+  - `plan.goal`: model milestones labeled as suggestions, with deterministic questions.
+  - `review.behind`, `review.projects`, `review.changes`.
+  - `memory.correct` and `memory.forget`.
+- **Honesty:** every reply carries a `basis`, `performed: true` is set only after a confirmed tool ran, and chat
+  claims of actions are removed and audited.
+- **Offline:** a read-only fallback when the model is off.
+- **Router:** the prompt now explains memory kinds. Real Qwen had filed a dated event as `plan`; it now files it
+  as `commitment`.
+
+VERIFIED 2026-11-05 (synthetic data; no real microphone, speaker or wake word):
+- **Python suite (`npm run test:arc:python`):** 181 run, 13 opt-in skipped, all pass.
+  - `test_p8.py` (24) and `test_p7.py` (20) are included.
+  - Four older expectations were updated for deliberate behavior changes:
+    - the confirm result now includes `performed`
+    - "plan my day" while the model is offline now gets the read-only answer
+    - the synthetic voice utterance "what should I work on today" now reaches the planner
+    - a raw-SQL test now names its columns for schema v2
+- **Real Qwen 3.5 9B:** `tests.test_real_qwen` 13/13, including the plan, the one-hour follow-up, the
+  multi-step request, the goal plan, both reviews and the correction.
+- **Cutover tools on the owner's PC:**
+  - `cutover preflight` passed: doctor clean, one active agent, no Node memory to migrate.
+  - `cutover rollback-check` passed: Node ARC started and answered in a throwaway folder.
+- **Live local Grove with real Qwen** (`tests.test_live_grove`, disposable `@grove.test` accounts, cleaned up):
+  - 2/2 tests, all 16 connector checks. They cover read, propose, approve, reject, Undo, priority, the Clock
+    (overlap refused), focus, stale-revision refusal, idempotent retry, scopes, rate limit, offline and the
+    voice scenario.
+  - Voice timings: transcribe 1.54 s, ARC 3.72 s, speak 0.76 s.
+- **Repo scripts, all pass:**
+  - `test:arc:connectors`, `test:arc:hardening`, `test:grove:connector-ops`, `test:arc:standalone`,
+    `test:arc:briefing`, `test:arc:google-calendar`, `test:arc:memory-import`, `test:arc:voice`,
+    `test:arc:scheduler`
+  - `test:local-ai`, `test:voice`, `test:briefing`, `test:startup`
+  - `npx tsc --noEmit` and `npm run build`
+  - No Grove app code changed.
+
+NOT done (approval or deferred):
+- The owner's running ARC still runs the pre-P8 code. Restarting it upgrades its memory file from schema v1 to v2
+  (0 records today; transactional, keeps every record). Replacing the running agent needs the owner's go-ahead.
+- Actual cutover, startup entry, real Node memory migration and the Grove key are approval items.
+- **DEFERRED, NOT VERIFIED:** real microphone, physical speaker playback, the hotkey in real applications, and
+  wake-word accuracy.
+
 ## Python P7a: stabilization and cutover preparation (2026-11-05)
 
 **Stage reached:** P1–P5 done. P6 has nothing to migrate from Node; the Grove legacy export waits for the owner.

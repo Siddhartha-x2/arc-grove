@@ -43,11 +43,14 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `voice_client.py` | the foreground push-to-talk console: `python -m arc_agent.voice_client` |
 | `voice/mic.py`, `voice/vad.py`, `voice/conversation.py` | live microphone (open only while listening), voice detection, hands-free conversation with opt-in "Hey Arc" |
 | `assistant/` | the Windows assistant: `python -m arc_agent.assistant` (tray, Ctrl+Alt+A, on-screen approvals); see `docs/ARC_VOICE_ASSISTANT.md` |
-| `migrate.py` | read-only memory migration dry run |
+| `migrate.py` | memory migration CLI: dry run (writes nothing), apply and rollback (backup first, `--yes`) |
 | `ui_support.py` | backend for ARC's window: one-time sign-in, window sessions and a live event feed. The first window design was removed on 2026-11-05 pending a redesign; a new build goes in `arc_agent/ui/` |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |
 | `instance.py` | one ARC per data folder (OS lock on `arc.lock`, released on crash) and an exclusive port bind |
 | `doctor.py` | read-only cutover readiness check (`cli doctor`); see `docs/ARC_P7_CUTOVER.md` |
+| `relocate.py`, `cutover.py` | verified data-folder move; cutover preflight, verify and rollback-check (P7) |
+| `context.py` | bounded, labeled model context: confirmed memory, conversation, retrieved data (P8) |
+| `planner.py` | grounded plans and reviews: what to work on, goal plans, behind, projects, what changed (P8); see `docs/ARC_P8_INTELLIGENCE.md` |
 
 Architecture, ownership table and the staged plan are in `../docs/ARC_PYTHON_MIGRATION.md`.

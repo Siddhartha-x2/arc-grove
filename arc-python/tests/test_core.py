@@ -91,7 +91,8 @@ class MemoryTests(Tmp):
             with self.assertRaises(MemoryStoreError):
                 s.add(kind, text)
         with self.assertRaises(sqlite3.IntegrityError):  # the database itself refuses unconfirmed records
-            s._db.execute("INSERT INTO memories VALUES ('x',?,'goal','t','pending',1,'user','r','a','a')", (self.profile,))
+            s._db.execute("INSERT INTO memories (id, profile_id, kind, text, status, share, source_kind, source_ref, created_at, updated_at) "
+                          "VALUES ('x',?,'goal','t','pending',1,'user','r','a','a')", (self.profile,))
         s.close()
 
     def test_relevant_uses_shared_records_only(self) -> None:
@@ -177,7 +178,7 @@ class ApprovalTests(Tmp):
         runs: list[int] = []
         q = ApprovalQueue(self.dir)
         p = q.propose("x", "Secret synthetic summary", {}, lambda: runs.append(1) or {"reply": "done"})
-        self.assertEqual(q.confirm(p.id), {"reply": "done"})
+        self.assertEqual(q.confirm(p.id), {"reply": "done", "performed": True})  # "performed" only after the tool ran
         self.assertTrue(q.confirm(p.id)["failed"])
         self.assertEqual(runs, [1])
         self.assertNotIn("Secret synthetic summary", (self.dir / "audit.jsonl").read_text())

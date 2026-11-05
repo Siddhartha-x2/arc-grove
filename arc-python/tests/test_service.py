@@ -137,7 +137,8 @@ class ProcessTests(unittest.TestCase):
         cli = lambda *a: subprocess.run([sys.executable, "-m", "arc_agent.cli", "--data-dir", tmp.name, *a], cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
         self.assertIn("Echo: from the cli", cli("/echo", "from", "the", "cli").stdout)
         # LM Studio is deliberately absent on this port: ARC degrades, not crashes.
-        self.assertIn("model is unavailable", cli("plan my day").stdout)
+        self.assertIn("model is offline, so I answered without it", cli("plan my day").stdout)  # read-only fallback (P8)
+        self.assertIn("model is unavailable", cli("tell me a joke").stdout)
         self.assertIn('"state": "offline"', cli("status").stdout)
         proc.terminate()
         proc.wait(10)

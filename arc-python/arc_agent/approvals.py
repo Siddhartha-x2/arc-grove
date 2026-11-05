@@ -71,7 +71,8 @@ class ApprovalQueue:
             self.audit("execute_failed", proposal=p.id, tool=p.tool, reason=getattr(e, "code", "error"))
             return {"reply": str(e) or "That change failed. Nothing was saved.", "failed": True}
         self.audit("executed", proposal=p.id, tool=p.tool)
-        return result
+        # "performed" is set only here, after the tool itself returned: a reply can never claim it otherwise.
+        return {**result, "performed": True} if isinstance(result, dict) else result
 
     def reject(self, proposal_id: str) -> dict[str, Any]:
         with self._lock:
