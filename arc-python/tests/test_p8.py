@@ -262,6 +262,31 @@ class RelocateAndCutoverTests(unittest.TestCase):
         self.assertEqual(v["round trip"]["status"], "ok")
         self.assertEqual(v["Python ARC answers"]["status"], "ok")
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows startup shortcuts")
+    def test_startup_entry_install_is_reversible_and_scoped(self) -> None:
+        folder = tmp(self) / "Startup"
+        self.assertIsNone(cutover.startup_status(folder))
+        state, st = cutover.startup_install(folder)
+        self.assertEqual(state, "installed")
+        self.assertEqual(st["arguments"], "-m arc_agent.assistant")
+        self.assertTrue(st["target"].lower().endswith("pythonw.exe"))
+        self.assertTrue(st["working_directory"].endswith("arc-python"))
+        self.assertEqual(cutover.startup_install(folder)[0], "already-installed", "idempotent")
+        (folder / "Other app.lnk").write_bytes(b"not ours")
+        self.assertEqual(cutover.startup_remove(folder), "removed")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["Other app.lnk"], "only ARC's shortcut is removed")
+        self.assertEqual(cutover.startup_remove(folder), "not-installed")
+        # A foreign shortcut that happens to use ARC's name is never replaced or removed.
+        cutover._ps("$l=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ARC_LNK); $l.TargetPath=$env:ComSpec; $l.Arguments='/c echo hi'; $l.Save()",
+                    {"ARC_LNK": str(folder / cutover.SHORTCUT)})
+        with self.assertRaises(ValueError):
+            cutover.startup_install(folder)
+        with self.assertRaises(ValueError):
+            cutover.startup_remove(folder)
+        r = subprocess.run([sys.executable, "-m", "arc_agent.cutover", "startup", "install", "--startup-folder", str(tmp(self))],
+                           cwd=ROOT, capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT)})
+        self.assertEqual(r.returncode, 2, "changing startup needs --yes")
+
     @unittest.skipUnless(shutil.which("node"), "Node.js not installed")
     def test_rollback_runtime_starts_in_isolation(self) -> None:
         rows = cutover.rollback_check()

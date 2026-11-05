@@ -69,6 +69,7 @@ installs a runtime. The move is repeatable with `arc_agent.relocate`.
 | `python -m arc_agent.cutover verify` | Post-cutover check: ARC answers, round-trips `/echo`, nothing is pending unseen, Node is stopped and memory is intact. | Nothing. |
 | `python -m arc_agent.cutover rollback-check` | Starts Node ARC from this checkout in a throwaway folder on a free port, checks it answers, then stops it. | Only a temporary folder. |
 | `python -m arc_agent.cutover rollback-plan` | Prints the rollback steps. | Nothing. |
+| `python -m arc_agent.cutover startup [status \| install --yes \| remove --yes]` | The cutover step: one shortcut, `ARC Assistant.lnk`, in your Startup folder. It runs `pythonw -m arc_agent.assistant` from `arc-python\`, which starts the tray, which starts ARC. Install is idempotent. Remove deletes only ARC's own shortcut (checked by its arguments). Grove's "Grove Intelligent Startup" companion is never touched. | Only that one shortcut, and only with `--yes`. |
 
 Verified on the owner's PC (2026-11-05):
 - `cutover preflight` passed. It found no Node ARC memory to migrate and one active agent.
@@ -92,10 +93,17 @@ with `python -m arc_agent.cutover preflight --backup` and finish with `python -m
    Grove key at a time: if Node ARC has one, revoke it in the same Settings page.
 4. **One agent at a time.** Stop Node ARC if it's running (`doctor` warns if both run). Leave the companion
    (43177) and LM Studio alone.
-5. **Startup (approval: edits Windows startup).** If approved, the startup entry would run
-   `pythonw -m arc_agent.assistant` from `arc-python\`, plus `--data-dir` if option 1 is chosen. That starts the
-   tray, which starts the service. "Hey Arc" stays off unless the owner turns it on in the tray. Nothing has been
-   added to startup.
+5. **Startup (owner-approved 2026-11-05).** The owner runs this in their own terminal: Claude's session isn't
+   allowed to create startup entries.
+   ```
+   cd arc-python
+   python -m arc_agent.cutover preflight --backup
+   python -m arc_agent.cutover startup install --yes
+   python -m arc_agent.cutover startup status
+   ```
+   At sign-in, this starts the tray, which starts the service. "Hey Arc" stays off unless the owner turns it on
+   in the tray. If LM Studio or local Grove aren't up yet, ARC reports them as unavailable and keeps working.
+   Undo with `python -m arc_agent.cutover startup remove --yes`.
 6. **Burn-in.** A week of daily use with no fallback to Node. Then **(approval)**: freeze `arc/`, move
    `arc-python/` into the `arc-agent` repository (creating it needs approval), and only later delete `arc/`.
 

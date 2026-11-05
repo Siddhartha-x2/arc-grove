@@ -4,6 +4,7 @@
   python -m arc_agent.cutover verify
   python -m arc_agent.cutover rollback-check
   python -m arc_agent.cutover rollback-plan
+  python -m arc_agent.cutover startup [status | install --yes | remove --yes]   (owner-approved cutover step)
 
 preflight       readiness (`doctor`) + one active agent + a verified memory backup (`--backup` writes one into
                 the data folder's backups/) + a dry run of the Node ARC memory migration (counts only)
@@ -156,12 +157,86 @@ def rollback_check(timeout: float = 30.0) -> list[dict[str, str]]:
             _row("Node ARC answers", "ok" if answered else "fail", "status answered, then stopped; real data untouched" if answered else "no status answer")]
 
 
+# ---- Windows startup (the owner-approved cutover step) -----------------------------------------------
+SHORTCUT = "ARC Assistant.lnk"
+_PS_CREATE = r"""
+$ErrorActionPreference = 'Stop'
+$w = New-Object -ComObject WScript.Shell
+$l = $w.CreateShortcut($env:ARC_LNK)
+$l.TargetPath = $env:ARC_EXE
+$l.Arguments = '-m arc_agent.assistant'
+$l.WorkingDirectory = $env:ARC_CWD
+$l.Description = 'ARC personal assistant (tray, Ctrl+Alt+A). Remove with: python -m arc_agent.cutover startup remove --yes'
+$l.WindowStyle = 7
+$l.Save()
+"""
+_PS_READ = r"""
+$l = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ARC_LNK)
+Write-Output $l.TargetPath
+Write-Output $l.Arguments
+Write-Output $l.WorkingDirectory
+"""
+
+
+def startup_folder() -> Path:
+    return Path(os.environ.get("APPDATA", str(Path.home()))) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+
+
+def _pythonw() -> str:
+    exe = Path(sys.executable)
+    for cand in (exe.with_name("pythonw.exe"), Path(shutil.which("pythonw") or "")):
+        if cand.name and cand.is_file():
+            return str(cand)
+    raise ValueError("pythonw.exe was not found next to this Python.")
+
+
+def _ps(script: str, env: dict[str, str]) -> str:
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], env={**os.environ, **env},
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise ValueError(f"PowerShell failed: {r.stderr.strip()[:200]}")
+    return r.stdout
+
+
+def startup_status(folder: Path | None = None) -> dict[str, str] | None:
+    lnk = (folder or startup_folder()) / SHORTCUT
+    if not lnk.is_file():
+        return None
+    target, args, cwd = (_ps(_PS_READ, {"ARC_LNK": str(lnk)}).splitlines() + ["", "", ""])[:3]
+    return {"shortcut": str(lnk), "target": target, "arguments": args, "working_directory": cwd}
+
+
+def startup_install(folder: Path | None = None) -> tuple[str, dict[str, str]]:
+    """Add one shortcut that starts the ARC tray at sign-in. Idempotent; never touches other startup items."""
+    folder = folder or startup_folder()
+    want = {"target": _pythonw(), "arguments": "-m arc_agent.assistant", "working_directory": str(REPO / "arc-python")}
+    have = startup_status(folder)
+    if have and all(os.path.normcase(have[k]) == os.path.normcase(v) for k, v in want.items()):
+        return "already-installed", have
+    if have and "arc_agent.assistant" not in have["arguments"]:
+        raise ValueError(f"{have['shortcut']} exists and isn't ARC's. Nothing was changed.")
+    folder.mkdir(parents=True, exist_ok=True)
+    _ps(_PS_CREATE, {"ARC_LNK": str(folder / SHORTCUT), "ARC_EXE": want["target"], "ARC_CWD": want["working_directory"]})
+    return "installed", startup_status(folder) or {}
+
+
+def startup_remove(folder: Path | None = None) -> str:
+    have = startup_status(folder)
+    if not have:
+        return "not-installed"
+    if "arc_agent.assistant" not in have["arguments"]:
+        raise ValueError(f"{have['shortcut']} isn't ARC's shortcut. Nothing was removed.")
+    Path(have["shortcut"]).unlink()
+    return "removed"
+
+
 ROLLBACK = """Rollback to Node ARC (Python ARC's data is never changed by this):
 1. Stop Python ARC: tray menu -> Quit ARC, or `python -m arc_agent.cli shutdown`.
 2. Start Node ARC: `npm run arc:start` (port 43190, data in %LOCALAPPDATA%\\ARC). Voice: `npm run arc:voice`.
 3. Grove: issue a key for Node ARC in Grove -> Settings -> Connect ARC, run `node arc/cli.mjs connect-grove <grove-url>`
    (key on stdin), and revoke Python ARC's key there.
-4. If Windows startup was switched to Python ARC (owner-approved), switch it back the same way.
+4. Remove Python ARC from Windows startup: `python -m arc_agent.cutover startup remove --yes` (deletes only
+   "ARC Assistant.lnk"; Grove's startup companion is never touched).
 5. To return to Python ARC later, reverse 1–4; its data folder is as you left it."""
 
 
@@ -174,8 +249,11 @@ def _print(rows: list[dict[str, str]]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="arc-cutover", description="P7 cutover checks; they never switch anything over.")
-    ap.add_argument("cmd", choices=["preflight", "verify", "rollback-check", "rollback-plan"])
+    ap = argparse.ArgumentParser(prog="arc-cutover", description="P7 cutover checks (they never switch anything over), and the owner-approved startup entry.")
+    ap.add_argument("cmd", choices=["preflight", "verify", "rollback-check", "rollback-plan", "startup"])
+    ap.add_argument("action", nargs="?", choices=["status", "install", "remove"], default="status")
+    ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--startup-folder")
     ap.add_argument("--data-dir")
     ap.add_argument("--backup", action="store_true")
     ap.add_argument("--node-memory")
@@ -183,6 +261,25 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env(data_dir=a.data_dir)
     if a.cmd == "rollback-plan":
         print(ROLLBACK)
+        return 0
+    if a.cmd == "startup":
+        folder = Path(a.startup_folder) if a.startup_folder else None
+        try:
+            if a.action == "status":
+                st = startup_status(folder)
+                print(f"Python ARC starts at sign-in: {st['shortcut']} -> {st['target']} {st['arguments']}" if st else "Python ARC is not in Windows startup.")
+                return 0
+            if not a.yes:
+                print(f"startup {a.action} changes Windows startup. Repeat with --yes.", file=sys.stderr)
+                return 2
+            if a.action == "install":
+                state, st = startup_install(folder)
+                print(f"{'Already in' if state == 'already-installed' else 'Added to'} Windows startup: {st.get('shortcut')} -> {st.get('target')} {st.get('arguments')}")
+            else:
+                print({"removed": "Removed ARC from Windows startup.", "not-installed": "ARC was not in Windows startup."}[startup_remove(folder)])
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            print(f"startup {a.action} failed: {e}", file=sys.stderr)
+            return 1
         return 0
     rows = {"preflight": lambda: preflight(settings, a.backup, Path(a.node_memory) if a.node_memory else None),
             "verify": lambda: verify(settings), "rollback-check": rollback_check}[a.cmd]()

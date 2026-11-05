@@ -56,6 +56,23 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Python cutover: startup entry ready (2026-11-05, owner-approved)
+
+The owner approved the cutover. All the other runbook steps were already done:
+- data moved
+- no Node memory to migrate
+- Grove connected (local)
+- Node ARC stopped
+
+The last step adds Python ARC to Windows startup. `python -m arc_agent.cutover startup install --yes` adds one
+shortcut, `ARC Assistant.lnk`, and `startup remove --yes` takes it out again. Tested in a temporary folder: it
+installs, is idempotent, removes only ARC's own shortcut, never replaces a foreign shortcut with the same name,
+and needs `--yes`.
+
+Claude's session was blocked from creating the real startup entry (a safety rule against persistence), so the
+owner runs the command. Until it is run, Python ARC is not in Windows startup; check with
+`python -m arc_agent.cutover startup status`.
+
 ## Memory search by meaning (2026-11-05)
 
 ARC now finds memories by meaning as well as by words: "getting a car" finds "buy a new vehicle". It uses
