@@ -58,13 +58,38 @@ Edge, Brave or Chrome served by ARC on 127.0.0.1. It needs no Grove and no inter
 - **Approval cards:** what will change, before → after, with **Approve**, **Reject** and, once applied, **Undo**.
   Approving here counts as the visible confirmation deletions need. A change approved in the window also
   ends the spoken question about it.
-- **Talk:** hold the orb, the mic button or **Space**. **Esc** stops speaking, **Ctrl+K** focuses the box. Replies
-  can be spoken with ARC's Windows voice (toggle in the top bar).
+- **Talk:** tap the orb, the mic button or **Space** to start and tap again to send, or hold and release.
+  **Esc** stops speaking. Replies can be spoken with ARC's Windows voice (toggle in the top bar).
 - **Side panel:**
   - Today: Brief me, and changes waiting for you.
   - Connections: the model and each app's status.
   - Memory: browse and forget.
   - Settings: voice, speed, time zone, day hours, focus length, daily briefing.
+
+**Using it (UX, 2026-11-05):**
+- **Command palette:** **Ctrl+K** or **/**. Typed text goes to ARC on Enter, unless a command's name starts with
+  it; then that command runs. Groups: Actions (new chat, talk, review changes, stop speaking, spoken replies,
+  Ambient mode), Ask (the slash commands, "What should I focus on next?") and Go to (every view).
+- **Slash commands in the box:** `/today`, `/tasks`, `/schedule`, `/focus`, `/memory`, picked with arrows and Tab.
+- **Decision dock:** a change waiting for you sits above the message box. **Y** approves, **N** rejects.
+- **Undo bar:** after an approval, 8 seconds with a countdown ring. **U** undoes.
+- **Today on your Clock:** a timeline in the right rail with a "now" line. Clicking a block fills "Move my X to …".
+- **Time-aware first action:** Plan my day (morning), What's next? (afternoon), Wrap up my day (night).
+- **Message actions on hover:** copy; for your turns, edit and resend; for ARC's, say again and remember.
+- **New chat** in the header once a conversation starts.
+
+**Ambient mode:** after a few idle minutes (Settings → Ambient mode: never, 1, 2, 5, 10 or 30 min; default 2),
+the window becomes a desk display:
+- the orb inside a ring of your day (Clock blocks in gold, finished ones grey, a pink "now" dot)
+- a big clock and the date
+- what's now (with a progress bar and the time left) or next
+- ARC's last reply for 90 s
+- chips for waiting changes and due tasks
+
+Any key or click wakes it. The key is swallowed, so it can't approve anything; **Space** wakes straight into
+talking. It never starts while ARC is listening, thinking, working or speaking, while the palette is open, or
+while you have an unsent draft. It drifts slowly against burn-in, dims after 15 minutes and scales to short
+windows. Also in the palette as "Ambient mode". The setting is kept in the window's local storage only.
 
 **Security:**
 - **Sign-in:** the tray asks ARC for a one-time code (valid 60 s, single use) and opens `…/ui#code=…`. The page

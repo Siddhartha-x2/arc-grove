@@ -56,6 +56,35 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## ARC window UX and Ambient mode (2026-11-05)
+
+UX only, with the same black-and-gold look (commits `ca502c6`, `90568e1`):
+- command palette (Ctrl+K or /)
+- decision dock (Y/N)
+- undo bar (U, 8 s)
+- Today timeline in the rail
+- tap-or-hold talk
+- a time-aware first action
+- slash autocomplete
+- message actions
+- New chat
+- **Ambient mode:** an idle desk display with a day ring, a big clock, now/next and ARC's last reply.
+
+`/v1/overview` now also returns `blocks`, `day_start`, `day_end` and `minute`. Details are in
+[ARC_VOICE_ASSISTANT.md](ARC_VOICE_ASSISTANT.md#the-arc-window).
+
+VERIFIED 2026-11-05:
+- `npm run test:arc:python` (`python -m unittest`): 136 run, 13 opt-in skipped, all pass.
+- `tsc` and the Vite build pass.
+- In the built-in browser against a demo ARC with synthetic data:
+  - The palette, dock approval with Y, the undo bar with U, slash autocomplete and the Today timeline all work.
+  - Ambient mode starts on its own after the idle timeout, shows the current block with time left and what's
+    next, wakes on Y without passing the key on, and fits an 800×450 window.
+- Fixed during the check: the palette sent "ambient" to ARC instead of running the matching command.
+
+Not verified: the Ambient mode card in Settings in a live click-through (it is in the build), and Space-to-talk
+from Ambient mode with a real microphone.
+
 ## ARC window redesign (2026-11-05)
 
 The window was rebuilt in the owner's black-and-gold design: left nav, glass orb with a silk ribbon, status
