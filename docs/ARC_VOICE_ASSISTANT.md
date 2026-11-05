@@ -10,7 +10,9 @@ cd arc-python
 python -m arc_agent.assistant
 ```
 
-This starts the tray icon, the global shortcut, and the ARC service if it isn't already running. You start it
+This starts the tray icon, the global shortcut, and the ARC service if it isn't already running. On Windows 11 a new tray icon starts hidden behind the **^** next to the clock: to keep it
+visible, turn on **ARC** (python) under Settings → Personalization → Taskbar → Other system tray icons. At sign-in,
+if the taskbar isn't ready yet, ARC keeps trying to add its icon every 2 s for up to 2 minutes. You start it
 yourself: it never adds itself to Windows startup.
 
 - **Shortcut:** Ctrl+Alt+A (configurable). Press it to start a conversation, press again to end it, and press

@@ -26,6 +26,8 @@ WM_DESTROY, WM_CLOSE, WM_COMMAND, WM_HOTKEY, WM_APP = 0x0002, 0x0010, 0x0111, 0x
 WM_LBUTTONUP, WM_RBUTTONUP, WM_CONTEXTMENU = 0x0202, 0x0205, 0x007B
 WM_TRAY, WM_REFRESH, WM_RUN = WM_APP + 1, WM_APP + 2, WM_APP + 3
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
+WM_TIMER, ICON_TIMER = 0x0113, 7
+ICON_RETRY_MS, ICON_RETRIES = 2000, 60  # at sign-in the notification area may not be ready yet: keep trying for 2 minutes
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 0x1, 0x2, 0x4, 0x10
 MF_STRING, MF_SEPARATOR, MF_GRAYED, MF_CHECKED = 0x0, 0x800, 0x1, 0x8
 TPM_RETURNCMD, TPM_RIGHTBUTTON = 0x100, 0x2
@@ -93,6 +95,8 @@ if sys.platform == "win32":
     user32.DestroyWindow.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+    user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
     gdi32.CreateDIBSection.restype = wintypes.HBITMAP
     gdi32.CreateDIBSection.argtypes = [wintypes.HDC, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD]
     gdi32.CreateBitmap.restype = wintypes.HBITMAP
@@ -159,6 +163,8 @@ class Tray:
         self._actions: dict[int, Callable[[], None]] = {}
         self._proc = WNDPROC(self._wndproc)  # keep a reference for the lifetime of the window
         self._taskbar_created = 0
+        self.icon_added = False
+        self._icon_tries = 0
 
     # ---- thread-safe API ---------------------------------------------------
     def set_state(self, state: str, detail: str = "") -> None:
@@ -252,7 +258,12 @@ class Tray:
                     self._run(self._calls.get_nowait())
                 return 0
             if msg == self._taskbar_created and self._taskbar_created:
-                shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._nid(NIF_MESSAGE | NIF_ICON | NIF_TIP)))  # Explorer restarted
+                self._add_icon()  # Explorer (re)started: put the icon back
+                return 0
+            if msg == WM_TIMER and wparam == ICON_TIMER:
+                self._icon_tries += 1
+                if self._add_icon() or self._icon_tries >= ICON_RETRIES:
+                    user32.KillTimer(hwnd, ICON_TIMER)
                 return 0
             if msg == WM_CLOSE:
                 user32.DestroyWindow(hwnd)
@@ -267,6 +278,14 @@ class Tray:
             print(f"ARC tray error: {e}", file=sys.stderr)
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
+    def _add_icon(self) -> bool:
+        """Add the tray icon; True once Windows accepted it. Adding twice is harmless (it is then modified)."""
+        ok = bool(shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._nid(NIF_MESSAGE | NIF_ICON | NIF_TIP))))
+        if not ok:
+            ok = bool(shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(self._nid(NIF_MESSAGE | NIF_ICON | NIF_TIP))))
+        self.icon_added = ok
+        return ok
+
     def run(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("The ARC tray needs Windows.")
@@ -276,7 +295,9 @@ class Tray:
         user32.RegisterClassExW(ctypes.byref(wc))
         self.hwnd = user32.CreateWindowExW(0, cls, self.title, 0, 0, 0, 0, 0, None, None, hinst, None)
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
-        shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self._nid(NIF_MESSAGE | NIF_ICON | NIF_TIP)))
+        self._icon_tries = 0
+        if not self._add_icon():  # e.g. started at sign-in before the taskbar's notification area was ready
+            user32.SetTimer(self.hwnd, ICON_TIMER, ICON_RETRY_MS, None)
         if self.hotkey and self.on_hotkey:
             mods, vk = parse_hotkey(self.hotkey)
             self.hotkey_ok = bool(user32.RegisterHotKey(self.hwnd, HOTKEY_ID, mods | MOD_NOREPEAT, vk))
