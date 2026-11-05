@@ -93,13 +93,19 @@ def check(settings: Settings, listening: Callable[[int], bool] = _listening, lm_
         control = json.loads((data / "control.json").read_text("utf-8"))
     except (OSError, ValueError):
         control = None
-    status = None
+    status, alive = None, False
     if control and isinstance(control.get("port"), int):
-        status = _get(f"http://127.0.0.1:{control['port']}/v1/status", {"Authorization": f"Bearer {control.get('token', '')}"})
+        auth = {"Authorization": f"Bearer {control.get('token', '')}"}
+        # Status checks every connector, so an offline one (e.g. a stopped local Grove) can make it slow: wait longer,
+        # and use the instant health check to tell "slow" from "not answering".
+        status = _get(f"http://127.0.0.1:{control['port']}/v1/status", auth, timeout=20.0)
+        alive = status is not None or _get(f"http://127.0.0.1:{control['port']}/v1/health", auth, timeout=4.0) is not None
     if holder and status:
         add("ARC service", OK, f"running (pid {holder if holder > 0 else '?'}) on 127.0.0.1:{control['port']}")  # type: ignore[index]
     elif status:
         add("ARC service", WARN, f"answers on {control['port']} but holds no instance lock (an older ARC build: restart it)")  # type: ignore[index]
+    elif holder and alive:
+        add("ARC service", WARN, f"running (pid {holder}), but its status check timed out: a connector may be offline and slow to fail")
     elif holder:
         add("ARC service", FAIL, f"pid {holder} holds the data folder but doesn't answer. Stop that process, then start ARC again.")
     else:
