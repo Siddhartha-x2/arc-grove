@@ -34,6 +34,7 @@ from .llm import LMStudioProvider, ModelProvider
 from .memory import MemoryStore, MemoryStoreError
 from .preferences import PreferenceStore
 from .scheduler import Job, Scheduler
+from .proactive import ProactiveEngine, ProactiveStore, parse_hm
 from .secrets import SecretStore
 from .sessions import SessionStore
 from .ui_support import EventFeed, UiSessions
@@ -92,6 +93,7 @@ UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1
 VOICE_CONFIRMABLE = frozenset({
     "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
     "grove.schedule_block", "memory.remember", "desktop.open_app",
+    "reminder.create", "watch.create", "routine.run",  # reversible; bundles, cancels and deletes need the screen
 })
 
 
@@ -132,10 +134,15 @@ class ArcService:
         self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout, embedding_model=settings.embedding_model)
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
-        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now)
+        self.proactive = ProactiveStore(settings.data_dir)
+        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
+                           proactive=self.proactive)
         # Daily briefing at the time set in preferences (off by default). It only reads.
         self.scheduler = Scheduler(settings.data_dir, lambda: self.prefs.get().time_zone, now)
         self.scheduler.register(Job("briefing", lambda: self.prefs.get().briefing_time, self._scheduled_briefing))
+        # Reminders and watchers the user created and approved; checked once a minute. Nothing runs without them.
+        self.proactive_engine = ProactiveEngine(self.proactive, lambda: self.connectors.get("grove"), lambda: self.prefs.get().time_zone, now)
+        self.scheduler.add_periodic("proactive", self.proactive_engine.tick, 60.0)
         # Push-to-talk voice: local whisper.cpp in, Windows voices out. No listening here.
         self.stt: SpeechToText = stt or WhisperEngine()
         self.tts: TextToSpeech = tts or WindowsSpeech()
@@ -145,6 +152,7 @@ class ArcService:
         self.control_token = pysecrets.token_urlsafe(32)
         self.ui_sessions = UiSessions()
         self.events = EventFeed()
+        self.scheduler.on_notify = lambda n: self.events.publish("notification", **{k: n[k] for k in ("id", "kind", "text")})
         self._server: ThreadingHTTPServer | None = None
         self._lock = InstanceLock(settings.data_dir)
         self._thread: threading.Thread | None = None
@@ -471,12 +479,25 @@ class ArcService:
                         return self._send(200, service.stop_speaking())
                     if method == "GET" and path == "/v1/voice/status":
                         return self._send(200, {"stt": service.stt.status(), "speaking": service._speaking is not None, "tts": bool(getattr(service.tts, "supported", False))})
+                    if method == "GET" and path == "/v1/proactive":
+                        rem, watch = service.proactive.pending()
+                        return self._send(200, {"reminders": rem, "watchers": watch, "quiet": service.proactive.read()["quiet"]})
+                    if method == "POST" and path == "/v1/proactive/quiet" and role == "control":
+                        a, b = parse_hm(str(body.get("start", ""))), parse_hm(str(body.get("end", "")))
+                        if a is None or b is None:
+                            return self._send(400, {"error": "Give quiet hours as HH:MM HH:MM."})
+                        service.proactive.set_quiet(a, b)
+                        return self._send(200, {"quiet": [a, b]})
+                    if method == "POST" and path.startswith("/v1/proactive/cancel/") and role == "control":
+                        return self._send(200, {"cancelled": service.proactive.cancel(path.rsplit("/", 1)[1])})
                     if method == "GET" and path == "/v1/notifications":
                         after = (parse_qs(url.query).get("after") or [None])[0]
                         return self._send(200, {"notifications": service.scheduler.notifications(after), "briefing": service.scheduler.receipt("briefing")})
                     if path == "/v1/settings" and method == "GET":
                         return self._send(200, service.prefs.get().__dict__)
                     if path == "/v1/settings" and method == "POST":
+                        if "screen_reading" in body and role != "control":
+                            return self._send(403, {"error": "Screen reading can only be changed from this PC's command line."})
                         return self._send(200, service.prefs.set(body).__dict__)
                     if path == "/v1/connectors/google-calendar/connect" and method == "POST":
                         if not service.google.configured:

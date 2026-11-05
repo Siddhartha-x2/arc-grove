@@ -25,6 +25,9 @@ from .memory import KINDS, MemoryStore, MemoryStoreError
 from .briefing import compose_briefing
 from .context import ContextBuilder
 from .semantic import SemanticIndex, best_by_meaning
+from . import vision
+from .proactive import WATCH_KINDS, ProactiveStore, reminder_time
+from .timeutil import free_windows
 from . import planner
 from .preferences import Preferences
 from .timeutil import zoned
@@ -46,13 +49,29 @@ _CLAIM = re.compile(
     re.I,
 )
 _FOLLOW_BUDGET = re.compile(r"^(what if|and if|if|but|ok(ay)?,?|i|only|just|with|what about|now)\b.*\b(hours?|hrs?|minutes?|mins?)\b", re.I)
-_OFFER = re.compile(r"confirm or reject|I can (block|add it)", re.I)
+_OFFER = re.compile(r"confirm or reject|I can (block|add it|move)", re.I)
+_BUNDLE = re.compile(r"\b(block|schedule|put|add)\b.*\b(all|whole|entire|everything|them|the plan|my plan|each|every step)\b", re.I)
+# Things the user says about themselves that are worth offering to remember (never saved without approval).
+_DURABLE = (
+    (re.compile(r"^(i\s+(really\s+)?(prefer|like to|love to|work best|focus best))\b", re.I), "preference"),
+    (re.compile(r"^(i\s+(usually|always|never|normally|tend to))\b", re.I), "routine"),
+    (re.compile(r"^(i'?m|i am)\s+(learning|studying)\b", re.I), "learning"),
+    (re.compile(r"^(i'?m|i am)\s+(working on|building)\b", re.I), "project"),
+    (re.compile(r"^(i'?m|i am)\s+preparing for\b|^my\s+[\w ]{2,30}\s+(is|are)\s+(on|due|in|at)\b", re.I), "commitment"),
+    (re.compile(r"^(my goal is|i want to become|i'?m aiming to)\b", re.I), "goal"),
+)
+_ROUTINE_DEF = re.compile(r"(?:routine|workflow)\s+(?:called|named)\s+[\"“']?([\w][\w '-]{1,38}?)[\"”']?\s*(?::|that|which|to|-|,)\s*(.+)$", re.I | re.S)
+_STEP_OPEN = re.compile(r"^(?:open|launch|start)\s+(?:the\s+|my\s+)?(.+)$", re.I)
+_STEP_BLOCK = re.compile(r"^(?:block|focus|reserve|schedule)\s+(?:for\s+)?(\d+)\s*(minutes?|mins?|hours?|hrs?|h)\b(?:\s+(?:for|of|on)\s+(.+))?$", re.I)
 _SAVE_PLAN = re.compile(r"\b(save|remember|keep)\b.*\b(this|that|the)\s+plan\b", re.I)
 _WHY = re.compile(r"^(why|why that|why this|why that one)\??$", re.I)
 # When the model is offline, these read-only requests can still be answered without it.
 _OFFLINE = (
     (re.compile(r"\b(behind|overdue|late on)\b", re.I), "review.behind"),
     (re.compile(r"^(i want to|i'd like to|help me (learn|improve|get better))\b", re.I), "plan.goal"),
+    (re.compile(r"\b(wrap up|end of (the )?day|evening)\b", re.I), "review.evening"),
+    (re.compile(r"\b(week|weekly)\b", re.I), "review.week"),
+    (re.compile(r"\b(reminders?|watchers?)\b", re.I), "reminder.list"),
     (re.compile(r"\b(projects?)\b", re.I), "review.projects"),
     (re.compile(r"\b(what changed|since (our|my|the) last)\b", re.I), "review.changes"),
     (re.compile(r"\b(work on|prioriti[sz]e|focus on next|should i do|what next|next step)\b", re.I), "plan.next"),
@@ -105,8 +124,14 @@ class Agent:
         time_zone: str = "Asia/Kolkata",
         prefs: Callable[[], Preferences] | None = None,
         now: Callable[[], float] = time.time,
+        proactive: ProactiveStore | None = None,
+        screen_capture: Callable[[], bytes] | None = None,
     ) -> None:
         self.model, self.memory, self.connectors = model, memory, connectors
+        self.proactive = proactive or ProactiveStore(approvals.audit_file.parent)
+        self.screen_capture = screen_capture or vision.capture_screen
+        self.routines_file = approvals.audit_file.parent / "routines.json"
+        self.bundles: dict[str, list[str]] = {}  # bundle receipt -> Grove receipts, undone together
         self.approvals, self.sessions = approvals, sessions
         self.prefs = prefs or (lambda: Preferences(time_zone=time_zone))
         self.now = now
@@ -173,6 +198,21 @@ class Agent:
             ToolSpec("review.behind", "What the user is falling behind on: overdue and urgent tasks, goals with no next step.", "arc", "read", self._review_behind),
             ToolSpec("review.projects", "Overview of all the user's active projects and goals together (from ARC memory and Grove). Not for one named file, document or plan file: that is files.summarize.", "arc", "read", self._review_projects),
             ToolSpec("review.changes", "What changed since the last session: approved changes and memory updates.", "arc", "read", self._review_changes),
+            ToolSpec("reminder.create", "Set a reminder at a time or after a delay (needs confirmation). text: what to remind about; time HH:MM, due YYYY-MM-DD, or minutes from now.",
+                     "arc", "confirm", self._reminder_create, {"text": Param(str, 200, True), "due": Param(str, 10), "time": Param(str, 5), "minutes": Param(str, 6)}),
+            ToolSpec("reminder.list", "List the reminders and watchers the user has set.", "arc", "read", self._reminder_list),
+            ToolSpec("reminder.cancel", "Cancel a reminder or watcher the user names (needs confirmation).", "arc", "confirm", self._reminder_cancel, {"text": Param(str, 2000, True)}),
+            ToolSpec("watch.create", "Start a watcher (needs confirmation). target: overdue (tell me when a Grove task becomes overdue) or due_today (each morning, what's due today).",
+                     "arc", "confirm", self._watch_create, {"target": Param(str, 20, True, tuple(WATCH_KINDS))}),
+            ToolSpec("routine.create", "Save a named routine of steps the user describes: open allowlisted apps and block focus time (needs confirmation).",
+                     "arc", "confirm", self._routine_create, {"text": Param(str, 2000, True)}),
+            ToolSpec("routine.run", "Run one of the user's saved routines by name, e.g. 'start my study setup' (needs confirmation). target: the routine's name.",
+                     "arc", "confirm", self._routine_run, {"target": Param(str, 80, True)}),
+            ToolSpec("routine.list", "List the user's saved routines.", "arc", "read", self._routine_list),
+            ToolSpec("routine.delete", "Delete a saved routine by name (needs confirmation).", "arc", "confirm", self._routine_delete, {"target": Param(str, 80, True)}),
+            ToolSpec("review.evening", "Evening wrap-up: what's still open today, tomorrow's deadlines, what was done.", "arc", "read", self._review_evening),
+            ToolSpec("review.week", "Weekly review: deadlines in the next 7 days, overdue, focus this week, goals without a next step.", "arc", "read", self._review_week),
+            ToolSpec("screen.describe", "Look at the user's screen when they ask about it ('what's on my screen', 'read this error').", "arc", "read", self._screen, {"text": Param(str, 2000)}),
             ToolSpec("chat", "Conversation that needs no tool or data change.", "arc", "read", self._chat, {"text": Param(str, 2000)}),
         ):
             self.tools.register(spec)
@@ -408,6 +448,22 @@ class Agent:
             name = self.receipts.get(receipt_id)
         if not name:
             return {"reply": "I have no undoable action with that id.", "failed": True}
+        if name == "bundle":
+            undone, failed = 0, None
+            for rid in reversed(self.bundles.get(receipt_id, [])):
+                try:
+                    self._grove().undo(rid)
+                    undone += 1
+                except ConnectorError as e:
+                    failed = str(e)
+                    break
+            self.approvals.audit("undone" if not failed else "undo_failed", receipt=receipt_id)
+            if failed:
+                return {"reply": f"Undid {undone}; stopped: {failed}", "failed": True}
+            with self._receipt_lock:
+                self.receipts.pop(receipt_id, None)
+                self.bundles.pop(receipt_id, None)
+            return {"reply": f"Undone in Grove ({undone} change{'s' if undone != 1 else ''})."}
         try:
             self._grove().undo(receipt_id)
         except ConnectorError as e:
@@ -603,7 +659,318 @@ class Agent:
             self.approvals.audit("claim_blocked", tool="chat")
         basis = [{"source": "memory", "label": "confirmed", "text": i["text"]} for i in ctx["context"] if i["label"] == "confirmed"]
         basis.append({"source": "model", "label": "inferred", "text": "answer written by the local model"})
-        return {"reply": clean_reply, "basis": basis, **({"corrected_claim": True} if corrected else {})}
+        out: dict[str, Any] = {"reply": clean_reply, "basis": basis, **({"corrected_claim": True} if corrected else {})}
+        said = text.strip()
+        kind = next((k for rx, k in _DURABLE if rx.search(said)), None) if not said.endswith("?") and len(said) <= 240 else None
+        if kind and not any(r.text.lower() == said.lower() for r in self.memory.list()):
+            offer = self._remember(said.rstrip("."), kind)
+            out["proposal"] = offer["proposal"]
+            out["reply"] += f" Want me to remember that ({kind})? Confirm or reject; nothing is saved otherwise."
+        return out
+
+    # ---- reminders and watchers --------------------------------------------------------------------
+    def _tz(self) -> str:
+        return self.prefs().time_zone
+
+    def _reminder_create(self, text: str, due: str = "", time: str = "", minutes: str = "") -> dict[str, Any]:
+        what = re.sub(r"^(please\s+)?remind me\s+(to\s+|about\s+|that\s+)?", "", text.strip(), flags=re.I).strip(" .") or text.strip()
+        at = reminder_time(self.now(), self._tz(), due, time, minutes)
+        if at is None:
+            return {"reply": "When should I remind you? Say a time like 18:30, or “in 20 minutes”."}
+        day, minute = zoned(at, self._tz())
+        when = f"{clock(minute)} on {day}"
+
+        def execute() -> dict[str, Any]:
+            r = self.proactive.add_reminder(what, at, self.now())
+            return {"reply": f"Reminder set for {when}: “{r['text']}”. I'll show it in the tray.", "reminder_id": r["id"]}
+
+        return self._propose("reminder.create", f"Remind you “{what}” at {when}.", {"text": what, "at": when}, execute)
+
+    def _reminder_list(self) -> dict[str, Any]:
+        rem, watch = self.proactive.pending()
+        parts = []
+        for r in rem:
+            day, minute = zoned(datetime.fromisoformat(r["at"]).timestamp(), self._tz())
+            parts.append(f"{clock(minute)} {day}: {r['text']}")
+        lines = [("Reminders: " + "; ".join(parts) + ".") if parts else "No reminders set."]
+        lines.append(("Watchers: " + "; ".join(WATCH_KINDS[w["kind"]] for w in watch) + ".") if watch else "No watchers on.")
+        return {"reply": " ".join(lines), "data": {"reminders": rem, "watchers": watch}}
+
+    def _reminder_cancel(self, text: str) -> dict[str, Any]:
+        rem, watch = self.proactive.pending()
+        q = _words(text) - {"cancel", "reminder", "reminders", "stop", "watcher", "watching", "remind", "about", "tell"}
+        items = [(r["id"], f"reminder “{r['text']}”", _words(r["text"])) for r in rem]
+        items += [(w["id"], f"watcher: {WATCH_KINDS[w['kind']]}", _words(WATCH_KINDS[w["kind"]] + " " + w["kind"].replace("_", " "))) for w in watch]
+        scored = sorted(((len(q & ws), i, label) for i, label, ws in items), key=lambda x: -x[0])
+        scored = [x for x in scored if x[0]]
+        if not scored:
+            return {"reply": "I couldn't find a reminder or watcher matching that. Ask me to list them."}
+        if len(scored) > 1 and scored[1][0] == scored[0][0]:
+            return {"reply": "More than one matches: " + "; ".join(x[2] for x in scored[:3] if x[0] == scored[0][0]) + ". Which one?"}
+        _, item_id, label = scored[0]
+        return self._propose("reminder.cancel", f"Cancel the {label}.", {"cancel": label},
+                             lambda: {"reply": f"Cancelled the {label}." if self.proactive.cancel(item_id) else "It was already gone."})
+
+    def _watch_create(self, target: str) -> dict[str, Any]:
+        def execute() -> dict[str, Any]:
+            self.proactive.add_watcher(target, self.now())
+            return {"reply": f"Watcher on: I'll {WATCH_KINDS[target]}. Notifications wait until your quiet hours end."}
+
+        if any(w["kind"] == target for w in self.proactive.pending()[1]):
+            return {"reply": "That watcher is already on."}
+        return self._propose("watch.create", f"Start a watcher: I'll {WATCH_KINDS[target]}.", {"watch": target}, execute)
+
+    # ---- bundled plans ---------------------------------------------------------------------------------
+    def _bundle_from_plan(self, steps: list[dict[str, Any]]) -> dict[str, Any]:
+        """One approval for the whole plan: each step gets its own Clock block, applied in order; stops at the
+        first refusal and says exactly what was and wasn't done. Undo reverses all of it."""
+        grove = self._grove()
+        tl = grove.list_tasks()
+        tz = tl.time_zone if tl.time_zone else self._tz()
+        day, minute = zoned(self.now(), tz)
+        tasks = {t.id: t for t in tl.tasks if not t.done}
+        blocks = grove.schedule(day).blocks
+        scheduled = {b.task_id for b in blocks if b.task_id}
+        p = self.prefs()
+        start = max(p.day_start, -(-(minute + 5) // 5) * 5)
+        busy = [(b.start, b.end) for b in blocks]
+        placed: list[tuple[GroveTask, int, int]] = []
+        for st in steps[:6]:
+            t = tasks.get(st.get("task_id", ""))
+            m = int(st.get("minutes", 0))
+            if not t or t.id in scheduled or m < 5:
+                continue
+            slot = next((w for w in free_windows(start, p.day_end, busy) if w[1] - w[0] >= m), None)
+            if not slot:
+                break
+            placed.append((t, slot[0], m))
+            busy.append((slot[0], slot[0] + m + 5))  # 5-minute breather between blocks
+        if not placed:
+            return {"reply": "There's nothing left to put on your Clock today: those tasks are already scheduled or there's no free time."}
+        listing = "; ".join(f"{clock(a)}-{clock(a + m)} {t.title[:60]}" for t, a, m in placed)
+
+        def execute() -> dict[str, Any]:
+            done, receipts = [], []
+            for t, a, m in placed:
+                block = Block(str(uuid.uuid4()), a, a + m, t.title[:80], 2, t.id).input()
+                try:
+                    receipts.append(grove.block_op(day, None, {"type": "block.set", "date": day, "block": block, "expected": None}))
+                    done.append(f"{clock(a)} {t.title[:60]}")
+                except ConnectorError as e:
+                    bundle = self._bundle_receipt(receipts)
+                    left = len(placed) - len(done)
+                    return {"reply": (f"Scheduled {len(done)} of {len(placed)}: {'; '.join(done) or 'none'}. Stopped at “{t.title[:60]}”: {e} "
+                                      f"The other {left - 1} weren't touched." if left > 1 else
+                                      f"Scheduled {len(done)} of {len(placed)}: {'; '.join(done) or 'none'}. Stopped at “{t.title[:60]}”: {e}"),
+                            "failed": True, **({"receipt_id": bundle} if bundle else {})}
+            bundle = self._bundle_receipt(receipts)
+            return {"reply": f"Scheduled all {len(done)} on your Grove Clock: {'; '.join(done)}. Undo reverses all of them.", "receipt_id": bundle}
+
+        return self._propose("plan.bundle", f"Put your plan on the Grove Clock for {day}: {listing}.",
+                             {"connector": "grove", "date": day, "blocks": [{"task": t.title, "start": clock(a), "minutes": m} for t, a, m in placed]}, execute)
+
+    def _bundle_receipt(self, receipts: list[str]) -> str | None:
+        if not receipts:
+            return None
+        bid = str(uuid.uuid4())
+        with self._receipt_lock:
+            self.receipts[bid] = "bundle"
+            self.bundles[bid] = list(receipts)
+        return bid
+
+    # ---- routines ----------------------------------------------------------------------------------------
+    def _routines(self) -> dict[str, Any]:
+        try:
+            d = json.loads(self.routines_file.read_text("utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_routines(self, d: dict[str, Any]) -> None:
+        tmp = self.routines_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=2), "utf-8")
+        tmp.replace(self.routines_file)
+
+    def _routine_create(self, text: str) -> dict[str, Any]:
+        m = _ROUTINE_DEF.search(text.strip())
+        if not m:
+            return {"reply": "Tell me like this: “create a routine called study setup: open VS Code, block 45 minutes for DSA”."}
+        name, body = m[1].strip().lower(), m[2]
+        d = self._desktop_or_none()
+        steps, bad = [], []
+        for part in re.split(r",|;|\bthen\b|\band\b", body):
+            part = part.strip(" .")
+            if not part:
+                continue
+            if (o := _STEP_OPEN.match(part)) and d is not None:
+                found = d.find(o[1])
+                if isinstance(found, str):
+                    bad.append(f"“{part}” ({found})")
+                else:
+                    steps.append({"type": "open_app", "app": found.name})
+            elif b := _STEP_BLOCK.match(part):
+                mins = int(b[1]) * (60 if b[2].lower().startswith("h") else 1)
+                if not 5 <= mins <= 240:
+                    bad.append(f"“{part}” (5 to 240 minutes)")
+                else:
+                    steps.append({"type": "focus_block", "minutes": mins, "title": (b[3] or name).strip()[:60]})
+            else:
+                bad.append(f"“{part}”")
+        if bad or not steps:
+            return {"reply": "A routine can open apps on your allowlist and block focus time. I couldn't use: "
+                    + ("; ".join(bad) if bad else "any step") + ". Nothing was saved."}
+        if len(steps) > 8:
+            return {"reply": "A routine can have at most 8 steps."}
+        existing = name in self._routines()
+        desc = "; ".join(f"open {x['app']}" if x["type"] == "open_app" else f"block {x['minutes']} min for {x['title']}" for x in steps)
+
+        def execute() -> dict[str, Any]:
+            r = self._routines()
+            r[name] = {"steps": steps, "created": datetime.now(timezone.utc).isoformat()}
+            self._save_routines(r)
+            return {"reply": f"Saved the “{name}” routine. Say “start {name}” to run it."}
+
+        return self._propose("routine.create", f"{'Replace' if existing else 'Save'} the routine “{name}”: {desc}.", {"name": name, "steps": steps}, execute)
+
+    def _find_routine(self, target: str) -> tuple[str, dict[str, Any]] | str:
+        r = self._routines()
+        if not r:
+            return "You have no routines yet. Create one like: “create a routine called study setup: open VS Code, block 45 minutes for DSA”."
+        t = re.sub(r"^(start|run|begin|do)\s+(my\s+|the\s+)?|\s+routine$", "", target.strip().lower())
+        if t in r:
+            return t, r[t]
+        q = _words(t)
+        scored = sorted(((len(q & _words(n)), n) for n in r), key=lambda x: -x[0])
+        if not scored or not scored[0][0]:
+            return f"I don't have a routine called “{target}”. Yours: {', '.join(r)}."
+        if len(scored) > 1 and scored[1][0] == scored[0][0]:
+            return "More than one routine matches: " + ", ".join(n for s_, n in scored if s_ == scored[0][0]) + ". Which one?"
+        return scored[0][1], r[scored[0][1]]
+
+    def _desktop_or_none(self) -> DesktopConnector | None:
+        d = self.connectors.get("desktop")
+        return d if isinstance(d, DesktopConnector) else None
+
+    def _routine_run(self, target: str) -> dict[str, Any]:
+        found = self._find_routine(target)
+        if isinstance(found, str):
+            return {"reply": found}
+        name, routine = found
+        d = self._desktop_or_none()
+        g = self.connectors.get("grove")
+        plan: list[tuple[str, Any]] = []
+        notes = []
+        day = self._today()
+        busy: list[tuple[int, int]] = []
+        start = 0
+        if isinstance(g, GroveConnector) and any(x["type"] == "focus_block" for x in routine["steps"]):
+            try:
+                day, minute = zoned(self.now(), self._tz())
+                blocks = g.schedule(day).blocks
+                busy = [(b.start, b.end) for b in blocks]
+                start = max(self.prefs().day_start, -(-(minute + 5) // 5) * 5)
+            except ConnectorError as e:
+                g = None
+                notes.append(f"Grove isn't available ({e}), so the focus block will be skipped.")
+        for x in routine["steps"]:
+            if x["type"] == "open_app":
+                app = d.find(x["app"]) if d else "Opening apps is not available."
+                if isinstance(app, str):
+                    notes.append(f"“{x['app']}” can't be opened ({app}) and will be skipped.")
+                else:
+                    plan.append(("open", app))
+            elif x["type"] == "focus_block":
+                if not isinstance(g, GroveConnector):
+                    if not any("focus block" in n for n in notes):
+                        notes.append("Grove isn't connected, so the focus block will be skipped.")
+                    continue
+                slot = next((w for w in free_windows(start, self.prefs().day_end, busy) if w[1] - w[0] >= x["minutes"]), None)
+                if not slot:
+                    notes.append(f"No free {x['minutes']}-minute slot left today, so that block will be skipped.")
+                    continue
+                plan.append(("block", (slot[0], x["minutes"], x["title"])))
+                busy.append((slot[0], slot[0] + x["minutes"] + 5))
+        if not plan:
+            return {"reply": f"Nothing in “{name}” can run right now. " + " ".join(notes)}
+        listing = "; ".join(f"open {v.name}" if k == "open" else f"block {clock(v[0])}-{clock(v[0] + v[1])} for {v[2]}" for k, v in plan)
+        grove = g
+
+        def execute() -> dict[str, Any]:
+            done, receipts = [], []
+            for k, v in plan:
+                try:
+                    if k == "open":
+                        d.open(v)  # type: ignore[union-attr]
+                        done.append(f"opened {v.name}")
+                    else:
+                        block = Block(str(uuid.uuid4()), v[0], v[0] + v[1], v[2][:80], 2, None).input()
+                        receipts.append(grove.block_op(day, None, {"type": "block.set", "date": day, "block": block, "expected": None}))  # type: ignore[union-attr]
+                        done.append(f"blocked {clock(v[0])} for {v[2]}")
+                except (ConnectorError, OSError, ValueError) as e:
+                    bundle = self._bundle_receipt(receipts)
+                    return {"reply": f"“{name}”: {', '.join(done) or 'nothing done'}. Stopped at the next step: {e}", "failed": True,
+                            **({"receipt_id": bundle} if bundle else {})}
+            bundle = self._bundle_receipt(receipts)
+            return {"reply": f"“{name}” done: {', '.join(done)}." + (" Undo removes the Clock block." if bundle else ""), **({"receipt_id": bundle} if bundle else {})}
+
+        return self._propose("routine.run", f"Run “{name}”: {listing}." + (" " + " ".join(notes) if notes else ""), {"routine": name, "steps": listing}, execute)
+
+    def _routine_list(self) -> dict[str, Any]:
+        r = self._routines()
+        if not r:
+            return {"reply": "You have no routines yet."}
+        return {"reply": "Your routines: " + " | ".join(
+            f"{n}: " + ", ".join(f"open {x['app']}" if x["type"] == "open_app" else f"block {x['minutes']} min for {x['title']}" for x in v["steps"])
+            for n, v in r.items()) + "."}
+
+    def _routine_delete(self, target: str) -> dict[str, Any]:
+        found = self._find_routine(target)
+        if isinstance(found, str):
+            return {"reply": found}
+        name = found[0]
+
+        def execute() -> dict[str, Any]:
+            r = self._routines()
+            r.pop(name, None)
+            self._save_routines(r)
+            return {"reply": f"Deleted the “{name}” routine."}
+
+        return self._propose("routine.delete", f"Delete the routine “{name}”.", {"delete": name}, execute)
+
+    # ---- evening and week ------------------------------------------------------------------------------
+    def _review_evening(self) -> dict[str, Any]:
+        r = planner.review_evening(grove=self.connectors.get("grove"), ctx=self._ctx(), prefs=self.prefs(), now=self.now(), audit_file=self.approvals.audit_file)
+        out: dict[str, Any] = {"reply": r.reply, "data": r.data, "basis": r.basis}
+        s = r.suggestion
+        if s and s["type"] == "reschedule":
+            t: GroveTask = s["task"]
+            offer = self._task_change("grove.reschedule_task", t, f"Move Grove task “{t.title}” from {t.due} to {s['due']}.",
+                                      {"before": {"due": t.due}, "after": {"due": s["due"]}}, {"type": "task.update", "changes": {"due": s["due"]}},
+                                      f"Done in Grove: “{t.title}” is now due {s['due']}.")
+            out["proposal"] = offer["proposal"]
+            out["reply"] += " Confirm or reject; nothing has changed yet."
+        return out
+
+    def _review_week(self) -> dict[str, Any]:
+        r = planner.review_week(grove=self.connectors.get("grove"), ctx=self._ctx(), prefs=self.prefs(), now=self.now(), audit_file=self.approvals.audit_file)
+        return {"reply": r.reply, "data": r.data, "basis": r.basis}
+
+    # ---- screen ----------------------------------------------------------------------------------------
+    def _screen(self, text: str = "") -> dict[str, Any]:
+        if not getattr(self.prefs(), "screen_reading", False):
+            return {"reply": "Screen reading is off. If you want me to look at your screen when you ask, turn it on once with: python -m arc_agent.cli screen-reading on"}
+        try:
+            png = self.screen_capture()
+            answer = vision.describe(self.model, png, text)
+        except vision.VisionError as e:
+            return {"reply": str(e)}
+        finally:
+            png = b""  # never kept
+        self.approvals.audit("screen_read")
+        answer, corrected = honest(answer)
+        return {"reply": answer, "basis": [{"source": "screen", "label": "retrieved", "text": "a capture of your screen, read just now and not kept"},
+                                           {"source": "model", "label": "inferred", "text": "described by the local vision model"}],
+                **({"corrected_claim": True} if corrected else {})}
 
     # ---- routing -----------------------------------------------------------
     def _today(self) -> str:
@@ -648,6 +1015,10 @@ class Agent:
                     "Use plan.goal when the user states a goal or skill they want to reach. Use review.behind, review.projects or review.changes for those questions; "
                     "review.projects only for an overview of all projects ('my active projects'), never for one named file such as 'my project plan' or 'my notes' (files.summarize). "
                     "Use memory.correct when the user corrects something ARC remembered, and memory.forget when they ask ARC to forget it. "
+                    "Use reminder.create for 'remind me …' (text: what to remind about; time HH:MM, or minutes from now as digits for 'in 20 minutes', due for another day). "
+                    "Use watch.create when the user wants to be told about overdue tasks (target overdue) or what's due each morning (target due_today). "
+                    "Use routine.create to define a named routine, routine.run to start one ('start my study setup'), review.evening for wrapping up the day, "
+                    "review.week for a weekly review, and screen.describe when the user asks about what is on their screen. "
                     "Use chat for anything else. Return JSON only.",
                 },
                 {"role": "user", "content": json.dumps({"catalog": self.tools.catalog(), "recentConversation": recent, "request": text})},
@@ -660,8 +1031,22 @@ class Agent:
         return out
 
     def _args_for(self, tool: str, fields: dict[str, Any], text: str) -> dict[str, Any]:
-        if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget"):
+        if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget", "routine.create", "reminder.cancel", "screen.describe"):
             return {"text": text}
+        if tool == "reminder.create":
+            out = {k: str(fields.get(k) or "") for k in ("due", "time", "minutes")}
+            if not out["minutes"].isdigit():
+                m = re.search(r"\bin\s+(\d+|an?|one|two|half an?)\s*(hours?|hrs?|minutes?|mins?)\b", text, re.I)
+                out["minutes"] = str(planner.parse_budget(m[0][3:])) if m and planner.parse_budget(m[0][3:]) else out["minutes"]
+            what = str(fields.get("text") or "") or re.sub(r"\s+(in\s+\S+\s+(hours?|minutes?|mins?)|at\s+\S+.*|tomorrow.*)$", "", text, flags=re.I)
+            return {"text": what[:200], **{k: v for k, v in out.items() if v}}
+        if tool == "watch.create":
+            t = str(fields.get("target") or "")
+            if t not in WATCH_KINDS:
+                t = "overdue" if re.search(r"overdue|late|behind", text, re.I) else "due_today" if re.search(r"due today|morning|each day|every day", text, re.I) else t
+            return {"target": t}
+        if tool in ("routine.run", "routine.delete"):
+            return {"target": (str(fields.get("target") or "") or text)[:80]}
         if tool == "plan.next":
             m = str(fields.get("minutes") or "")
             return {"text": text, **({"minutes": m} if m.isdigit() else {})}
@@ -704,6 +1089,8 @@ class Agent:
             else:
                 return None
             return "memory.remember", {"text": summary[:240], "kind": "plan"}
+        if _BUNDLE.search(text) and topic["tool"] == "plan.next" and (topic.get("data") or {}).get("steps"):
+            return "_bundle", {"steps": topic["data"]["steps"]}
         if _WHY.match(text.strip()) and topic["tool"] == "plan.next" and (topic.get("data") or {}).get("steps"):
             return "_why", {"steps": topic["data"]["steps"]}
         return None
@@ -726,6 +1113,11 @@ class Agent:
                         "basis": [{"source": "arc", "label": "retrieved", "text": "the reasons from the plan above"}]}
             if name == "memory.remember":
                 return {"tool": name, **self._remember(fields["text"], fields["kind"])}
+            if name == "_bundle":
+                try:
+                    return {"tool": "plan.bundle", **self._bundle_from_plan(fields["steps"])}
+                except ConnectorError as e:
+                    return {"tool": "plan.bundle", "reply": str(e)}
         else:
             try:
                 fields = self._route(text, self.sessions.recent(sid))

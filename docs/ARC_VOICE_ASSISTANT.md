@@ -87,8 +87,11 @@ The tray's **Open ARC window** item and `python -m arc_agent.cli window` reappea
 5. **Confirmation**: a spoken "yes" applies only to the single proposal ARC just read out. "No" rejects it, and
    anything else (for example "change it to eight") replaces it.
    - The **ARC service** decides what voice may confirm (`VOICE_CONFIRMABLE`): create, reschedule, priority,
-     complete, Clock block, remember, open an allowlisted app.
-   - **Deletions and Clock removals** are refused by voice. They need the tray's visible Review dialog.
+     complete, Clock block, remember, open an allowlisted app, and (P9) set a reminder, start a watcher, run a
+     saved routine.
+   - **Deletions and Clock removals** are refused by voice. They need the tray's visible Review dialog. So are
+     whole-plan bundles, cancelling a reminder, and saving or deleting a routine.
+   - **Notifications** from reminders and watchers appear as tray toasts. They are never spoken unprompted.
    - A spoken yes is not authentication. It only works inside a session you started on this PC.
 6. **Speech** (`voice/windows_speech.py` + `.ps1`): Windows' built-in English voices (David, Zira on this PC), with
    configurable voice and rate. One reply at a time; a new reply or Stop interrupts. Replay is in the tray. No

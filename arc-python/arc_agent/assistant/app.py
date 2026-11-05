@@ -162,6 +162,9 @@ class Assistant:
                 r = self.api._call("GET", f"/v1/events?after={after}&wait=20", None, "application/json")
                 after = max([after, r.get("last", after)] + [e["id"] for e in r.get("events", [])])
                 for e in r.get("events", []):
+                    if e.get("type") == "notification" and e.get("text"):
+                        self.tray.notify("ARC", str(e["text"])[:250])  # shown, never spoken unprompted
+                        continue
                     c = self.conversation
                     if e.get("type") == "decision" and c and c.pending and c.pending.get("id") == e.get("proposal_id"):
                         c.pending = None

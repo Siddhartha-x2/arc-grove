@@ -192,7 +192,7 @@ def plan_next(*, grove: Any, ctx: ContextBuilder, prefs: Preferences, now: float
         lines.append("Not included: " + ", ".join(missing) + ".")
     return Result(
         " ".join(lines),
-        {"date": today, "budget": budget, "steps": [{"task": t.title, "minutes": m, "why": r} for t, m, r in steps],
+        {"date": today, "budget": budget, "steps": [{"task": t.title, "task_id": t.id, "minutes": m, "why": r} for t, m, r in steps],
          "sources": {"grove.tasks": tasks_state, "grove.clock": clock_state},
          "trace": ["intent: plan", f"tasks: {tasks_state}", f"clock: {clock_state}", f"budget: {budget}", f"ranked: {len(steps)} step(s)",
                    f"proposal: {'Clock block' if suggestion else 'none'}"]},
@@ -361,3 +361,93 @@ def review_changes(*, ctx: ContextBuilder, audit_file: Path, since_iso: str | No
     lines.append((f"Memory: {len(changed)} record(s) added or changed: " + "; ".join(r.text[:60] for r in changed[:4]) + ".") if changed else "Memory: no changes.")
     lines.append("Changes made directly in Grove or other apps aren't tracked here; ask me for your tasks to see their current state.")
     return Result(" ".join(lines), {"since": since_iso, "executed": counts}, [{"source": "arc.audit", "label": "retrieved", "text": f"{len(events)} audit events"}])
+
+
+# ---- daily rhythm ---------------------------------------------------------------------------------------
+def _executed(audit_file: Path, since_iso_z: str) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for e in read_audit(audit_file, since_iso_z):
+        if e.get("event") == "executed":
+            counts[e.get("tool", "?")] = counts.get(e.get("tool", "?"), 0) + 1
+    return counts
+
+
+def review_evening(*, grove: Any, ctx: ContextBuilder, prefs: Preferences, now: float, audit_file: Path) -> Result:
+    """Wrap up the day: what's still open, what's next, what you did through ARC. Offers one change at most:
+    moving the most urgent unfinished task due today to tomorrow."""
+    state, tl = _read(lambda: grove.list_tasks()) if grove else ("not-connected", None)
+    tz = tl.time_zone if tl and valid_zone(tl.time_zone or "") else prefs.time_zone
+    day, minute = zoned(now, tz)
+    lines, basis, suggestion = [f"Wrapping up {day}."], [], None
+    if state == "ok":
+        open_tasks = [t for t in tl.tasks if not t.done]
+        left = sorted((t for t in open_tasks if t.due == day), key=lambda t: PRIORITY_POINTS.get(t.priority, 0), reverse=True)
+        overdue = [t for t in open_tasks if t.due < day]
+        tomorrow = [t for t in open_tasks if t.due == next_date(day, 1)]
+        lines.append(("Still open from today: " + "; ".join(f"{clean(t.title, 70)} ({t.priority})" for t in left) + ".") if left else "Everything due today is done.")
+        if overdue:
+            lines.append(f"{len(overdue)} overdue task{'s' if len(overdue) != 1 else ''}: " + "; ".join(clean(t.title, 60) for t in overdue[:3]) + ".")
+        lines.append(("Tomorrow: " + "; ".join(clean(t.title, 70) for t in tomorrow) + ".") if tomorrow else "Nothing is due tomorrow yet.")
+        basis.append({"source": "grove.tasks", "label": "retrieved", "text": f"{len(open_tasks)} unfinished tasks"})
+        if left:
+            suggestion = {"type": "reschedule", "task": left[0], "due": next_date(day, 1)}
+    else:
+        lines.append(f"I can't see Grove ({SOURCE_NOTE.get(state, state)}), so I won't guess what's left.")
+    cstate, d = _read(lambda: grove.schedule(day)) if grove else ("not-connected", None)
+    if cstate == "ok":
+        done = [b for b in d.blocks if b.end <= minute]
+        later = [b for b in d.blocks if b.end > minute]
+        if done or later:
+            lines.append(f"Clock: {len(done)} block{'s' if len(done) != 1 else ''} behind you" + (", still ahead: " + "; ".join(f"{clock(b.start)} {clean(b.title, 40)}" for b in later) if later else "") + ".")
+    fstate, f = _read(lambda: grove.focus(1)) if grove else ("not-connected", None)
+    if fstate == "ok":
+        lines.append(f"Focus today: {f.total_minutes} of {f.daily_goal_minutes} minutes.")
+    start_z = datetime.fromtimestamp(now - minute * 60, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    did = _executed(audit_file, start_z)
+    if did:
+        lines.append("Through me today: " + ", ".join(f"{v} × {k}" for k, v in did.items()) + ".")
+        basis.append({"source": "arc.audit", "label": "retrieved", "text": "changes you approved today"})
+    if suggestion:
+        lines.append(f"I can move “{clean(suggestion['task'].title, 70)}” to tomorrow.")
+    return Result(" ".join(lines), {"date": day, "sources": {"grove.tasks": state, "grove.clock": cstate, "grove.focus": fstate}}, basis, suggestion)
+
+
+def review_week(*, grove: Any, ctx: ContextBuilder, prefs: Preferences, now: float, audit_file: Path) -> Result:
+    """The week ahead and behind: deadlines by day, overdue, focus against the goal, what changed through ARC,
+    goals with no next step, and memories that may be outdated."""
+    state, tl = _read(lambda: grove.list_tasks()) if grove else ("not-connected", None)
+    tz = tl.time_zone if tl and valid_zone(tl.time_zone or "") else prefs.time_zone
+    day = zoned(now, tz)[0]
+    lines, basis = ["Your week:"], []
+    task_terms: list[set[str]] = []
+    if state == "ok":
+        open_tasks = [t for t in tl.tasks if not t.done]
+        task_terms = [terms(f"{t.title} {t.subject}") for t in open_tasks]
+        overdue = [t for t in open_tasks if t.due < day]
+        ahead: dict[str, list[GroveTask]] = {}
+        for t in sorted(open_tasks, key=lambda t: t.due):
+            if day <= t.due <= next_date(day, 6):
+                ahead.setdefault(t.due, []).append(t)
+        if overdue:
+            lines.append(f"Overdue: {len(overdue)} ({'; '.join(clean(t.title, 50) for t in overdue[:3])}).")
+        lines.append(("Next 7 days: " + " | ".join(f"{d}: " + ", ".join(clean(t.title, 40) for t in ts) for d, ts in ahead.items()) + ".") if ahead else "Nothing due in the next 7 days.")
+        basis.append({"source": "grove.tasks", "label": "retrieved", "text": f"{len(open_tasks)} unfinished tasks"})
+    else:
+        lines.append(f"Grove isn't available ({SOURCE_NOTE.get(state, state)}), so deadlines aren't included.")
+    fstate, f = _read(lambda: grove.focus(7)) if grove else ("not-connected", None)
+    if fstate == "ok":
+        goal = f.daily_goal_minutes * 7
+        lines.append(f"Focus over 7 days: {f.total_minutes} minutes in {f.sessions} session{'s' if f.sessions != 1 else ''}" + (f" (goal {goal})." if goal else "."))
+    week_z = datetime.fromtimestamp(now - 7 * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    did = _executed(audit_file, week_z)
+    lines.append(("Changes you approved through me: " + ", ".join(f"{v} × {k}" for k, v in did.items()) + ".") if did else "No changes went through me this week.")
+    goals = [r for r in ctx.memory.list() if r.share and r.kind in ("goal", "project", "commitment")]
+    if state == "ok":
+        idle = [g for g in goals if not any(terms(g.text) & tt for tt in task_terms)]
+        if idle:
+            lines.append("No Grove task for: " + "; ".join(f"“{g.text[:60]}”" for g in idle[:3]) + ".")
+            basis.append({"source": "arc", "label": "inferred", "text": "goals without a matching task (by shared words only)"})
+    stale = [r for r in ctx.memory.list() if r.share and r.stale(now)]
+    if stale:
+        lines.append("Worth checking in my memory: " + "; ".join(f"“{r.text[:50]}”" for r in stale[:3]) + ".")
+    return Result(" ".join(lines), {"date": day, "sources": {"grove.tasks": state, "grove.focus": fstate}}, basis)

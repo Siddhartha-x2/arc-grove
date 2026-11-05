@@ -170,6 +170,26 @@ class RealQwenTests(unittest.TestCase):
         self.assertEqual(r.get("tool"), "memory.correct", r.get("reply"))
         self.assertEqual(r["proposal"]["preview"]["before"], "My synthetic demo is on Friday")
 
+    # ---- personal-assistant features ------------------------------------------------------------------
+    def test_assistant_features_route(self) -> None:
+        r = self.timed("reminder.create", "Remind me to stretch in 20 minutes")
+        self.assertEqual(r.get("tool"), "reminder.create", r.get("reply"))
+        self.assertIn("stretch", r["proposal"]["preview"]["text"].lower())
+        r = self.timed("watch.create", "Tell me whenever one of my tasks becomes overdue")
+        self.assertEqual(r.get("tool"), "watch.create", r.get("reply"))
+        self.assertEqual(r["proposal"]["preview"]["watch"], "overdue")
+        r = self.timed("routine.create", "Create a routine called study setup: open Notepad, block 45 minutes for DSA")
+        self.assertEqual(r.get("tool"), "routine.create", r.get("reply"))
+        r = self.timed("review.evening", "Let's wrap up my day")
+        self.assertEqual(r.get("tool"), "review.evening", r.get("reply"))
+        r = self.timed("review.week", "How did my week go and what's coming up?")
+        self.assertEqual(r.get("tool"), "review.week", r.get("reply"))
+        r = self.timed("screen.describe", "What's on my screen right now?")
+        self.assertEqual(r.get("tool"), "screen.describe", r.get("reply"))
+        self.assertIn("Screen reading is off", r["reply"], "off by default: nothing was captured")
+        r = self.timed("chat + memory offer", "I usually study best late in the evening")
+        self.assertEqual(r.get("proposal", {}).get("tool"), "memory.remember", r)
+
     def test_timeout_is_reported(self) -> None:
         tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)
         with self.assertRaises(ModelError) as e:

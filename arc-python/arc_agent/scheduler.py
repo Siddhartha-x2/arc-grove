@@ -45,6 +45,10 @@ class Scheduler:
         zone(self.time_zone)  # validate early
         self.now = now
         self.jobs: dict[str, Job] = {}
+        # Periodic checks (proactive reminders and watchers): name -> (fn returning texts, every seconds).
+        self.periodic: dict[str, tuple[Callable[[], list[str]], float]] = {}
+        self._last_periodic: dict[str, float] = {}
+        self.on_notify: Callable[[dict], None] | None = None  # e.g. publish to ARC's live event feed
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -79,6 +83,21 @@ class Scheduler:
         job.when()
         self.jobs[job.name] = job
 
+    def add_periodic(self, name: str, fn: Callable[[], list[str]], every: float) -> None:
+        self.periodic[name] = (fn, max(5.0, every))
+
+    def notify(self, kind: str, text: str) -> dict:
+        note = {"id": str(uuid.uuid4()), "at": self._stamp(), "kind": kind, "text": text[:4000]}
+        notes = self._read(self.notes_file, [])
+        notes.append(note)
+        self._write(self.notes_file, notes[-50:])
+        if self.on_notify:
+            try:
+                self.on_notify(note)
+            except Exception:
+                pass
+        return note
+
     def receipt(self, name: str) -> dict | None:
         return self._read(self.file, {}).get(name)
 
@@ -104,15 +123,26 @@ class Scheduler:
                     out = job.run()
                     status = "done"
                     if isinstance(out, str) and out:
-                        notes = self._read(self.notes_file, [])
-                        notes.append({"id": str(uuid.uuid4()), "at": self._stamp(), "kind": job.name, "text": out[:4000]})
-                        self._write(self.notes_file, notes[-20:])
+                        self.notify(job.name, out)
                 except Exception:
                     status = "failed"
                 receipts = self._read(self.file, {})
                 receipts[job.name] = {"date": day, "status": status, "at": self._stamp()}
                 self._write(self.file, receipts)
                 results[job.name] = status
+            mono = time.monotonic()
+            for name, (fn, every) in list(self.periodic.items()):
+                if mono - self._last_periodic.get(name, -1e9) < every:
+                    continue
+                self._last_periodic[name] = mono
+                try:
+                    texts = fn() or []
+                    for text in texts:
+                        self.notify(name, text)
+                    if texts:  # report a periodic check only when it said something
+                        results[name] = "done"
+                except Exception:
+                    results[name] = "failed"
             return results
         finally:
             self._lock.release()

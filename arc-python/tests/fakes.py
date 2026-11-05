@@ -255,6 +255,32 @@ def fixture_router(request: str) -> dict[str, str]:
         time = f"{int(m[1]):02d}:{m[2]}"
     elif m := re.search(r"\bat (\d{1,2}) ?(am|pm)\b", t):
         time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
+    # Personal-assistant intents (reminders, watchers, routines, reviews, screen)
+    if re.search(r"wrap up|end of (the )?day", t):
+        return {"tool": "review.evening"}
+    if re.search(r"weekly review|review my week|my week", t):
+        return {"tool": "review.week"}
+    if t.startswith("remind me"):
+        m = re.search(r"in (\d+) minutes", t)
+        return {"tool": "reminder.create", "text": re.sub(r"^remind me (to |about )?|\s+(in \d+ minutes|at \S+)$", "", request, flags=re.I), "time": time, "minutes": m[1] if m else "", "due": day}
+    if re.search(r"(list|show|what are) my reminders|^my reminders", t):
+        return {"tool": "reminder.list"}
+    if re.search(r"^cancel .*(remind|watch)|^stop (telling|watching)", t):
+        return {"tool": "reminder.cancel"}
+    if re.search(r"tell me when .*overdue|warn me .*overdue", t):
+        return {"tool": "watch.create", "target": "overdue"}
+    if re.search(r"(every|each) morning", t):
+        return {"tool": "watch.create", "target": "due_today"}
+    if re.search(r"(routine|workflow) (called|named)", t):
+        return {"tool": "routine.create"}
+    if re.search(r"list my routines|^my routines", t):
+        return {"tool": "routine.list"}
+    if re.match(r"^delete (the|my) .*routine", t):
+        return {"tool": "routine.delete", "target": re.sub(r"^delete (the|my) |\s*routine$", "", t)}
+    if re.match(r"^(start|run) my ", t):
+        return {"tool": "routine.run", "target": t.split(" ", 2)[2]}
+    if re.search(r"on my screen|what's on (my )?screen|this error", t):
+        return {"tool": "screen.describe"}
     if re.search(r"plan (for )?today|what do i have today|brief me|my day", t):
         return {"tool": "briefing.today"}
     # P8 intents

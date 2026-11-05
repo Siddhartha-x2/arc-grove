@@ -70,8 +70,12 @@ class ApprovalQueue:
         except Exception as e:  # report, never pretend it worked
             self.audit("execute_failed", proposal=p.id, tool=p.tool, reason=getattr(e, "code", "error"))
             return {"reply": str(e) or "That change failed. Nothing was saved.", "failed": True}
+        # "performed" is set only here, after the tool itself returned without a failure: a reply can never claim it
+        # otherwise. A multi-step change that stopped part-way is "partial" (it says exactly what was done) and "failed".
+        if isinstance(result, dict) and result.get("failed"):
+            self.audit("partial" if result.get("receipt_id") else "execute_failed", proposal=p.id, tool=p.tool)
+            return {**result, **({"partial": True} if result.get("receipt_id") else {})}
         self.audit("executed", proposal=p.id, tool=p.tool)
-        # "performed" is set only here, after the tool itself returned: a reply can never claim it otherwise.
         return {**result, "performed": True} if isinstance(result, dict) else result
 
     def reject(self, proposal_id: str) -> dict[str, Any]:

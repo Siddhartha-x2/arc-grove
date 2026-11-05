@@ -6,6 +6,8 @@
   python -m arc_agent.cli disconnect-grove
   python -m arc_agent.cli doctor [--json]   (read-only cutover readiness check; works with ARC stopped)
   python -m arc_agent.cli shutdown   (stop the running ARC service cleanly)
+  python -m arc_agent.cli reminders | quiet-hours 22:30 07:00 | cancel-reminder <id>
+  python -m arc_agent.cli routines | screen-reading on|off
   python -m arc_agent.cli window   (open the ARC window, if a window design is installed)
   python -m arc_agent.cli apps | app-add <name> <path.exe> | app-remove <name>
   python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>
@@ -96,6 +98,31 @@ def main(argv: list[str] | None = None) -> int:
     elif cmd == "shutdown":
         out = call("POST", "/v1/shutdown", {})
         out = {"reply": "ARC is stopping."} if not out.get("error") else out
+    elif cmd == "reminders":
+        d = call("GET", "/v1/proactive")
+        if "error" in d:
+            out = d
+        else:
+            q = d.get("quiet", [0, 0])
+            lines = [f"{r['id'][:8]}  {r['at']}  {r['text']}" for r in d.get("reminders", [])] or ["No reminders."]
+            lines += [f"{w['id'][:8]}  watcher: {w['kind']}" for w in d.get("watchers", [])] or ["No watchers."]
+            lines.append(f"Quiet hours: {q[0] // 60:02d}:{q[0] % 60:02d}-{q[1] // 60:02d}:{q[1] % 60:02d}")
+            out = {"reply": "\n".join(lines)}
+    elif cmd == "quiet-hours":
+        out = call("POST", "/v1/proactive/quiet", {"start": args[1], "end": args[2]}) if len(args) == 3 else {"error": "Use: quiet-hours HH:MM HH:MM"}
+        out = {"reply": f"Quiet hours set to {args[1]}-{args[2]}."} if "quiet" in out else out
+    elif cmd == "cancel-reminder":
+        d = call("GET", "/v1/proactive")
+        ids = [x["id"] for x in d.get("reminders", []) + d.get("watchers", []) if len(args) > 1 and x["id"].startswith(args[1])]
+        out = call("POST", f"/v1/proactive/cancel/{ids[0]}", {}) if len(ids) == 1 else {"error": "Give the id (or its first characters) from `reminders`."}
+        out = {"reply": "Cancelled." if out.get("cancelled") else "Nothing was cancelled."} if "cancelled" in out else out
+    elif cmd == "routines":
+        out = call("POST", "/v1/message", {"text": "list my routines"})
+    elif cmd == "screen-reading":
+        on = len(args) > 1 and args[1].lower() in ("on", "yes", "true", "1")
+        out = call("POST", "/v1/settings", {"screen_reading": on})
+        out = {"reply": ("Screen reading is ON: ARC looks at your screen only when you ask, and never keeps the image." if on
+                         else "Screen reading is off.")} if "screen_reading" in out else out
     elif cmd == "status":
         out = call("GET", "/v1/status")
     elif cmd == "memory":

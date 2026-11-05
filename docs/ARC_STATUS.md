@@ -56,6 +56,38 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## P9 assistant features (2026-11-05)
+
+New, all local and all approval-gated (details: [ARC_P9_ASSISTANT.md](ARC_P9_ASSISTANT.md)):
+- **Reminders and watchers:** reminders, plus "overdue" and "due today" watchers. They respect quiet hours and
+  arrive as tray notifications that are never spoken unprompted.
+- **Whole-plan bundles:** "block my whole plan" in one approval, with one Undo.
+- **Personal routines:** typed steps only, either an allowlisted app or a focus block.
+- **Evening wrap-up and weekly review.**
+- **Memory suggestions:** offered when you mention lasting facts in chat, saved only on approval.
+- **Screen understanding:** uses the local Qwen vision model. Off until `cli screen-reading on`; the image is
+  never saved.
+- **Bug fixed:** a multi-step change that stopped part-way was marked `performed`. It is now `failed` + `partial`
+  with an exact report.
+
+VERIFIED 2026-11-05:
+- **Python suite (`npm run test:arc:python`):** 210 run, 19 opt-in skipped, all pass, including
+  `test_assistant_features.py` (11 offline cases).
+- **Real models together:** real Qwen 3.5 9B + nomic + vision, 38/38 (`test_real_qwen`, `test_semantic`,
+  `test_assistant_features`).
+  - Every new intent routed correctly.
+  - The vision model read "ARC TEST 42" from a synthetic image in 3.4 s.
+  - Screen reading stayed off by default.
+- **Live local Grove with real Qwen:** 15/15 connector checks passed.
+  - The synthetic voice scenario failed once under heavy load: whisper got no clear text on one utterance, and
+    the run took 555 s instead of about 200 s.
+  - It passed on a rerun with normal timings: transcribe 0.84 s, ARC 2.74 s, speak 0.44 s. It is recorded as
+    flaky under load, not a clean pass.
+- **Repo scripts:** all 14 suites, `npx tsc --noEmit` and `npm run build` pass. No Grove app code changed.
+
+NOT verified: real microphone, speakers, wake word, and real tray toasts on screen (DEFERRED). The owner's running
+ARC still runs the code from before P9 until it is restarted.
+
 ## Python cutover: ACTIVE (2026-11-05, owner-approved)
 
 **Python ARC is now the primary ARC.** The owner ran `cutover startup install --yes`. VERIFIED by Claude
