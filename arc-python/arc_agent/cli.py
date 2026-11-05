@@ -92,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
             browser = browser_for_app_window()
             if browser:
                 subprocess.Popen([browser, f"--app={url}", "--start-maximized"], shell=False, close_fds=True)
+                from .assistant.window_icon import brand_soon
+
+                brand_soon(8.0, background=False)  # ARC's icon on the taskbar, not the browser's placeholder
             else:
                 os.startfile(url)  # type: ignore[attr-defined]
             out = {"reply": "Opened the ARC window."}

@@ -1,8 +1,9 @@
 import { ArrowDown, ArrowUp, Mic, RefreshCw, RotateCcw, Square } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Overview, Proposal, Status } from "../api";
+import type { Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
+import { Scene } from "./Scene";
 import { cx, Logo, Presence } from "./Shell";
 
 export const clockText = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
@@ -102,28 +103,11 @@ export function DayStats() {
 
 // ---- Conversation --------------------------------------------------------------------------------------------------
 
-/** The opening note: written from real data only (Grove, the Clock, connector states). No model, nothing invented. */
-function composeBrief(o: Overview | null, s: Status | null, hour: number): { text: string; asks: string[] } {
+/** Suggested first asks, shown under the scene before the conversation starts. */
+function firstAsks(s: Status | null, hour: number): string[] {
   const p = part(hour);
-  if (!o || !s) return { text: "Getting your day together…", asks: [] };
-  const grove = s.connectors.grove?.state;
-  if (grove !== "connected")
-    return {
-      text: `Grove isn't ${grove === "not-connected" || !grove ? "connected" : "reachable right now"}, so I can't see your tasks or Clock. I can still answer questions, keep reminders, run a focus session or remember things for you.`,
-      asks: ["Start a 25 minute focus", "What are my reminders?", "What can you do?"],
-    };
-  const today = o.due.filter((d) => !d.overdue);
-  const overdue = o.due.filter((d) => d.overdue);
-  const next = o.blocks.find((b) => b.end > o.minute);
-  const bits = [today.length ? `${today.length} task${today.length > 1 ? "s" : ""} due today` : "nothing due today"];
-  if (overdue.length) bits.push(`${overdue.length} overdue`);
-  let text = `Here's your ${p}: ${bits.join(" and ")}.`;
-  if (next) text += next.start <= o.minute ? ` You're in ${next.title} until ${clockText(next.end)}.` : ` Next on your Clock is ${next.title} at ${clockText(next.start)}.`;
-  const first = [...overdue, ...today][0];
-  if (first) text += ` If you want one thing to focus on, I'd start with ${first.title}.`;
-  const asks = [p === "evening" ? "Plan my evening" : p === "morning" ? "Plan my day" : "Plan my afternoon", "What should I work on now?"];
-  asks.push(p === "evening" ? "Let's wrap up my day" : "Start a 25 minute focus");
-  return { text, asks };
+  if (s?.connectors.grove?.state !== "connected") return ["Start a 25 minute focus", "What are my reminders?", "What can you do?"];
+  return [p === "evening" ? "Plan my evening" : p === "morning" ? "Plan my day" : "Plan my afternoon", "What should I work on now?", p === "evening" ? "Let's wrap up my day" : "Start a 25 minute focus"];
 }
 
 export function ProposalCard({ p, compact }: { p: Proposal; compact?: boolean }) {
@@ -203,9 +187,9 @@ function TurnView({ t }: { t: Turn }) {
 }
 
 export function Conversation() {
-  const { overview, status, turns, send, busy, reset } = useArc();
+  const { overview, status, turns, send, busy, reset, phase, level } = useArc();
   const { hour } = useNow(overview?.time_zone);
-  const brief = useMemo(() => composeBrief(overview, status, hour), [overview, status, hour]);
+  const asks = useMemo(() => firstAsks(status, hour), [status, hour]);
   const log = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   useLayoutEffect(() => {
@@ -232,18 +216,20 @@ export function Conversation() {
           if (el) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
         }}
       >
-        <ArcMessage>
-          <p className="text-[0.94rem] leading-[1.7] text-bone-100">{brief.text}</p>
-          {!turns.length && brief.asks.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {brief.asks.map((q) => (
-                <button key={q} type="button" disabled={busy} className="btn btn-sm focus-ring" onClick={() => void send(q)}>
+        {!turns.length && (
+          <div className="absolute inset-0 flex flex-col">
+            <div className="min-h-0 flex-1">
+              <Scene phase={phase} level={level} />
+            </div>
+            <div className="flex flex-wrap justify-center gap-2 px-5 pb-5">
+              {asks.map((q) => (
+                <button key={q} type="button" disabled={busy} className="btn btn-sm focus-ring bg-noir-900/80 backdrop-blur" onClick={() => void send(q)}>
                   {q}
                 </button>
               ))}
             </div>
-          )}
-        </ArcMessage>
+          </div>
+        )}
         {turns.map((t) => (
           <TurnView key={t.key} t={t} />
         ))}
@@ -290,6 +276,7 @@ export function Composer() {
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.overflowY = el.scrollHeight > 160 ? "auto" : "hidden";
   }, [text]);
   const submit = () => {
     if (!text.trim() || busy) return;

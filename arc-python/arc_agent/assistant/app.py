@@ -22,6 +22,7 @@ from ..service import window_available
 from ..voice.conversation import Conversation, ConversationSettings
 from ..voice.session import ArcApi
 from ..voice.vad import VadSettings
+from .window_icon import brand_soon
 
 STATE_LABELS = {
     "idle": "Idle (microphone off)", "wake": "Listening for \u201cHey Arc\u201d", "active": "In a conversation",
@@ -235,6 +236,7 @@ class Assistant:
         browser = browser_for_app_window()
         if browser:
             subprocess.Popen([browser, f"--app={url}", "--start-maximized"], shell=False, close_fds=True)
+            brand_soon()  # ARC's icon on the taskbar, not the browser's placeholder
         else:
             os.startfile(url)  # type: ignore[attr-defined]  # default browser
 

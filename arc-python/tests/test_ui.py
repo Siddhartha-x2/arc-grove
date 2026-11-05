@@ -303,5 +303,20 @@ class OpenWindowTests(unittest.TestCase):
         self.assertEqual(status, 200)
 
 
+class WindowIconTests(unittest.TestCase):
+    def test_taskbar_identity_helper_is_safe(self) -> None:
+        from arc_agent.assistant import window_icon as wi
+
+        self.assertTrue(wi.ICON.is_file(), "the window icon ships with ARC")
+        cmd = wi.relaunch_command()
+        self.assertIn("arc_agent.cli", cmd)
+        self.assertIn("'window'", cmd)
+        self.assertNotRegex(cmd, r"code=|token", "the relaunch command carries no secret")
+        self.assertIsInstance(wi.arc_windows(), list)  # read-only scan; matches only ARC's own page windows
+        src = Path(wi.__file__).read_text("utf-8")
+        self.assertIn('buf.value == "ARC"', src)
+        self.assertIn("127.0.0.1_/ui", src, "only windows showing ARC's local page are touched")
+
+
 if __name__ == "__main__":
     unittest.main()
