@@ -3,6 +3,9 @@
 ARC starts when you sign in. Its icon sits by the clock: click **^** if you don't see it, and pin it in Settings →
 Personalization → Taskbar → Other system tray icons.
 
+**The ARC window:** right-click the tray icon → Open ARC window, or left-click the icon. It shows your brief, up next,
+memory and activity, plus approve/undo buttons and a mic. **Aa** changes the text size and the three dots change the accent.
+
 You can talk to ARC in three ways:
 - **Ctrl+Alt+A:** talk, then press it again to end.
 - **Tray icon:** right-click for the menu.

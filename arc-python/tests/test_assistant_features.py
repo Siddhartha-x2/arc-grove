@@ -144,6 +144,18 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(self.tick(), [], "Grove offline: no guesses, no crash")
         self.assertIn("Watchers:", self.say("what are my reminders?")["reply"])
 
+    def test_live_feed_survives_notifications(self) -> None:
+        # Regression: a notification's own id once replaced the feed's numeric id, and /v1/events then failed (500).
+        self.svc.scheduler.on_notify = None
+        self.svc.scheduler.on_notify = lambda n: self.svc.events.publish("notification", note_id=n["id"], kind=n["kind"], text=n["text"])
+        self.svc.scheduler.notify("proactive", "Reminder: synthetic")
+        self.svc.events.publish("notification", id="not-a-number", text="hostile data")
+        code, feed = call(self.port, "GET", "/v1/events?after=0", self.svc.control_token)
+        self.assertEqual(code, 200, feed)
+        ids = [e["id"] for e in feed["events"]]
+        self.assertTrue(all(isinstance(i, int) for i in ids), ids)
+        self.assertEqual(call(self.port, "GET", f"/v1/events?after={max(ids)}", self.svc.control_token)[0], 200)
+
     def test_tray_shows_notifications(self) -> None:
         from arc_agent.assistant import app as app_mod
 

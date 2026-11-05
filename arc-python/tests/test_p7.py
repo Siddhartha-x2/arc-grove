@@ -372,15 +372,22 @@ class AcceptanceTests(unittest.TestCase):
 
         self.assertFalse(AssistantConfig().wake_word, "Hey Arc is off by default")
 
-    def test_l_removed_window_is_not_a_dependency(self) -> None:
+    def test_l_window_is_optional(self) -> None:
+        # The Noir window is installed now, but ARC must never depend on it: take it away and everything still works.
+        from arc_agent import service
+
+        empty = tmpdir(self) / "no-window"
+        empty.mkdir()
+        old = service.UI_DIR
+        service.UI_DIR = empty
+        self.addCleanup(setattr, service, "UI_DIR", old)
         self.assertFalse(window_available())
-        self.assertFalse((ROOT / "ui-app").exists())
         self.assertEqual(call(self.port, "GET", "/ui", None)[0], 404)
         # Every core path works with no window: chat, memory, Grove, approvals, status.
         self.assertIn("Synthetic Java assignment", self.say("what are my tasks?")["reply"])
         self.assertEqual(call(self.port, "GET", "/v1/status", self.svc.control_token)[0], 200)
         for f in (ROOT / "arc_agent").rglob("*.py"):
-            self.assertNotIn("ui-app", f.read_text("utf-8").replace("arc-python/ui-app", ""), f"{f.name} must not need the removed React app")
+            self.assertNotIn("ui-app", f.read_text("utf-8").replace("arc-python/ui-app", ""), f"{f.name} must not need the React source")
 
 
 if __name__ == "__main__":

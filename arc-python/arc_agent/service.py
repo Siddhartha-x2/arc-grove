@@ -155,7 +155,7 @@ class ArcService:
         self.control_token = pysecrets.token_urlsafe(32)
         self.ui_sessions = UiSessions()
         self.events = EventFeed()
-        self.scheduler.on_notify = lambda n: self.events.publish("notification", **{k: n[k] for k in ("id", "kind", "text")})
+        self.scheduler.on_notify = lambda n: self.events.publish("notification", note_id=n["id"], kind=n["kind"], text=n["text"])
         self._server: ThreadingHTTPServer | None = None
         self._lock = InstanceLock(settings.data_dir)
         self._thread: threading.Thread | None = None
@@ -248,6 +248,65 @@ class ArcService:
             if self._speaking:
                 self._speaking.set()
         return {"stopped": was}
+
+    TOOL_LABELS = {
+        "grove.create_task": "Created a Grove task", "grove.reschedule_task": "Moved a Grove task", "grove.set_priority": "Changed a priority",
+        "grove.complete_task": "Completed a Grove task", "grove.delete_task": "Deleted a Grove task", "grove.schedule_block": "Put a block on the Clock",
+        "grove.remove_block": "Removed a Clock block", "memory.remember": "Saved a memory", "memory.correct": "Corrected a memory",
+        "memory.forget": "Forgot a memory", "desktop.open_app": "Opened an app", "reminder.create": "Set a reminder", "reminder.cancel": "Cancelled a reminder",
+        "watch.create": "Started a watcher", "routine.create": "Saved a routine", "routine.run": "Ran a routine", "routine.delete": "Deleted a routine",
+        "plan.bundle": "Blocked a whole plan", "focus.start": "Started a focus session", "focus.stop": "Stopped a focus session",
+        "media.control": "Pressed a media key", "rhythm.set": "Changed a daily notification",
+    }
+
+    def activity(self, limit: int = 12) -> list[dict[str, Any]]:
+        """What ARC did, newest first, in short labels: approved changes, refusals, failures, notifications.
+        Built from the audit log and notifications; never request or memory text."""
+        from datetime import datetime, timezone
+
+        items: list[dict[str, Any]] = []
+        try:
+            lines = self.approvals.audit_file.read_text("utf-8").splitlines()[-200:]
+        except OSError:
+            lines = []
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            ev, tool = e.get("event"), e.get("tool", "")
+            label, tone = None, "ok"
+            if ev == "executed":
+                label = self.TOOL_LABELS.get(tool, f"Ran {tool}")
+            elif ev == "rejected":
+                label, tone = "You rejected a change", "muted"
+            elif ev == "undone":
+                label, tone = "Undid a change", "muted"
+            elif ev in ("execute_failed", "partial", "undo_failed"):
+                label, tone = ("A change stopped part-way · said so" if ev == "partial" else "A change failed · nothing saved"), "bad"
+            elif ev == "tool_failed":
+                src = "Calendar" if "calendar" in tool else "Grove" if "grove" in tool else tool.split(".")[0].title()
+                label, tone = f"{src} read failed · said so", "bad"
+            elif ev == "claim_blocked":
+                label, tone = "Stopped a made-up claim", "muted"
+            elif ev == "screen_read":
+                label, tone = "Looked at your screen", "muted"
+            if label:
+                items.append({"at": e.get("at", ""), "label": label, "tone": tone})
+        for n in self.scheduler.notifications()[-20:]:
+            kind = n.get("kind", "")
+            label = {"briefing": "Morning briefing", "wrapup": "Evening wrap-up"}.get(kind)
+            if kind == "proactive":
+                label = "Focus session ended" if str(n.get("text", "")).startswith("Focus done") else "Reminder" if str(n.get("text", "")).startswith("Reminder") else "Watcher notice"
+            if label:
+                at = str(n.get("at", ""))
+                try:
+                    at = datetime.fromisoformat(at).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                except ValueError:
+                    pass
+                items.append({"at": at, "label": f"{label} · no changes" if kind in ("briefing", "wrapup") else label, "tone": "ok"})
+        items.sort(key=lambda x: x["at"], reverse=True)
+        return items[:limit]
 
     def overview(self) -> dict[str, Any]:
         """Read-only facts for the window's home view. Nothing here is invented:
@@ -447,6 +506,8 @@ class ArcService:
                             out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
                         service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client)
                         return self._send(200, out)
+                    if method == "GET" and path == "/v1/activity":
+                        return self._send(200, {"activity": service.activity()})
                     if method == "GET" and path == "/v1/overview":
                         return self._send(200, service.overview())
                     if method == "GET" and path == "/v1/skills":

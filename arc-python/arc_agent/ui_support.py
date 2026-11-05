@@ -67,7 +67,8 @@ class EventFeed:
 
     def publish(self, type_: str, **data: Any) -> int:
         with self._cond:
-            ev = {"id": self._next, "type": type_, "at": time.time(), **data}
+            # The feed's own fields always win: event data can never replace the numeric id clients page by.
+            ev = {**data, "id": self._next, "type": type_, "at": time.time()}
             self._next += 1
             self._events.append(ev)
             self._cond.notify_all()

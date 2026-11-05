@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+/* ARC · Intelligence Layer — Noir. Instrument Serif for voice, Manrope for everything else. */
+@theme {
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
+
+  --color-noir-950: #0d0d0f;
+  --color-noir-900: #131315;
+  --color-noir-850: #18181b;
+  --color-noir-800: #1d1d20;
+  --color-noir-750: #232327;
+  --color-noir-700: #2b2b30;
+  --color-noir-600: #3a3a40;
+
+  --color-bone-50: #f4efe7;
+  --color-bone-100: #e9e2d6;
+  --color-bone-200: #cfc7ba;
+  --color-bone-300: #a9a297;
+  --color-bone-400: #8b857c;
+  --color-bone-500: #6c675f;
+
+  --color-teal: #5cc8b2;
+  --color-signal: #e8634e;
+}
+
+/* Accent swatches (top bar). Dawn is the default copper; Amber and Ember are alternatives. */
+:root,
+:root[data-accent="dawn"] {
+  --accent: #e6a774;
+  --accent-soft: #f2c9a0;
+  --accent-deep: #b4552e;
+  --planet-hi: #f0b382;
+  --planet-mid: #c0623a;
+  --planet-lo: #4a1a0e;
+}
+:root[data-accent="amber"] {
+  --accent: #e7b75a;
+  --accent-soft: #f4d690;
+  --accent-deep: #a8712a;
+  --planet-hi: #f6d48a;
+  --planet-mid: #c58b34;
+  --planet-lo: #3f2a0c;
+}
+:root[data-accent="ember"] {
+  --accent: #c8663d;
+  --accent-soft: #e39a76;
+  --accent-deep: #7e3418;
+  --planet-hi: #e48a5f;
+  --planet-mid: #9b3f1e;
+  --planet-lo: #2c0e07;
+}
+
+/* Text size (top bar "Aa"). */
+:root { font-size: 15px; }
+:root[data-size="1"] { font-size: 16px; }
+:root[data-size="2"] { font-size: 17.5px; }
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--color-noir-950);
+  color: var(--color-bone-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection {
+  background: color-mix(in oklab, var(--accent) 40%, transparent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-noir-600) transparent;
+}
+
+@layer components {
+  .serif { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.01em; }
+  .card {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--color-noir-800) 92%, white 2%), var(--color-noir-850));
+    border: 1px solid rgb(255 255 255 / 0.05);
+    border-radius: 1.6rem;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 30px 60px -40px rgb(0 0 0 / 0.8);
+  }
+  .well {
+    background: var(--color-noir-900);
+    border: 1px solid rgb(255 255 255 / 0.05);
+    border-radius: 1.15rem;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    border-radius: 999px; padding: 0.38rem 0.8rem;
+    background: var(--color-noir-900); border: 1px solid rgb(255 255 255 / 0.05);
+    font-size: 0.78rem; color: var(--color-bone-200); white-space: nowrap;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    border-radius: 999px; padding: 0.5rem 0.95rem;
+    background: var(--color-noir-750); border: 1px solid rgb(255 255 255 / 0.06);
+    font-size: 0.8rem; font-weight: 600; color: var(--color-bone-100);
+    transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
+  }
+  .pill:hover { background: var(--color-noir-700); border-color: color-mix(in oklab, var(--accent) 35%, transparent); }
+  .pill:active { transform: scale(0.97); }
+  .pill-accent {
+    background: var(--accent); color: #1b120b; border-color: transparent;
+  }
+  .pill-accent:hover { background: var(--accent-soft); }
+  .pill:disabled { opacity: 0.45; pointer-events: none; }
+  .icon-btn {
+    display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 0.95rem;
+    color: var(--color-bone-400); transition: background 0.2s, color 0.2s;
+  }
+  .icon-btn:hover { color: var(--color-bone-100); background: rgb(255 255 255 / 0.04); }
+  .icon-btn[aria-current="page"] { color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, var(--color-noir-800)); }
+  .eyebrow { font-size: 0.68rem; letter-spacing: 0.32em; text-transform: uppercase; font-weight: 700; }
+  .focus-ring:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

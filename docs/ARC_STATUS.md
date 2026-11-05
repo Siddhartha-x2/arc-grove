@@ -56,6 +56,33 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## ARC window rebuilt: "Intelligence Layer", Noir (2026-11-05, owner's design)
+
+The owner supplied a design concept (Noir · Instrument Serif + Manrope) and asked for it to be built. The window
+is back, rebuilt from that design. Details are in ARC_VOICE_ASSISTANT.md → "The ARC window".
+- **Built:** the planet (canvas, reacts to ARC's state and your voice), the phase line, a brief from real data,
+  approvals with Undo, Up next, the memory constellation with Save/Skip, Activity, the composer with a mic,
+  three accents and three text sizes, the Memory/Connections/Activity pages, and a phone layout.
+- **New read-only endpoint:** `/v1/activity`, which gives labels only, never request text.
+- **Bug found while checking it in the browser, and fixed:** a notification's own id overwrote the live event
+  feed's numeric id, so `/v1/events` failed with a 500 after any reminder or briefing. That broke the tray's live
+  feed too. `EventFeed.publish` now always keeps its own fields, and there's a regression test.
+
+VERIFIED 2026-11-05:
+- **Python suite:** 219 run, 20 opt-in skipped, all pass, including the new window-safety test (CSP, bundled
+  fonts, no remote resources, no unsafe HTML) and the event-feed regression.
+- **Type checks and builds:** `tsc` for the window and the repo pass, and so do the window build and
+  `npm run build`.
+- **In the built-in browser against a demo ARC with synthetic data:**
+  - 1440×900 and 375×812 both work.
+  - A brief chip sent a real request and got a grounded plan.
+  - Save stored the waiting memory (8 → 9 kept).
+  - The Ember and Amber accents and the larger text size apply.
+  - `/v1/events` returns 200 and long-polls.
+  - No sideways scroll on a phone.
+- **NOT verified:** the in-window microphone with a real voice, which needs the browser's permission on the real
+  PC.
+
 ## Everyday tools (2026-11-05)
 
 Added to make ARC useful every day. All are local, and every change needs approval. The owner's guide is

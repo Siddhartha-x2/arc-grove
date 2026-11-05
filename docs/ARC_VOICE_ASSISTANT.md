@@ -38,28 +38,53 @@ confirm, on-screen delete, stop, mute, inactivity, optional Hey Arc) is in
 [ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md#6-owners-real-device-voice-acceptance-checklist). Automated tests use
 synthetic speech only.
 
-## The ARC window (removed, to be redesigned)
+## The ARC window: "Intelligence Layer" (Noir, 2026-11-05)
 
-The first window design (React + Tailwind: orb, chat, palette, Ambient mode) was removed on 2026-11-05 because
-the owner wasn't happy with its design and polish. It will be redone later. Its code stays in git history
-(last version: commit `90568e1`).
+Built from the owner's design concept: **Noir · Instrument Serif + Manrope**. The source is in
+`arc-python/ui-app` (React 19, Tailwind 4, Vite, motion), and the build is in `arc_agent/ui`, which is committed so
+running ARC never needs npm. Open it from the tray (**Open ARC window**, or a left-click on the icon), or with
+`python -m arc_agent.cli window`.
 
-**Still in place for the next design:**
-- **Serving:** `GET /ui` serves a built page from `arc_agent/ui/`. With nothing there, `/ui` returns 404.
-- **Sign-in:** one-time codes (`POST /v1/ui/code`, control token only, 60 s, single use) are exchanged for a window
-  session at `POST /v1/ui/session`, from ARC's own origin only.
-- **Window limits:** a window session can't shut ARC down, mint codes, or change keys, connectors, folders, apps
-  or repositories.
-- **Page security:** a strict Content-Security-Policy, no framing and `nosniff`.
-- **Data the window used:**
-  - the live event feed `GET /v1/events?after=&wait=`
-  - `GET /v1/overview` (name, next, due, today's Clock blocks, day hours)
-  - `GET /v1/skills`
-  - the `display_name` setting
-  - assistant state at `/v1/assistant/state`
+- **Top bar:**
+  - ARC, and the local model ("Qwen3.5 9B · on this PC").
+  - **Aa** buttons for three text sizes.
+  - Three accent swatches: **Dawn** (copper, default), **Amber** and **Ember**. The planet, buttons and lines all
+    follow the swatch.
+  - Your initial.
+- **Rail:** Home, Memory, Connections, Activity.
+- **Home:**
+  - "Good evening, *name*." with live date and time, and status chips: Grove, LM Studio, Mic (hollow = closed,
+    pulsing = listening), Calendar.
+  - **The planet:** a copper sphere with a tilted ring, an orbit with four moons, stars, and a voice wave. The
+    ring glows with your voice while listening, the moons speed up while ARC thinks or works, and the planet
+    pulses while it speaks. Tap or hold it to talk.
+  - **Phase line:** *Ready* / *Listening* / *Thinking* / *Working* / *Speaking*, with a diamond that moves along it.
+  - **Brief card:** before you say anything, it's a brief written from real data only, for example "Evening brief:
+    2 Grove tasks left today and Lab session at 21:37. Calendar isn't connected…", with action chips. After you
+    ask, it shows ARC's reply, approval cards (**Approve** / **Reject**, and whether voice is allowed) and
+    **Undo**. "Earlier" shows the rest of the conversation.
+- **Right column:**
+  - **Up next:** Clock blocks still ahead, then tasks due today with no time, each with **Move**, which pre-fills
+    the request.
+  - **Memory:** a constellation of what ARC remembers (hover a star to read it), and **Wants to remember** with
+    **Save** / **Skip** for a waiting memory proposal.
+  - **Activity:** approved changes, refusals, reported failures and notifications, from the new read-only
+    `/v1/activity`. It never shows your words.
+- **Composer:** a mic button (tap to start and again to send, or hold and release; Space works too), a live level
+  meter, the message box, and **Reset** for a new conversation. `/` focuses the box and Esc stops speaking.
+- **Pages:** Memory (grouped by kind, with Forget), Connections (states, plus the command line to connect each
+  one), Activity (the full list).
+- **Phone width:** the layout stacks, the rail becomes a bottom bar, there's no sideways scroll, and Move and
+  Forget stay visible on touch.
 
-The tray's **Open ARC window** item and `python -m arc_agent.cli window` reappear by themselves once
-`arc_agent/ui/index.html` exists. Until then, a left-click on the tray icon says the window is being redesigned.
+**Security is unchanged:**
+- **Sign-in:** a one-time code from the tray. The window session is kept in memory only.
+- **Origin rules:** same origin only; the control token never works from a browser.
+- **Page:** the strict CSP. Fonts are bundled locally, nothing is fetched from another host, and nothing is
+  inserted as HTML.
+- **Window limits:** a window session still can't change keys, connectors, folders, apps, screen reading or
+  shutdown.
+- **ARC doesn't need the window:** with it removed, every core path still works (`test_p7.test_l_window_is_optional`).
 
 ## How it works
 

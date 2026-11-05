@@ -103,11 +103,29 @@ class UiServiceTests(unittest.TestCase):
     def ui(self, token: str, extra: dict | None = None) -> dict:
         return {"Authorization": f"Bearer {token}", "Origin": self.origin, "Sec-Fetch-Site": "same-origin", **(extra or {})}
 
-    def test_no_window_design_yet(self) -> None:
+    def test_noir_window_is_installed_and_safe(self) -> None:
+        """The Noir window (Instrument Serif + Manrope) is built into ARC and served under the strict CSP."""
         from arc_agent import service
 
-        self.assertFalse(service.window_available(), "the first design was removed; a new one is still to come")
-        self.assertEqual(req(self.port, "GET", "/ui")[0], 404)
+        self.assertTrue(service.window_available())
+        code, headers, page = req(self.port, "GET", "/ui")
+        self.assertEqual(code, 200)
+        self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+        html = page.decode()
+        self.assertIsNone(re.search(r"(src|href)=\"https?://", html), "no remote scripts, styles or fonts")
+        self.assertNotRegex(html, r"<script>|<style", "no inline script or style")
+        assets = [p.name for p in (service.UI_DIR / "assets").iterdir()]
+        self.assertTrue(any(n.startswith("instrument-serif") and n.endswith(".woff2") for n in assets), "Instrument Serif ships with ARC")
+        self.assertTrue(any(n.startswith("manrope") and n.endswith(".woff2") for n in assets), "Manrope ships with ARC")
+        for css in (service.UI_DIR / "assets").glob("*.css"):
+            self.assertNotRegex(css.read_text("utf-8"), r"url\(\s*['\"]?https?://|@import\s+url", css.name)
+        src = service.UI_DIR.parents[1] / "ui-app" / "src"
+        for f in src.rglob("*.ts*"):
+            self.assertNotRegex(f.read_text("utf-8"), r"dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|https?://(?!127\.0\.0\.1)", str(f))
+        # The window's data routes answer for a window session.
+        tok = self.window_token()
+        for path in ("/v1/status", "/v1/overview", "/v1/memory", "/v1/activity"):
+            self.assertEqual(req(self.port, "GET", path, headers=self.ui(tok))[0], 200, path)
 
     def test_page_and_security_headers(self) -> None:
         stand_in_window(self)
@@ -204,6 +222,13 @@ class OpenWindowTests(unittest.TestCase):
         notes: list[tuple] = []
         a = app_mod.Assistant(Path(tmp.name), source_factory=lambda: None, tray_factory=FakeTray, show=lambda s: None)
         a.tray.notify = lambda *x: notes.append(x)  # type: ignore[method-assign]
+        from arc_agent import service
+
+        empty = Path(tmp.name) / "no-window"
+        empty.mkdir()
+        old = service.UI_DIR
+        service.UI_DIR = empty  # as if no window design were installed
+        self.addCleanup(setattr, service, "UI_DIR", old)
         self.assertNotIn("Open ARC window", [m[0] for m in a.menu()])
         a.open_window()
         self.assertIn("redesigned", notes[0][1])

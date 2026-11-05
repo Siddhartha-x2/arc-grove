@@ -44,7 +44,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `voice/mic.py`, `voice/vad.py`, `voice/conversation.py` | live microphone (open only while listening), voice detection, hands-free conversation with opt-in "Hey Arc" |
 | `assistant/` | the Windows assistant: `python -m arc_agent.assistant` (tray, Ctrl+Alt+A, on-screen approvals); see `docs/ARC_VOICE_ASSISTANT.md` |
 | `migrate.py` | memory migration CLI: dry run (writes nothing), apply and rollback (backup first, `--yes`) |
-| `ui_support.py` | backend for ARC's window: one-time sign-in, window sessions and a live event feed. The first window design was removed on 2026-11-05 pending a redesign; a new build goes in `arc_agent/ui/` |
+| `ui_support.py`, `ui/`, `../ui-app/` | ARC's window, "Intelligence Layer" (Noir · Instrument Serif + Manrope): one-time sign-in, window sessions, live event feed; source in `ui-app/` (`npm run build` writes `arc_agent/ui/`, committed) |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |
 | `instance.py` | one ARC per data folder (OS lock on `arc.lock`, released on crash) and an exclusive port bind |
