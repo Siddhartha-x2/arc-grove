@@ -208,31 +208,32 @@ export function Conversation() {
           </button>
         )}
       </div>
-      <div
-        ref={log}
-        className="relative min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5"
-        onScroll={() => {
-          const el = log.current;
-          if (el) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
-        }}
-      >
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* The ink painting: the whole stage when empty, a dimmed backdrop behind the conversation. */}
+        <div className={cx("pointer-events-none absolute inset-0 transition-opacity duration-700", turns.length ? "opacity-30" : "opacity-100")}>
+          <Scene phase={phase} level={level} />
+        </div>
+        <div
+          ref={log}
+          className="relative min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5"
+          onScroll={() => {
+            const el = log.current;
+            if (el) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+          }}
+        >
+          {turns.map((t) => (
+            <TurnView key={t.key} t={t} />
+          ))}
+        </div>
         {!turns.length && (
-          <div className="absolute inset-0 flex flex-col">
-            <div className="min-h-0 flex-1">
-              <Scene phase={phase} level={level} />
-            </div>
-            <div className="flex flex-wrap justify-center gap-2 px-5 pb-5">
-              {asks.map((q) => (
-                <button key={q} type="button" disabled={busy} className="btn btn-sm focus-ring bg-noir-900/80 backdrop-blur" onClick={() => void send(q)}>
-                  {q}
-                </button>
-              ))}
-            </div>
+          <div className="relative flex flex-wrap justify-center gap-2 px-5 pb-5">
+            {asks.map((q) => (
+              <button key={q} type="button" disabled={busy} className="btn btn-sm focus-ring bg-noir-900/80 backdrop-blur" onClick={() => void send(q)}>
+                {q}
+              </button>
+            ))}
           </div>
         )}
-        {turns.map((t) => (
-          <TurnView key={t.key} t={t} />
-        ))}
       </div>
       {!following && (
         <button

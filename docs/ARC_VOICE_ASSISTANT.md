@@ -75,13 +75,19 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
   - **Memory:** search, cards grouped by kind, and a two-step **Forget**.
   - **Connections:** each service with what it can do, a state badge, and the command to connect it.
   - **Activity:** grouped by day.
-- **Arcane orbit (2026-11-06):** before you say anything, the conversation area shows an animated scene in place
-  of the opening message. ARC's planet floats over a turning magic circle with light rising from it, seven spectral
-  swords orbit it, and there are embers, stars and the odd shooting star. The swords speed up and glow while ARC
-  thinks or works, and the circle pulses with your voice while it listens. The swords alternate two original designs: a
-  katana-style blade (curve, angled tip, glowing temper line, round guard, diamond-wrapped grip) and a runeblade
-  (straight double edge, glowing runes in the fuller, swept-wing guard with a teal gem). It's drawn in code
-  (`ui-app/src/components/Scene.tsx`), stops animating under reduced motion, and the suggested asks sit beneath it.
+- **Ink and steel (2026-11-06, the owner's pick from eight concepts):** the conversation area is an ink-wash
+  painting. A lone swordsman in a straw hat stands on a cliff under a copper moon with a brushed ring (ARC's
+  planet). Around him are layered mountains fading into drifting mist, an old pine and falling leaves, and ARC's
+  red seal sits in the corner.
+  - **Ready:** calm wind.
+  - **Listening:** the wind rises with your voice.
+  - **Thinking or working:** brush strokes paint themselves across the sky and the mist speeds up.
+  - **Answer arrives:** he draws his blade, and one copper brush slash cuts across the scene and scatters the leaves.
+  - **Offline:** the painting dims.
+
+  It fills the empty conversation and stays as a dimmed backdrop behind messages, so the reactions are always
+  visible. It's drawn in code (`ui-app/src/components/Scene.tsx`) and is still under reduced motion. It replaces
+  the earlier "Arcane orbit" planet-and-swords scene, which is in git history.
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
   identity (`ARC.PersonalAssistant.Window`) with the same icon and a relaunch command. It only touches windows
