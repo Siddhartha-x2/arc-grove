@@ -269,6 +269,9 @@ class MemoryStore:
         with self._tx():
             cur = self._db.execute("DELETE FROM memories WHERE profile_id=? AND id=?", (self.profile_id, record_id))
             # A record whose replacement is deleted is not resurrected: it stays outdated history.
+            # Its search vector (if any) goes with it at once: forgetting leaves nothing behind.
+            if self._db.execute("SELECT 1 FROM sqlite_master WHERE name='memory_vectors'").fetchone():
+                self._db.execute("DELETE FROM memory_vectors WHERE profile_id=? AND id=?", (self.profile_id, record_id))
         return cur.rowcount == 1
 
     def relevant(self, query: str, limit: int = 8, kinds: tuple[str, ...] | None = None, boost: tuple[str, ...] = (),

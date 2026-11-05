@@ -51,6 +51,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `doctor.py` | read-only cutover readiness check (`cli doctor`); see `docs/ARC_P7_CUTOVER.md` |
 | `relocate.py`, `cutover.py` | verified data-folder move; cutover preflight, verify and rollback-check (P7) |
 | `context.py` | bounded, labeled model context: confirmed memory, conversation, retrieved data (P8) |
+| `semantic.py` | memory search by meaning with LM Studio's nomic embedding model; hybrid with word matching, falls back to words |
 | `planner.py` | grounded plans and reviews: what to work on, goal plans, behind, projects, what changed (P8); see `docs/ARC_P8_INTELLIGENCE.md` |
 
 Architecture, ownership table and the staged plan are in `../docs/ARC_PYTHON_MIGRATION.md`.

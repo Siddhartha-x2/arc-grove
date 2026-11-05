@@ -1,5 +1,7 @@
 """LLM provider interface and the LM Studio adapter for the existing local
-Qwen3.5 9B. ARC never loads, downloads or replaces a model."""
+Qwen3.5 9B. ARC never downloads, installs or replaces a model. For memory
+search it can use an embedding model that is already in LM Studio
+(nomic-embed-text-v1.5 by default); LM Studio loads it on first use."""
 
 from __future__ import annotations
 
@@ -41,13 +43,15 @@ Opener = Callable[..., Any]
 
 
 class LMStudioProvider:
-    def __init__(self, port: int = 1235, api_key: str = "", timeout: float = 60.0, opener: Opener = urllib.request.urlopen) -> None:
+    def __init__(self, port: int = 1235, api_key: str = "", timeout: float = 60.0, opener: Opener = urllib.request.urlopen,
+                 embedding_model: str = "text-embedding-nomic-embed-text-v1.5") -> None:
         self.base = f"http://127.0.0.1:{port}"
         self.api_key = api_key
         self.timeout = timeout
         self._open = opener
+        self.embedding_model = embedding_model
 
-    def _request(self, path: str, body: dict[str, Any] | None, timeout: float) -> dict[str, Any]:
+    def _request(self, path: str, body: dict[str, Any] | None, timeout: float, limit: int = 200_000) -> dict[str, Any]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -55,7 +59,7 @@ class LMStudioProvider:
         req = urllib.request.Request(self.base + path, data=data, headers=headers, method="POST" if data else "GET")
         try:
             with self._open(req, timeout=timeout) as res:
-                raw = res.read(200_000)
+                raw = res.read(limit)
         except urllib.error.HTTPError as e:
             raise ModelError("error", f"The local model returned HTTP {e.code}.") from None
         except (socket.timeout, TimeoutError):
@@ -104,3 +108,22 @@ class LMStudioProvider:
             return json.loads(content)
         except json.JSONDecodeError:
             raise ModelError("malformed", "The local model did not return valid JSON.") from None
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        """Vectors for up to 16 short texts from the embedding model already in LM Studio. Raises ModelError
+        when it isn't available; callers fall back to word matching."""
+        if not self.embedding_model:
+            raise ModelError("embeddings_off", "Memory search by meaning is turned off.")
+        if not texts or len(texts) > 16:
+            raise ModelError("invalid", "Embed 1-16 texts at a time.")
+        data = self._request("/v1/embeddings", {"model": self.embedding_model, "input": [t[:2000] for t in texts]}, min(self.timeout, 30.0), limit=2_000_000)
+        rows = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or len(rows) != len(texts):
+            raise ModelError("malformed", "The embedding model returned an unexpected response.")
+        out = []
+        for r in sorted(rows, key=lambda r: r.get("index", 0) if isinstance(r, dict) else 0):
+            v = r.get("embedding") if isinstance(r, dict) else None
+            if not isinstance(v, list) or not v or not all(isinstance(x, (int, float)) for x in v):
+                raise ModelError("malformed", "The embedding model returned an unexpected vector.")
+            out.append([float(x) for x in v])
+        return out

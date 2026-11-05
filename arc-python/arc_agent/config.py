@@ -42,6 +42,8 @@ class Settings:
     lm_port: int = 1235
     lm_api_key: str = ""
     model_timeout: float = 60.0
+    # Embedding model already in LM Studio, used to find memories by meaning. "" turns it off (word matching only).
+    embedding_model: str = "text-embedding-nomic-embed-text-v1.5"
     time_zone: str = "Asia/Kolkata"
 
     def __post_init__(self) -> None:
@@ -68,6 +70,8 @@ class Settings:
             values["lm_api_key"] = env["ARC_LM_API_KEY"]
         if env.get("ARC_MODEL_TIMEOUT"):
             values["model_timeout"] = float(env["ARC_MODEL_TIMEOUT"])
+        if "ARC_EMBED_MODEL" in env:
+            values["embedding_model"] = "" if env["ARC_EMBED_MODEL"].strip().lower() in ("", "off", "0", "none") else env["ARC_EMBED_MODEL"].strip()
         values.update({k: v for k, v in overrides.items() if v is not None})
         if "data_dir" in values:
             values["data_dir"] = Path(str(values["data_dir"]))

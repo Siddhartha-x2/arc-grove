@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .memory import MemoryRecord, MemoryStore
+from .semantic import SemanticIndex, hybrid
 
 # Which kinds of memory each kind of request is about (they rank higher when nothing more specific matches).
 INTENT_KINDS: dict[str, tuple[str, ...]] = {
@@ -72,11 +73,12 @@ def retrieved(source: str, text: str, priority: int = 2, **meta: Any) -> Item:
 
 
 class ContextBuilder:
-    def __init__(self, memory: MemoryStore, budget_chars: int = 3200, now: float | None = None) -> None:
-        self.memory, self.budget, self.now = memory, budget_chars, now
+    def __init__(self, memory: MemoryStore, budget_chars: int = 3200, now: float | None = None, index: SemanticIndex | None = None) -> None:
+        self.memory, self.budget, self.now, self.index = memory, budget_chars, now, index
 
     def recall(self, query: str, intent: str = "chat", limit: int = 6) -> list[MemoryRecord]:
-        return self.memory.relevant(query, limit, boost=INTENT_KINDS.get(intent, ()), now=self.now)
+        """Relevant memory by words and, when the embedding model is available, by meaning."""
+        return hybrid(self.memory, self.index, query, limit, boost=INTENT_KINDS.get(intent, ()), now=self.now)
 
     def build(self, request: str, intent: str = "chat", turns: list[dict[str, str]] | None = None,
               extra: list[Item] | None = None, memory_limit: int = 6) -> dict[str, Any]:

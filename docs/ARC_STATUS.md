@@ -56,6 +56,21 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Memory search by meaning (2026-11-05)
+
+ARC now finds memories by meaning as well as by words: "getting a car" finds "buy a new vehicle". It uses
+`text-embedding-nomic-embed-text-v1.5`, which was already in LM Studio, so nothing was downloaded or installed.
+Vectors stay in ARC's own SQLite file, and forgetting a memory deletes its vector. If embeddings are unavailable,
+ARC falls back to word matching. Details are in [ARC_P8_INTELLIGENCE.md](ARC_P8_INTELLIGENCE.md#memory-search-by-meaning-semanticpy-added-2026-11-05).
+
+VERIFIED 2026-11-05:
+- **Python suite:** 196 run, 17 opt-in skipped, all pass. This includes `test_semantic.py` (11 offline cases).
+- **Real models:** real nomic and real Qwen together, 25/25 (`test_real_qwen` 13 + the semantic set), including
+  the real-model check car → vehicle, APIs → backend, focused study → deep work.
+- **Routing fix:** "Summarize my project plan" (a file) was once routed to `review.projects`. The tool descriptions
+  were sharpened, and the case then passed 3 out of 3 runs.
+- The owner's running ARC still runs the code from before this change until it is restarted.
+
 ## Python P7 tooling + P8 personal intelligence (2026-11-05)
 
 **Stage reached:**

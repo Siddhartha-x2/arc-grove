@@ -129,7 +129,7 @@ class ArcService:
         for c in (self.desktop, self.files, self.github):
             self.connectors.connect(c)
         self.now = now
-        self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout)
+        self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout, embedding_model=settings.embedding_model)
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now)

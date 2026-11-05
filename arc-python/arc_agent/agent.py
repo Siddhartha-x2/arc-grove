@@ -24,6 +24,7 @@ from .llm import ModelError, ModelProvider
 from .memory import KINDS, MemoryStore, MemoryStoreError
 from .briefing import compose_briefing
 from .context import ContextBuilder
+from .semantic import SemanticIndex, best_by_meaning
 from . import planner
 from .preferences import Preferences
 from .timeutil import zoned
@@ -123,6 +124,8 @@ class Agent:
         self._session_started: str | None = None
         self.tools = ToolRegistry()
         self._register()
+        # Memory search by meaning, if the model provider can embed (LM Studio's nomic model); else words only.
+        self.index = SemanticIndex(memory, model)
 
     # ---- tools -------------------------------------------------------------
     def _register(self) -> None:
@@ -168,7 +171,7 @@ class Agent:
             ToolSpec("plan.goal", "Turn a goal the user wants to reach (learn a skill, finish a project, prepare for something) into milestones and first steps.",
                      "arc", "read", self._plan_goal, {"text": Param(str, 2000)}),
             ToolSpec("review.behind", "What the user is falling behind on: overdue and urgent tasks, goals with no next step.", "arc", "read", self._review_behind),
-            ToolSpec("review.projects", "Summarise the user's active projects and goals.", "arc", "read", self._review_projects),
+            ToolSpec("review.projects", "Overview of all the user's active projects and goals together (from ARC memory and Grove). Not for one named file, document or plan file: that is files.summarize.", "arc", "read", self._review_projects),
             ToolSpec("review.changes", "What changed since the last session: approved changes and memory updates.", "arc", "read", self._review_changes),
             ToolSpec("chat", "Conversation that needs no tool or data change.", "arc", "read", self._chat, {"text": Param(str, 2000)}),
         ):
@@ -191,7 +194,7 @@ class Agent:
         return self._propose("memory.remember", f"Remember ({kind}): “{clean}”.", {"kind": kind, "text": clean}, execute)
 
     def _recall(self, text: str = "") -> dict[str, Any]:
-        found = self.memory.list() if text.startswith("/memory") else self.memory.relevant(text, now=self.now())
+        found = self.memory.list() if text.startswith("/memory") else self._ctx().recall(text, "chat", 8)
         if not found:
             return {"reply": "I have no confirmed memory about that."}
         now = self.now()
@@ -205,7 +208,7 @@ class Agent:
     def _correct(self, text: str) -> dict[str, Any]:
         new_text = self._CORRECTION_LEAD.sub("", text.strip()).strip(" ,.") or text.strip()
         new_text = re.sub(r",?\s+(not|instead of)\s+[^,.]{1,40}$", "", new_text).strip(" ,.") or new_text  # "on Monday, not Friday" -> "on Monday"
-        found = self.memory.best_match(new_text)
+        found = self._match(new_text)
         if isinstance(found, str):
             return {"reply": found + " To save it as new, say “remember …”."}
         old = found
@@ -218,7 +221,7 @@ class Agent:
 
     def _forget(self, text: str) -> dict[str, Any]:
         query = re.sub(r"^(please\s+)?(forget|delete|remove)\s+(that\s+|about\s+|the memory\s+)?", "", text.strip(), flags=re.I)
-        found = self.memory.best_match(query)
+        found = self._match(query)
         if isinstance(found, str):
             return {"reply": found}
         old = found
@@ -529,7 +532,14 @@ class Agent:
 
     # ---- planning and reviews (P8) --------------------------------------------------------------
     def _ctx(self) -> ContextBuilder:
-        return ContextBuilder(self.memory, now=self.now())
+        return ContextBuilder(self.memory, now=self.now(), index=self.index)
+
+    def _match(self, query: str):
+        """The one memory a correction or "forget" is about: by words, else clearly by meaning."""
+        found = self.memory.best_match(query)
+        if isinstance(found, str) and found.startswith("I couldn't find"):
+            return best_by_meaning(self.index, query) or found
+        return found
 
     def _from(self, r: "planner.Result") -> dict[str, Any]:
         out: dict[str, Any] = {"reply": r.reply, "data": r.data, "basis": r.basis}
@@ -635,7 +645,8 @@ class Agent:
                     "target: an app name, words from a file name, or a GitHub owner/repo (empty for all repos). "
                     "Use files.summarize when the user asks to summarise, read or explain one of their files, plans or notes; you cannot see files any other way. "
                     "Use plan.next for 'what should I work on / do next / prioritize' and for checking tasks to suggest how to finish them; put any time the user has in minutes. "
-                    "Use plan.goal when the user states a goal or skill they want to reach. Use review.behind, review.projects or review.changes for those questions. "
+                    "Use plan.goal when the user states a goal or skill they want to reach. Use review.behind, review.projects or review.changes for those questions; "
+                    "review.projects only for an overview of all projects ('my active projects'), never for one named file such as 'my project plan' or 'my notes' (files.summarize). "
                     "Use memory.correct when the user corrects something ARC remembered, and memory.forget when they ask ARC to forget it. "
                     "Use chat for anything else. Return JSON only.",
                 },

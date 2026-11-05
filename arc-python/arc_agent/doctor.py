@@ -131,6 +131,18 @@ def check(settings: Settings, listening: Callable[[int], bool] = _listening, lm_
         names = [str(x.get("id")) for x in (models or {}).get("data", []) if isinstance(x, dict)][:5]
         add("model", OK if names else WARN, f"LM Studio on {settings.lm_port}: {', '.join(names)}" if names else f"LM Studio isn't answering on {settings.lm_port}; ARC still runs, without chat")
 
+    # ---- memory search by meaning (lists LM Studio's models only; nothing is loaded) ----------
+    if not settings.embedding_model:
+        add("memory search", INFO, "by words only (ARC_EMBED_MODEL is off)")
+    else:
+        listed = lm_get(f"http://127.0.0.1:{settings.lm_port}/v1/models")
+        ids = [str(x.get("id")) for x in (listed or {}).get("data", []) if isinstance(x, dict)]
+        if settings.embedding_model in ids:
+            add("memory search", OK, f"by words and meaning ({settings.embedding_model}, in LM Studio; loaded on first use)")
+        else:
+            add("memory search", WARN if listed else INFO,
+                f"by words only: {settings.embedding_model} isn't in LM Studio" if listed else "by words only while LM Studio isn't answering")
+
     # ---- connectors ------------------------------------------------------------------
     if status:
         for key, c in sorted((status.get("connectors") or {}).items()):

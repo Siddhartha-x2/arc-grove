@@ -45,6 +45,26 @@ framework and no autonomous loops.
 | Agent-generated suggestions | labeled `suggested`, shown in the reply, stored only if you approve ("save this plan") | Only as a proposal |
 | Outdated or superseded information | `memories.superseded_by` (kept as history, never retrieved) | No |
 
+## Memory search by meaning (`semantic.py`, added 2026-11-05)
+
+"Thinking about getting a car" now finds "I want to buy a new vehicle", and "forget my car plans" finds it too.
+- **Model:** the embedding model already in LM Studio, `text-embedding-nomic-embed-text-v1.5`. Nothing was
+  downloaded or installed. LM Studio loads it on first use; the first call took 6.6 s, later calls are fast.
+  Qwen is not replaced. `ARC_EMBED_MODEL=off` turns it off; `doctor` shows "memory search: by words and meaning".
+- **Storage:** vectors (768 numbers each) live next to the memory in the same SQLite file, table
+  `memory_vectors`. There is one vector per **current, shared** record, keyed by profile, never sent anywhere
+  else. Private, superseded and forgotten records have none; forgetting deletes the vector at once.
+- **Freshness:** vectors are refreshed lazily before a search. New or edited records are embedded (at most 32
+  per search), and vectors for records that are gone are dropped.
+- **Hybrid ranking:** word overlap as before, plus a bonus for similarity at or above **0.60**. That
+  threshold was measured on this PC: related pairs scored 0.63–0.74, unrelated ones 0.58 or lower. Meaning alone
+  only lets in clearly related records. "Forget" and "actually…" use meaning only when no words match *and*
+  one record is a clear winner; otherwise ARC asks which one.
+- **Fallback:** if the embedding model is unavailable, search uses words only, waits 2 minutes before retrying,
+  and nothing fails.
+- **Tests:** `tests/test_semantic.py`, 11 offline cases with a deterministic concept embedder, plus one opt-in
+  case with the real nomic model.
+
 ## Context selection (`context.py`)
 
 The model sees a bounded JSON context (3,200 characters by default):
@@ -101,8 +121,8 @@ access.
 
 ## Known limits
 
-- Relevance is lexical (stemmed words plus kinds), not semantic. Synonyms like "car" and "vehicle" don't match.
-  An embedding index would be a later step.
+- Meaning-based search is only as good as nomic-embed. The 0.60 threshold is conservative, so a loosely related
+  memory may still be missed. ARC says what it used in the reply's `basis`.
 - "What changed" covers only what went through ARC.
 - One change is offered per reply. A multi-step plan asks for approval one step at a time.
 - Goal milestones are only as good as the local 9B model, which is why they're labeled as suggestions.
