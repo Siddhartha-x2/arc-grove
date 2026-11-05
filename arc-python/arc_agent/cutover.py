@@ -39,7 +39,7 @@ NODE_DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ARC"
 GATE = [
     "Approve migrating the real Node ARC memory (run `python -m arc_agent.migrate dry-run`, review, then apply --yes).",
     "Connect Python ARC to Grove with its own key, and revoke Node ARC's key in Grove -> Settings -> Connect ARC.",
-    "Approve adding `pythonw -m arc_agent.assistant` to Windows startup (this tool never edits startup).",
+    "Windows startup: the owner runs `python -m arc_agent.cutover startup install --yes` (check with `startup status`).",
     "Stop using Node ARC; keep `arc/` until a week of daily use passes.",
 ]
 

@@ -56,7 +56,21 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
-## Python cutover: startup entry ready (2026-11-05, owner-approved)
+## Python cutover: ACTIVE (2026-11-05, owner-approved)
+
+**Python ARC is now the primary ARC.** The owner ran `cutover startup install --yes`. VERIFIED by Claude
+afterwards:
+- `startup status` shows `ARC Assistant.lnk` → `pythonw.exe -m arc_agent.assistant`.
+- The Startup folder holds ARC Assistant, Grove Intelligent Startup (unchanged) and Send to OneNote.
+- `doctor` reports Ready, 0 problems, 0 warnings.
+- `cutover verify` passes.
+- Node ARC is stopped and kept as the rollback runtime (`cutover rollback-plan`).
+
+Still to do:
+- a week of daily use, then freeze `arc/`
+- a real-sign-in check after the next reboot (owner)
+- the deployed-Grove update and the real voice checklist, at the end
+
 
 The owner approved the cutover. All the other runbook steps were already done:
 - data moved
