@@ -255,6 +255,23 @@ def fixture_router(request: str) -> dict[str, str]:
         time = f"{int(m[1]):02d}:{m[2]}"
     elif m := re.search(r"\bat (\d{1,2}) ?(am|pm)\b", t):
         time = f"{int(m[1]) % 12 + (12 if m[2] == 'pm' else 0):02d}:00"
+    # Everyday tools: daily rhythm, focus, media, exact answers
+    if re.search(r"(turn off|stop|disable) (the |my )?(morning briefing|evening wrap)", t):
+        return {"tool": "rhythm.set", "target": ("morning" if "morning" in t else "evening") + "_off"}
+    if re.search(r"(every|each) morning at|morning briefing at", t):
+        return {"tool": "rhythm.set", "target": "morning", "time": time}
+    if re.search(r"wrap ?up (every|each) (evening|night) at|evening wrap-?up at", t):
+        return {"tool": "rhythm.set", "target": "evening", "time": time}
+    if re.search(r"^(start|begin) (a )?(\d+)[- ]minute focus|^focus for", t):
+        m = re.search(r"(\d+)[- ]?minute", t)
+        on = re.search(r"\bon (.+)$", request, flags=re.I)
+        return {"tool": "focus.start", "minutes": m[1] if m else "", "title": on[1] if on else ""}
+    if re.search(r"(stop|end) (the |my )?focus", t):
+        return {"tool": "focus.stop"}
+    if re.search(r"(pause|play|resume) (the )?music|next (song|track)|skip (this )?(song|track)|volume|louder|quieter|^mute (the )?(music|sound)", t):
+        return {"tool": "media.control"}
+    if re.search(r"\d\s*%\s*of\s*\d|\d\s*(%|[-+*/^x])\s*\d|\btime in\b|days? until|what day is|battery|\d\s*(km|kg|miles?|lbs?|feet|ft|cm|c|f)\s+(in|to)\b", re.sub(r"\d{4}-\d{2}-\d{2}", " ", t)):
+        return {"tool": "util.answer"}  # (ISO dates removed first: 2026-11-04 is not arithmetic)
     # Personal-assistant intents (reminders, watchers, routines, reviews, screen)
     if re.search(r"wrap up|end of (the )?day", t):
         return {"tool": "review.evening"}

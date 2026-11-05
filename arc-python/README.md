@@ -52,6 +52,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `relocate.py`, `cutover.py` | verified data-folder move; cutover preflight, verify and rollback-check (P7) |
 | `context.py` | bounded, labeled model context: confirmed memory, conversation, retrieved data (P8) |
 | `proactive.py` | reminders, typed watchers and quiet hours you approve; delivered as tray notifications (P9) |
+| `local_tools.py` | exact everyday answers (maths, conversions, world time, dates, battery) and media keys |
 | `vision.py` | screen understanding with the local vision model: off until enabled, on request only, never saved (P9) |
 | `semantic.py` | memory search by meaning with LM Studio's nomic embedding model; hybrid with word matching, falls back to words |
 | `planner.py` | grounded plans and reviews: what to work on, goal plans, behind, projects, what changed (P8); see `docs/ARC_P8_INTELLIGENCE.md` |

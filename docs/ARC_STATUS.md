@@ -56,6 +56,32 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## Everyday tools (2026-11-05)
+
+Added to make ARC useful every day. All are local, and every change needs approval. The owner's guide is
+[ARC_DAILY_USE.md](ARC_DAILY_USE.md).
+- **Exact answers (`util.answer`):** maths and percentages, unit conversions, world time, dates, days until a
+  date, battery. Computed, never guessed, and they work offline.
+- **Media keys:** play/pause, next, previous, volume, mute.
+- **Focus sessions:** a Clock block if it's free, plus an end reminder.
+- **Daily rhythm:** morning briefing and evening wrap-up as scheduled notifications.
+- **Spoken notifications:** opt-in, never during a conversation.
+- **Bug found and fixed:** dates such as 2026-11-04 were read as subtraction in the new arithmetic check, in both
+  the offline fallback and the test router. Dates are now removed before that check.
+
+VERIFIED 2026-11-05:
+- **Python suite:** 218 run, 20 opt-in skipped, all pass. This includes `test_daily.py` (7) and a quick-answer
+  table: 15% of 2400 = 360, 5 km = 3.1069 miles, 30 °C = 86 °F, days until Dec 25 = 50, a refusal for 1/0, and
+  no `eval`.
+- **Real Qwen + nomic + vision:** 39/39.
+  - New daily routes: 18% of 3500 → 630, Tokyo time, pause music, a 30-minute focus, a morning briefing at 08:00.
+  - This run happened before the date fix, which only touches offline routing and the test router.
+- **Repo:** all 14 suites, `npx tsc --noEmit` and `npm run build` pass.
+- **Not run again for this change:** the live local Grove test. The connector code is unchanged; it last passed
+  15/15 checks.
+- **NOT verified:** media keys reaching a real player, spoken notifications on real speakers (DEFERRED). The
+  owner's running ARC doesn't have these until it is restarted.
+
 ## P9 assistant features (2026-11-05)
 
 New, all local and all approval-gated (details: [ARC_P9_ASSISTANT.md](ARC_P9_ASSISTANT.md)):

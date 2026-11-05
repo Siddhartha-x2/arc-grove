@@ -40,6 +40,7 @@ class AssistantConfig:
     voice: str = ""  # e.g. "Zira"; empty = the first installed English voice
     rate: int = -1  # -10 (slow) .. 10 (fast)
     speak: bool = True
+    speak_notifications: bool = False  # read reminders and watcher notices aloud (opt-in; never during a conversation)
     start_service: bool = True  # start the ARC service if it isn't running
 
     @classmethod
@@ -163,7 +164,8 @@ class Assistant:
                 after = max([after, r.get("last", after)] + [e["id"] for e in r.get("events", [])])
                 for e in r.get("events", []):
                     if e.get("type") == "notification" and e.get("text"):
-                        self.tray.notify("ARC", str(e["text"])[:250])  # shown, never spoken unprompted
+                        self.tray.notify("ARC", str(e["text"])[:250])
+                        self._maybe_speak(str(e["text"]))
                         continue
                     c = self.conversation
                     if e.get("type") == "decision" and c and c.pending and c.pending.get("id") == e.get("proposal_id"):
@@ -171,6 +173,19 @@ class Assistant:
                         self.show(f"(Decided in the ARC window: {e.get('reply', '')})")
             except Exception:
                 time.sleep(3)
+
+    def _maybe_speak(self, text: str) -> None:
+        """Read a notification aloud only if the owner turned that on, and never over a conversation or while muted."""
+        c = self.conversation
+        busy = bool(c and (c.muted or c.state in ("active", "recording", "processing", "speaking")))
+        if self.config.speak_notifications and self.api and not busy:
+            api = self.api
+            threading.Thread(target=lambda: api.speak(text[:300]), daemon=True).start()
+
+    def toggle_speak_notifications(self) -> None:
+        self.config.speak_notifications = not self.config.speak_notifications
+        self.config.save(self.config_path)
+        self.show("I'll read reminders aloud." if self.config.speak_notifications else "Reminders are shown only, not spoken.")
 
     def _on_state(self, state: str) -> None:
         self.tray.set_state(state, STATE_LABELS.get(state, state))
@@ -279,6 +294,7 @@ class Assistant:
             ("End conversation" if talking else f"Start conversation ({self.config.hotkey})", self.hotkey if c else None, {}),
             ("Listen for \u201cHey Arc\u201d", self.toggle_wake if c else None, {"checked": self.config.wake_word}),
             ("Mute microphone", self.toggle_mute if c else None, {"checked": bool(c and c.muted)}),
+            ("Speak notifications", self.toggle_speak_notifications, {"checked": self.config.speak_notifications}),
             ("Stop speaking", (c.stop_speaking if c else None), {}),
             ("Replay last reply", (c.replay if c and c.last_spoken else None), {}),
             ("Review pending change\u2026", self.review_pending if c and c.pending else None, {}),

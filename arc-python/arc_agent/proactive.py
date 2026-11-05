@@ -77,13 +77,13 @@ class ProactiveStore:
         tmp.replace(self.file)
 
     # ---- changes (called only from approved proposals or the owner's CLI) --------------------------
-    def add_reminder(self, text: str, at_ts: float, now: float) -> dict[str, Any]:
+    def add_reminder(self, text: str, at_ts: float, now: float, kind: str = "reminder") -> dict[str, Any]:
         with self._lock:
             d = self.read()
             pending = [r for r in d["reminders"] if r["status"] == "pending"]
             if len(pending) >= MAX_REMINDERS:
                 raise ValueError(f"You already have {MAX_REMINDERS} reminders waiting. Cancel some first.")
-            r = {"id": str(uuid.uuid4()), "text": text[:200], "at": _iso(at_ts), "created": _iso(now), "status": "pending"}
+            r = {"id": str(uuid.uuid4()), "text": text[:200], "at": _iso(at_ts), "created": _iso(now), "status": "pending", "kind": kind}
             d["reminders"].append(r)
             d["reminders"] = [x for x in d["reminders"] if x["status"] == "pending"][-MAX_REMINDERS:] + \
                 [x for x in d["reminders"] if x["status"] != "pending"][-20:]
@@ -149,7 +149,7 @@ class ProactiveEngine:
                     if r["status"] == "pending" and _ts(r["at"]) <= now:
                         r["status"] = "done"
                         r["fired"] = _iso(now)
-                        out.append(f"Reminder: {r['text']}")
+                        out.append(r["text"] if r.get("kind") == "focus" else f"Reminder: {r['text']}")
             kinds = {w["kind"] for w in d["watchers"]}
             if kinds and not quiet:
                 grove = self.grove()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets as pysecrets
 import threading
 import time
@@ -94,6 +95,7 @@ VOICE_CONFIRMABLE = frozenset({
     "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
     "grove.schedule_block", "memory.remember", "desktop.open_app",
     "reminder.create", "watch.create", "routine.run",  # reversible; bundles, cancels and deletes need the screen
+    "focus.start", "media.control", "rhythm.set",
 })
 
 
@@ -136,10 +138,11 @@ class ArcService:
         self.prefs = PreferenceStore(settings.data_dir)
         self.proactive = ProactiveStore(settings.data_dir)
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
-                           proactive=self.proactive)
+                           proactive=self.proactive, set_prefs=self.prefs.set)
         # Daily briefing at the time set in preferences (off by default). It only reads.
         self.scheduler = Scheduler(settings.data_dir, lambda: self.prefs.get().time_zone, now)
         self.scheduler.register(Job("briefing", lambda: self.prefs.get().briefing_time, self._scheduled_briefing))
+        self.scheduler.register(Job("wrapup", lambda: self.prefs.get().wrapup_time, self._scheduled_wrapup))
         # Reminders and watchers the user created and approved; checked once a minute. Nothing runs without them.
         self.proactive_engine = ProactiveEngine(self.proactive, lambda: self.connectors.get("grove"), lambda: self.prefs.get().time_zone, now)
         self.scheduler.add_periodic("proactive", self.proactive_engine.tick, 60.0)
@@ -194,6 +197,13 @@ class ArcService:
         cfg.pop("grove", None)
         self._save_config(cfg)
         self._load_grove()
+
+    def _scheduled_wrapup(self) -> str:
+        # Nobody may be there to answer, so the scheduled wrap-up leaves no proposal waiting.
+        r = self.agent.handle("wrap up my day")
+        if r.get("proposal"):
+            self.approvals.reject(r["proposal"]["id"])
+        return " ".join(x for x in re.split(r"(?<=[.!?])\s+", r.get("reply", "")) if "Confirm or reject" not in x and "I can move" not in x)
 
     def _scheduled_briefing(self) -> str:
         # Nobody may be there to answer, so a scheduled briefing leaves no proposal waiting.

@@ -54,7 +54,10 @@ class RealQwenTests(unittest.TestCase):
         self.connectors.connect(GroveConnector(self.grove.origin, TOKEN))
         self.approvals = ApprovalQueue(self.dir)
         self._p4_connectors()
-        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore())
+        from arc_agent.preferences import PreferenceStore
+
+        prefs = PreferenceStore(self.dir)  # the real service always passes its settings store
+        self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=prefs.get, set_prefs=prefs.set)
 
     def _p4_connectors(self) -> None:
         # Stage P4 connectors with fakes: nothing launches, no network, temp files only.
@@ -189,6 +192,23 @@ class RealQwenTests(unittest.TestCase):
         self.assertIn("Screen reading is off", r["reply"], "off by default: nothing was captured")
         r = self.timed("chat + memory offer", "I usually study best late in the evening")
         self.assertEqual(r.get("proposal", {}).get("tool"), "memory.remember", r)
+
+    def test_daily_tools_route(self) -> None:
+        r = self.timed("util.answer (percent)", "What's 18% of 3500?")
+        self.assertEqual(r.get("tool"), "util.answer", r.get("reply"))
+        self.assertIn("630", r["reply"])
+        r = self.timed("util.answer (world time)", "What time is it in Tokyo right now?")
+        self.assertEqual(r.get("tool"), "util.answer", r.get("reply"))
+        self.assertIn("Asia/Tokyo", r["reply"])
+        r = self.timed("media.control", "Pause the music")
+        self.assertEqual(r.get("tool"), "media.control", r.get("reply"))
+        self.assertEqual(r["proposal"]["preview"]["media"], "play_pause")
+        r = self.timed("focus.start", "Start a 30 minute focus session on DSA")
+        self.assertEqual(r.get("tool"), "focus.start", r.get("reply"))
+        self.assertEqual(r["proposal"]["preview"]["minutes"], 30)
+        r = self.timed("rhythm.set", "Send me my briefing every morning at 8 am")
+        self.assertEqual(r.get("tool"), "rhythm.set", r.get("reply"))
+        self.assertEqual(r["proposal"]["preview"].get("briefing_time"), "08:00")
 
     def test_timeout_is_reported(self) -> None:
         tiny = LMStudioProvider(int(os.environ.get("ARC_LM_PORT", "1235")), os.environ.get("ARC_LM_API_KEY", ""), timeout=0.01)

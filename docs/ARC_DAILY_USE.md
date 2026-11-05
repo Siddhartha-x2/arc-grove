@@ -1,0 +1,68 @@
+# Using ARC every day
+
+ARC starts when you sign in. Its icon sits by the clock: click **^** if you don't see it, and pin it in Settings →
+Personalization → Taskbar → Other system tray icons.
+
+You can talk to ARC in three ways:
+- **Ctrl+Alt+A:** talk, then press it again to end.
+- **Tray icon:** right-click for the menu.
+- **Typing:** `python -m arc_agent.cli "your request"` in `arc-python\`.
+
+Anything that changes something is shown to you first and waits for **confirm** or **reject**. Simple changes can be
+confirmed by saying "yes"; deleting things needs a click on screen. Most changes can be undone.
+
+## A normal day
+
+| When | Say | What ARC does |
+|---|---|---|
+| Morning | "Brief me" / "What's my plan today?" | Your deadlines, Grove Clock, focus time and a suggested next step. |
+| Once | "Brief me every morning at 8" | Sends that briefing as a notification every morning, after you approve it. |
+| Planning | "What should I work on today?" | Ranks your tasks by deadline, priority and your goals, fits them into your free time, and says why. |
+| | "What if I only have one hour?" / "why?" | Re-plans for that time, or explains its choices. |
+| | "Block my whole plan" | Puts every step on your Clock in one approval. One Undo removes them all. |
+| Working | "Start a 25-minute focus on DSA" | Blocks the time on your Clock and tells you when to take a break. "Stop focus" ends it. |
+| | "Start my study setup" | Runs a routine you saved, for example opening VS Code and blocking focus time. |
+| | "Pause the music" / "Next song" / "Turn it down" | Media keys for any player. |
+| | "What's on my screen?" / "Read this error" | Looks at your screen, only if you turned screen reading on. |
+| Quick answers | "What's 18% of 3500?" / "5 km in miles" / "Time in Tokyo?" / "Days until Dec 25?" / "How's my battery?" | Computed exactly on your PC, never guessed. Works even when the model is offline. |
+| Reminders | "Remind me to call mom at 7 pm" / "in 20 minutes" | A tray notification at that time. Quiet hours (22:30–07:00) hold notifications until morning. |
+| | "Tell me when a task becomes overdue" / "Every morning tell me what's due" | Watchers that notify you. "What are my reminders?" lists them, "Cancel the reminder about mom" removes one. |
+| Evening | "Let's wrap up my day" | What's still open, tomorrow's deadlines, what you did. Offers to move one unfinished task to tomorrow. |
+| Once | "Wrap up every evening at 9:30" | Sends the wrap-up as a notification every evening. |
+| Weekly | "Give me my weekly review" | The week ahead, overdue tasks, focus against your goal, goals with no next step. |
+| Anytime | "What am I falling behind on?" / "Summarize my projects" / "What changed since last time?" | Grounded summaries from Grove, memory and ARC's own log. |
+
+## Memory: what ARC knows about you
+
+- **Saving:** "Remember that my exam is on Friday" saves it after you approve. If you mention something lasting,
+  like "I usually study late in the evening", ARC offers to remember it but never saves without asking.
+- **Recalling:** "Do you remember anything about my exam?" works by meaning, not just matching words.
+- **Correcting:** "Actually my exam is on Monday" replaces the old version.
+- **Forgetting:** "Forget my exam" deletes it.
+- **I want to…:** "I want to get better at backend development" gives you milestones and first steps, clearly
+  marked as a suggestion, and asks what it doesn't know.
+
+## Turning things on and off
+
+Run these from `arc-python\`:
+
+| What | Command |
+|---|---|
+| Screen reading (off by default) | `python -m arc_agent.cli screen-reading on` (or `off`) |
+| Read notifications aloud (off by default) | Tray menu → **Speak notifications** |
+| "Hey Arc" hands-free (off by default) | Tray menu → **Listen for "Hey Arc"** |
+| Quiet hours | `python -m arc_agent.cli quiet-hours 22:30 07:00` |
+| See reminders, watchers, quiet hours | `python -m arc_agent.cli reminders` |
+| Morning briefing / evening wrap-up off | "Turn off the morning briefing" / "Turn off the evening wrap-up" |
+| Is everything healthy? | `python -m arc_agent.cli doctor` |
+| Start at sign-in on/off | `python -m arc_agent.cutover startup install --yes` / `startup remove --yes` |
+
+## If something's off
+
+- **No icon:** click **^** by the clock. If ARC isn't running, start it with `pythonw -m arc_agent.assistant` in
+  `arc-python\`.
+- **"My local model is offline":** start LM Studio with Qwen3.5 9B loaded. Quick answers, tasks, reviews and
+  reminders still work meanwhile.
+- **"Grove is unavailable":** start your local Grove (`npx.cmd vinext dev --port 3000` in the project folder), or
+  wait for the deployed Grove update.
+- **Anything else:** run `python -m arc_agent.cli doctor`. It says exactly what's wrong without printing secrets.

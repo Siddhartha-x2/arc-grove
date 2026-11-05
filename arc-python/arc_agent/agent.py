@@ -27,6 +27,7 @@ from .context import ContextBuilder
 from .semantic import SemanticIndex, best_by_meaning
 from . import vision
 from .proactive import WATCH_KINDS, ProactiveStore, reminder_time
+from . import local_tools
 from .timeutil import free_windows
 from . import planner
 from .preferences import Preferences
@@ -69,6 +70,7 @@ _WHY = re.compile(r"^(why|why that|why this|why that one)\??$", re.I)
 _OFFLINE = (
     (re.compile(r"\b(behind|overdue|late on)\b", re.I), "review.behind"),
     (re.compile(r"^(i want to|i'd like to|help me (learn|improve|get better))\b", re.I), "plan.goal"),
+    (re.compile(r"\d\s*%\s*of\s*\d|\d\s*(%|[-+*/^x×÷])\s*\d|\b(time in|days? until|what day is|battery|what'?s the date)\b|\d\s*(km|kg|miles?|lbs?|feet|ft|cm|°?[cf])\s+(in|to)\b", re.I), "util.answer"),
     (re.compile(r"\b(wrap up|end of (the )?day|evening)\b", re.I), "review.evening"),
     (re.compile(r"\b(week|weekly)\b", re.I), "review.week"),
     (re.compile(r"\b(reminders?|watchers?)\b", re.I), "reminder.list"),
@@ -126,12 +128,18 @@ class Agent:
         now: Callable[[], float] = time.time,
         proactive: ProactiveStore | None = None,
         screen_capture: Callable[[], bytes] | None = None,
+        set_prefs: Callable[[dict[str, Any]], Preferences] | None = None,
+        media: Callable[[str, int], None] | None = None,
+        battery: Callable[[], str | None] | None = None,
     ) -> None:
         self.model, self.memory, self.connectors = model, memory, connectors
         self.proactive = proactive or ProactiveStore(approvals.audit_file.parent)
         self.screen_capture = screen_capture or vision.capture_screen
         self.routines_file = approvals.audit_file.parent / "routines.json"
         self.bundles: dict[str, list[str]] = {}  # bundle receipt -> Grove receipts, undone together
+        self.set_prefs = set_prefs
+        self.media = media or local_tools.media_key
+        self.battery = battery or local_tools.battery
         self.approvals, self.sessions = approvals, sessions
         self.prefs = prefs or (lambda: Preferences(time_zone=time_zone))
         self.now = now
@@ -213,6 +221,15 @@ class Agent:
             ToolSpec("review.evening", "Evening wrap-up: what's still open today, tomorrow's deadlines, what was done.", "arc", "read", self._review_evening),
             ToolSpec("review.week", "Weekly review: deadlines in the next 7 days, overdue, focus this week, goals without a next step.", "arc", "read", self._review_week),
             ToolSpec("screen.describe", "Look at the user's screen when they ask about it ('what's on my screen', 'read this error').", "arc", "read", self._screen, {"text": Param(str, 2000)}),
+            ToolSpec("util.answer", "Exact answers ARC computes itself: arithmetic and percentages, unit conversions, the time in another city, today's date, days until a date, what weekday a date is, and the battery level.",
+                     "arc", "read", self._util, {"text": Param(str, 2000)}),
+            ToolSpec("media.control", "Control music or video playback with the PC's media keys (needs confirmation). target: play_pause, next, previous, volume_up, volume_down or mute.",
+                     "arc", "confirm", self._media, {"target": Param(str, 12, True, tuple(local_tools.MEDIA))}),
+            ToolSpec("focus.start", "Start a focus session now: blocks the time on the Grove Clock (if free) and reminds the user when it ends (needs confirmation). minutes: length; title: what to focus on.",
+                     "arc", "confirm", self._focus_start, {"minutes": Param(str, 4), "title": Param(str, 80), "task_query": Param(str, 200)}),
+            ToolSpec("focus.stop", "Stop the current focus session's end reminder (needs confirmation).", "arc", "confirm", self._focus_stop),
+            ToolSpec("rhythm.set", "Schedule the daily morning briefing or evening wrap-up notification, or turn one off (needs confirmation). target: morning, evening, morning_off or evening_off; time HH:MM.",
+                     "arc", "confirm", self._rhythm, {"target": Param(str, 12, True, ("morning", "evening", "morning_off", "evening_off")), "time": Param(str, 5)}),
             ToolSpec("chat", "Conversation that needs no tool or data change.", "arc", "read", self._chat, {"text": Param(str, 2000)}),
         ):
             self.tools.register(spec)
@@ -972,6 +989,94 @@ class Agent:
                                            {"source": "model", "label": "inferred", "text": "described by the local vision model"}],
                 **({"corrected_claim": True} if corrected else {})}
 
+    # ---- everyday tools ------------------------------------------------------------------------------
+    def _util(self, text: str = "") -> dict[str, Any]:
+        out = local_tools.answer(text, self.now(), self._tz(), power=self.battery)
+        if out is None:
+            return {"reply": "I can't work that out exactly, so I won't guess. Try numbers, a unit conversion, a city's time, or a date."}
+        return {"reply": out, "basis": [{"source": "arc", "label": "retrieved", "text": "computed exactly on this PC"}]}
+
+    def _media(self, target: str) -> dict[str, Any]:
+        name = local_tools.MEDIA[target][1]
+        presses = 5 if target in ("volume_up", "volume_down") else 1
+
+        def execute() -> dict[str, Any]:
+            self.media(target, presses)
+            return {"reply": f"Pressed {name}."}
+
+        return self._propose("media.control", f"Press {name}" + (" (5 steps)." if presses > 1 else "."), {"media": target}, execute)
+
+    def _focus_start(self, minutes: str = "", title: str = "", task_query: str = "") -> dict[str, Any]:
+        p = self.prefs()
+        length = int(minutes) if minutes.isdigit() and 5 <= int(minutes) <= 240 else p.focus_minutes
+        task: GroveTask | None = None
+        g = self.connectors.get("grove")
+        if task_query.strip() and isinstance(g, GroveConnector):
+            try:
+                found = self._find_task(task_query)
+                task = found if isinstance(found, GroveTask) else None
+            except ConnectorError:
+                task = None
+        what = (task.title if task else title.strip() or "Focus")[:80]
+        now = self.now()
+        day, minute = zoned(now, self._tz())
+        block_note, block_plan = "", None
+        if isinstance(g, GroveConnector):
+            try:
+                busy = [b for b in g.schedule(day).blocks if b.start < minute + length and b.end > minute]
+                if busy:
+                    block_note = f" Your Clock is busy then ({busy[0].title[:40]}), so no block is added."
+                elif minute + length > 1440:
+                    block_note = " It runs past midnight, so no Clock block is added."
+                else:
+                    block_plan = (minute, minute + length)
+            except ConnectorError as e:
+                block_note = f" Grove isn't available ({e}), so no Clock block is added."
+        if any(r.get("kind") == "focus" for r in self.proactive.pending()[0]):
+            return {"reply": "A focus session is already running. Say “stop focus” first."}
+
+        def execute() -> dict[str, Any]:
+            receipt = None
+            if block_plan:
+                block = Block(str(uuid.uuid4()), block_plan[0], block_plan[1], what, 3, task.id if task else None).input()
+                try:
+                    receipt = self._bundle_receipt([g.block_op(day, None, {"type": "block.set", "date": day, "block": block, "expected": None})])  # type: ignore[union-attr]
+                except ConnectorError:
+                    receipt = None
+            self.proactive.add_reminder(f"Focus done: {what}. Take a short break.", now + length * 60, now, kind="focus")
+            return {"reply": f"Focus started: {what}, {length} minutes. I'll tell you when it's over." + (" It's on your Clock; Undo removes it." if receipt else ""),
+                    **({"receipt_id": receipt} if receipt else {})}
+
+        summary = f"Start a {length}-minute focus on “{what}” now, ending at {clock(min(1439, minute + length))}" + (" and block it on your Grove Clock." if block_plan else ".") + block_note
+        return self._propose("focus.start", summary, {"minutes": length, "title": what, "clock_block": bool(block_plan)}, execute)
+
+    def _focus_stop(self) -> dict[str, Any]:
+        running = [r for r in self.proactive.pending()[0] if r.get("kind") == "focus"]
+        if not running:
+            return {"reply": "No focus session is running."}
+        return self._propose("focus.stop", "Stop the current focus session's end reminder (the Clock block stays; Undo or ask me to remove it).", {"stop": "focus"},
+                             lambda: {"reply": "Focus session stopped." if all(self.proactive.cancel(r["id"]) for r in running) else "It had already ended."})
+
+    def _rhythm(self, target: str, time: str = "") -> dict[str, Any]:
+        if not self.set_prefs:
+            return {"reply": "Daily notifications can't be changed in this ARC setup."}
+        key = "briefing_time" if target.startswith("morning") else "wrapup_time"
+        label = "morning briefing" if key == "briefing_time" else "evening wrap-up"
+        if target.endswith("_off"):
+            value, summary = None, f"Turn off the daily {label}."
+        else:
+            m = parse_time(time)
+            if m is None:
+                return {"reply": f"What time should the {label} arrive (for example {'08:00' if key == 'briefing_time' else '21:30'})?"}
+            value, summary = m, f"Send your {label} every day at {clock(m)} as a tray notification."
+        set_prefs = self.set_prefs
+
+        def execute() -> dict[str, Any]:
+            set_prefs({key: value})
+            return {"reply": f"Done: {summary[0].lower() + summary[1:]}" if value is not None else f"The daily {label} is off."}
+
+        return self._propose("rhythm.set", summary, {key: clock(value) if value is not None else None}, execute)
+
     # ---- routing -----------------------------------------------------------
     def _today(self) -> str:
         return zoned(self.now(), self.prefs().time_zone)[0]
@@ -1019,6 +1124,9 @@ class Agent:
                     "Use watch.create when the user wants to be told about overdue tasks (target overdue) or what's due each morning (target due_today). "
                     "Use routine.create to define a named routine, routine.run to start one ('start my study setup'), review.evening for wrapping up the day, "
                     "review.week for a weekly review, and screen.describe when the user asks about what is on their screen. "
+                    "Use util.answer for arithmetic, percentages, unit conversions, the time in another city, dates, days until a date and the battery. "
+                    "Use media.control to play/pause music, skip tracks or change the volume; focus.start to start a focus session now (minutes, title), focus.stop to end it; "
+                    "rhythm.set to schedule the daily morning briefing (target morning) or evening wrap-up (target evening) at a time, or turn them off. "
                     "Use chat for anything else. Return JSON only.",
                 },
                 {"role": "user", "content": json.dumps({"catalog": self.tools.catalog(), "recentConversation": recent, "request": text})},
@@ -1031,7 +1139,7 @@ class Agent:
         return out
 
     def _args_for(self, tool: str, fields: dict[str, Any], text: str) -> dict[str, Any]:
-        if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget", "routine.create", "reminder.cancel", "screen.describe"):
+        if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget", "routine.create", "reminder.cancel", "screen.describe", "util.answer"):
             return {"text": text}
         if tool == "reminder.create":
             out = {k: str(fields.get(k) or "") for k in ("due", "time", "minutes")}
@@ -1040,6 +1148,25 @@ class Agent:
                 out["minutes"] = str(planner.parse_budget(m[0][3:])) if m and planner.parse_budget(m[0][3:]) else out["minutes"]
             what = str(fields.get("text") or "") or re.sub(r"\s+(in\s+\S+\s+(hours?|minutes?|mins?)|at\s+\S+.*|tomorrow.*)$", "", text, flags=re.I)
             return {"text": what[:200], **{k: v for k, v in out.items() if v}}
+        if tool == "focus.start":
+            m = str(fields.get("minutes") or "")
+            if not m.isdigit():
+                b = planner.parse_budget(text)
+                m = str(b) if b else ""
+            return {k: v for k, v in (("minutes", m), ("title", str(fields.get("title") or "")), ("task_query", str(fields.get("task_query") or ""))) if v}
+        if tool == "rhythm.set":
+            t = str(fields.get("target") or "")
+            if t not in ("morning", "evening", "morning_off", "evening_off"):
+                t = ("evening" if re.search(r"evening|night|wrap", text, re.I) else "morning") + ("_off" if re.search(r"\b(stop|off|turn off|disable|cancel)\b", text, re.I) else "")
+            return {"target": t, **({"time": str(fields["time"])} if fields.get("time") else {})}
+        if tool == "media.control":
+            t = str(fields.get("target") or "")
+            if t not in local_tools.MEDIA:
+                low = text.lower()
+                t = ("next" if re.search(r"\bnext|skip\b", low) else "previous" if re.search(r"previous|back|last song", low) else
+                     "volume_up" if re.search(r"louder|volume up|turn (it )?up", low) else "volume_down" if re.search(r"quieter|softer|volume down|turn (it )?down", low) else
+                     "mute" if "mute" in low else "play_pause")
+            return {"target": t}
         if tool == "watch.create":
             t = str(fields.get("target") or "")
             if t not in WATCH_KINDS:
@@ -1125,7 +1252,8 @@ class Agent:
             except ModelError as e:
                 self.approvals.audit("route_failed", reason=e.code)
                 offline = e.code.startswith("model_") or e.code in ("offline", "timeout")
-                fallback = next((tool for rx, tool in _OFFLINE if rx.search(text)), None) if offline else None
+                probe = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", text)  # a date is never arithmetic
+                fallback = next((tool for rx, tool in _OFFLINE if rx.search(probe)), None) if offline else None
                 if fallback:
                     try:
                         spec = self.tools.get(fallback)

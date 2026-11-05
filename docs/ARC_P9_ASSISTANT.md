@@ -27,6 +27,16 @@ voice and the CLI. The same rules still hold:
 All of these also work when LM Studio is down, if they only read: the evening and weekly reviews and listing
 reminders. They say they answered without the model, and any change offer is removed.
 
+## Everyday tools (added 2026-11-05)
+
+| Ask ARC | Tool | Guard rails |
+|---|---|---|
+| "What's 18% of 3500?", "5 km in miles", "30 c to f", "time in Tokyo", "days until Dec 25", "what day is 2026-12-31", "how's my battery" | `util.answer` (`local_tools.py`) | Computed exactly: safe arithmetic on a parsed syntax tree (no `eval`), fixed unit tables, IANA zones, and Windows' power status. Anything it can't compute exactly gets "I won't guess". Works offline. |
+| "Pause the music", "next song", "turn it up", "mute" | `media.control` | Standard Windows media keys only, no app access and no account. Proposed, then confirmed (voice OK). |
+| "Start a 25-minute focus on DSA" / "stop focus" | `focus.start` / `focus.stop` | Blocks the time on the Grove Clock only if it's free (otherwise says why not), and sets a focus-end reminder. One session at a time. Undo removes the block. |
+| "Brief me every morning at 8" / "wrap up every evening at 21:30" / "turn off the morning briefing" | `rhythm.set` | Sets `briefing_time` / `wrapup_time` after approval. The scheduled wrap-up is delivered as a notification and never leaves a proposal waiting. |
+| Tray → **Speak notifications** | assistant setting `speak_notifications` | Off by default. When on, notifications are read aloud, but never during a conversation or while muted. Not yet tried on real speakers. |
+
 ## How proactive delivery works
 
 ```

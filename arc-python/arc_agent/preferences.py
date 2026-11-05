@@ -20,6 +20,7 @@ class Preferences:
     day_end: int = 22 * 60
     focus_minutes: int = 45
     briefing_time: int | None = None  # minutes from midnight, or None (off)
+    wrapup_time: int | None = None  # evening wrap-up notification, minutes from midnight, or None (off)
     display_name: str = ""  # how ARC greets you; empty = no name
     screen_reading: bool = False  # look at the screen when asked; off until the owner turns it on
 
@@ -30,6 +31,7 @@ class Preferences:
             and minute(self.day_start) and minute(self.day_end) and self.day_end > self.day_start
             and isinstance(self.focus_minutes, int) and not isinstance(self.focus_minutes, bool) and 15 <= self.focus_minutes <= 120
             and (self.briefing_time is None or minute(self.briefing_time))
+            and (self.wrapup_time is None or minute(self.wrapup_time))
             and isinstance(self.display_name, str) and len(self.display_name) <= 40
             and all(c.isprintable() for c in self.display_name)
             and isinstance(self.screen_reading, bool)
