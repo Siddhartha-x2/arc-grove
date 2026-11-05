@@ -3,7 +3,7 @@ import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
-import { Scene } from "./Scene";
+import { Scene, ScenePicker } from "./Scene";
 import { cx, Logo, Presence } from "./Shell";
 
 export const clockText = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
@@ -187,7 +187,7 @@ function TurnView({ t }: { t: Turn }) {
 }
 
 export function Conversation() {
-  const { overview, status, turns, send, busy, reset, phase, level } = useArc();
+  const { overview, status, turns, send, busy, reset } = useArc();
   const { hour } = useNow(overview?.time_zone);
   const asks = useMemo(() => firstAsks(status, hour), [status, hour]);
   const log = useRef<HTMLDivElement>(null);
@@ -202,16 +202,19 @@ export function Conversation() {
           <h2 className="panel-title">Assistant</h2>
           <p className="panel-meta mt-0.5">Runs on this PC · changes wait for your approval</p>
         </div>
-        {turns.length > 0 && (
-          <button type="button" className="btn btn-ghost btn-sm focus-ring" disabled={busy} onClick={reset}>
-            New conversation
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          <ScenePicker />
+          {turns.length > 0 && (
+            <button type="button" className="btn btn-ghost btn-sm focus-ring" disabled={busy} onClick={reset}>
+              New conversation
+            </button>
+          )}
+        </div>
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* The ink painting: the whole stage when empty, a dimmed backdrop behind the conversation. */}
         <div className={cx("pointer-events-none absolute inset-0 transition-opacity duration-700", turns.length ? "opacity-30" : "opacity-100")}>
-          <Scene phase={phase} level={level} />
+          <Scene />
         </div>
         <div
           ref={log}

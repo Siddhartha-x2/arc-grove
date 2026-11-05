@@ -88,6 +88,11 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
   It fills the empty conversation and stays as a dimmed backdrop behind messages, so the reactions are always
   visible. It's drawn in code (`ui-app/src/components/Scene.tsx`) and is still under reduced motion. It replaces
   the earlier "Arcane orbit" planet-and-swords scene, which is in git history.
+- **Scene picker (2026-11-06):** choose the conversation scene from the Assistant panel's header (a menu, plus
+  a shuffle button that steps to the next scene) or under Preferences → Scene. The options are **Ink and steel**
+  (default), **Arcane orbit** (the planet, magic circle and orbiting katana and runeblades) and **Off**. The choice
+  is remembered in this window's browser storage, and scenes cross-fade when you switch. Scenes live in
+  `ui-app/src/components/scenes/`; adding one to `scenes/index.ts` adds it to both pickers.
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
   identity (`ARC.PersonalAssistant.Window`) with the same icon and a relaunch command. It only touches windows

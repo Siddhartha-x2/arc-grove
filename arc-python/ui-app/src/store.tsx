@@ -45,6 +45,7 @@ function useArcState(onLocked: (text: string) => void) {
   const [accent, setAccentState] = useState<Accent>(read("accent", "dawn"));
   const [size, setSizeState] = useState<number>(read("size", 0));
   const [speak, setSpeakState] = useState<boolean>(read("speak", false));
+  const [scene, setSceneState] = useState<string>(read("scene", "ink"));
   const session = useRef<string | undefined>(undefined);
   const rec = useRef<Recording | null>(null);
   const pressedAt = useRef(0);
@@ -306,6 +307,7 @@ function useArcState(onLocked: (text: string) => void) {
     accent, setAccent: (a: Accent) => (setAccentState(a), write("accent", a)),
     size, setSize: (n: number) => (setSizeState(n), write("size", n)),
     speak, setSpeak: (v: boolean) => (setSpeakState(v), write("speak", v)),
+    scene, setScene: (id: string) => (setSceneState(id), write("scene", id)),
     refresh, send, decide, undo, forget, saveName, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
   };
 }
