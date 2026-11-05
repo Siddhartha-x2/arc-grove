@@ -29,6 +29,7 @@ from .connectors.google_calendar import CALLBACK_PATH, CalendarConnector, Calend
 from .connectors.http import Transport, default_transport
 from .connectors.grove import GroveConnector, valid_grove_url
 from .identity import load_or_create_profile
+from .instance import ExclusiveServer, InstanceLock
 from .llm import LMStudioProvider, ModelProvider
 from .memory import MemoryStore, MemoryStoreError
 from .preferences import PreferenceStore
@@ -145,6 +146,7 @@ class ArcService:
         self.ui_sessions = UiSessions()
         self.events = EventFeed()
         self._server: ThreadingHTTPServer | None = None
+        self._lock = InstanceLock(settings.data_dir)
         self._thread: threading.Thread | None = None
         self._load_grove()
 
@@ -524,7 +526,13 @@ class ArcService:
             def do_DELETE(self) -> None:
                 self._route("DELETE")
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", self.settings.port), Handler)
+        # One ARC per data folder (raises AlreadyRunning) and an exclusive port: no duplicate agents or actions.
+        self._lock.acquire()
+        try:
+            self._server = ExclusiveServer(("127.0.0.1", self.settings.port), Handler)
+        except OSError:
+            self._lock.release()
+            raise
         self._server.daemon_threads = True
         self._thread = threading.Thread(target=self._server.serve_forever, name="arc-http", daemon=True)
         self._thread.start()
@@ -551,6 +559,7 @@ class ArcService:
         except (OSError, ValueError):
             pass
         self.memory.close()
+        self._lock.release()
 
 
 def control_file(data_dir: Path) -> Path:

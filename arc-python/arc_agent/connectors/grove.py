@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import socket
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -128,7 +129,20 @@ class GroveConnector:
         self.timeout = timeout
         self._open = opener
 
+    # Reads are retried once after a network error or a 502/503/504, since a read can't change anything.
+    # Writes are never retried: a write that timed out may already have been applied in Grove.
+    READ_RETRY_DELAY = 0.4
+
     def _call(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        try:
+            return self._call_once(path, body)
+        except ConnectorError as e:
+            if body is not None or not getattr(e, "transient", False):
+                raise
+        time.sleep(self.READ_RETRY_DELAY)
+        return self._call_once(path, body)
+
+    def _call_once(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         req = urllib.request.Request(
             self.origin + path,
             data=json.dumps(body).encode() if body is not None else None,
@@ -149,9 +163,13 @@ class GroveConnector:
                 "unauthorized": "Grove rejected ARC's key (revoked or replaced). Reconnect Grove in its Settings.",
                 "unavailable": "Grove is unavailable right now.",
             }.get(code, msg or "Grove refused the request.")
-            raise ConnectorError(code, text) from None
+            err = ConnectorError(code, text)
+            err.transient = e.code in (502, 503, 504)  # type: ignore[attr-defined]
+            raise err from None
         except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError):
-            raise ConnectorError("unavailable", "Grove is unavailable right now.") from None
+            err = ConnectorError("unavailable", "Grove is unavailable right now.")
+            err.transient = True  # type: ignore[attr-defined]
+            raise err from None
         except ValueError:
             raise ConnectorError("invalid", "Grove returned an unreadable response.") from None
 

@@ -1,6 +1,6 @@
 # ARC × Grove — verified status
 
-**Last updated:** 2026-11-04 (IST), Claude Code, Phase 2 completion session.
+**Last updated:** 2026-11-05 (IST), Claude Code, Python P7a session (earlier sections keep their own dates).
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
@@ -55,6 +55,63 @@ Verified locally on `arc/claude-handoff`:
   - **Not done:** splitting `arc/` into its own repository (approval).
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
+
+## Python P7a: stabilization and cutover preparation (2026-11-05)
+
+**Stage reached:** P1–P5 done. P6 has nothing to migrate from Node; the Grove legacy export waits for the owner.
+**P7a (preparation) is done. P7b (the cutover itself) is not started and needs approval.**
+Runbook, rollback, recovery and the owner's voice checklist: [ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md).
+The UI stays removed, and nothing in P7 needs a window.
+
+Changed:
+- **Duplicate agents:** a second ARC could bind 43191 alongside the first, because of Windows `SO_REUSEADDR`
+  (reproduced). It is now refused: the port is bound exclusively and an OS lock on `arc.lock` allows one ARC per
+  data folder. A second start exits with code 3. A crash releases the lock.
+- **Grove reads:** retried once on a network error or a 502/503/504. Writes are never retried.
+- **New commands:** `cli doctor` (read-only readiness) and `cli shutdown`.
+- **Tray → Open settings:** opens the real settings file.
+- **Tests:** `tests/test_p7.py` (17).
+
+**Blocker found:** ARC runs on the Microsoft Store Python, which silently stores ARC's data inside its app
+package (`%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.3.13_…\LocalCache\Local\ARC\python`),
+not at `%LOCALAPPDATA%\ARC\python`. Resetting or uninstalling that Python would delete it. It holds 0 memory
+records and no Grove key today. Moving it is an approval item.
+
+VERIFIED 2026-11-05:
+- `npm run test:arc:python`: 154 run, 13 opt-in skipped, all pass.
+- `tests/test_p7.py`: 17 pass. They cover the owner's acceptance list:
+  - A: a normal question is answered.
+  - B: approved memory survives a restart.
+  - C: Grove tasks and the Clock are readable.
+  - D: a proposal changes nothing.
+  - E: approval applies exactly once, and a second confirm is refused.
+  - F: rejection changes nothing.
+  - G: Undo restores.
+  - H: Grove offline is handled.
+  - I: LM Studio off is handled.
+  - J: unknown tools are refused, there are no secrets in files or status, origins and tokens are enforced, and
+    profiles are isolated.
+  - K: the microphone is never opened with "Hey Arc" off, and it's off by default.
+  - L: the removed window isn't needed, and `/ui` returns 404.
+  - Plus a real process kill (crash recovery), a duplicate process refused, and retries.
+- Real Qwen 3.5 9B in LM Studio: `tests.test_real_qwen` 10/10.
+- Live local Grove (`npx vinext dev`, disposable `@grove.test` accounts, cleaned up) with real Qwen:
+  `tests.test_live_grove` 2/2, all 16 connector checks. This includes the voice scenario: synthetic speech →
+  whisper.cpp → Qwen → Grove propose, edit by voice, spoken yes, verified. Mean timings: transcribe 0.89 s, ARC
+  2.73 s, speak 0.49 s.
+- Node rollback runtime and Grove:
+  - `test:arc:standalone`, `briefing`, `google-calendar`, `memory-import`, `voice`, `connectors`, `scheduler`,
+    `hardening` and `test:grove:connector-ops`
+  - `test:local-ai`, `test:voice`, `test:briefing`, `test:startup`
+  - `npx tsc --noEmit` and `npm run build`
+  - all pass, with no Grove app code changed
+- The owner's running ARC was restarted on this code:
+  - `doctor` reports Ready (0 problems, 2 warnings, both the Store Python location).
+  - A second `python -m arc_agent` against it was refused with exit code 3.
+  - The companion (43177) and LM Studio were not touched.
+
+NOT verified: anything on the real microphone or speakers. Synthetic speech and fake audio sources don't count.
+The owner's checklist is in ARC_P7_CUTOVER.md §6.
 
 ## ARC window design removed (2026-11-05, owner's request)
 

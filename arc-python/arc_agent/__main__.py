@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 import logging
 import signal
+import sys
 import threading
 
 from .config import Settings
+from .instance import AlreadyRunning
 from .service import ArcService
 
 
@@ -20,7 +22,14 @@ def main(argv: list[str] | None = None) -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)  # so the very first run logs to arc.log too
     logging.basicConfig(filename=str(settings.data_dir / "arc.log"), level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     service = ArcService(settings)
-    service.start()
+    try:
+        service.start()
+    except (AlreadyRunning, OSError) as e:
+        service.memory.close()
+        reason = str(e) if isinstance(e, AlreadyRunning) else f"Port {settings.port} is already in use ({e.strerror or e})."
+        logging.warning("ARC did not start: %s", reason)
+        print(f"ARC did not start: {reason}", file=sys.stderr, flush=True)
+        raise SystemExit(3) from None
     print(f"ARC is running on 127.0.0.1:{settings.port} (profile {service.profile.profile_id}). Ctrl+C to stop.", flush=True)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

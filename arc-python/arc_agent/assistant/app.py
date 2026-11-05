@@ -257,7 +257,9 @@ class Assistant:
 
     def open_settings(self) -> None:
         notepad = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "notepad.exe")
-        subprocess.Popen([notepad, str(self.config_path)], shell=False)
+        # realpath: under Microsoft Store Python the file really lives in the app package's folder, and Notepad
+        # (outside the package) must be given that real location to edit the file ARC actually reads.
+        subprocess.Popen([notepad, os.path.realpath(self.config_path)], shell=False)
         self.show("Edit the settings, save, then choose Restart ARC.")
 
     def quit(self) -> None:

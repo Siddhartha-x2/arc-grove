@@ -26,10 +26,17 @@ yourself: it never adds itself to Windows startup.
   - Restart ARC
   - Open settings
   - Quit ARC
-- **Settings:** `%LOCALAPPDATA%\ARC\python\assistant.json`. The fields are `wake_word`, `hotkey`, `inactivity_s`,
+- **Settings:** `assistant.json` in ARC's data folder. That's `%LOCALAPPDATA%\ARC\python`, but under Microsoft
+  Store Python it really lives in the app package (see ARC_P7_CUTOVER.md §2). Tray → Open settings opens the
+  right file. The fields are `wake_word`, `hotkey`, `inactivity_s`,
   `silence_ms`, `sensitivity`, `voice` (for example "Zira"), `rate`, `speak` and `start_service`. Choose
   Restart ARC after editing.
 - **Push-to-talk console** (the earlier P5 client): `python -m arc_agent.voice_client`.
+
+**Real-device acceptance:** the owner's hands-on checklist (tray, hotkey, microphone indicator, follow-ups, voice
+confirm, on-screen delete, stop, mute, inactivity, optional Hey Arc) is in
+[ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md#6-owners-real-device-voice-acceptance-checklist). Automated tests use
+synthetic speech only.
 
 ## The ARC window (removed, to be redesigned)
 

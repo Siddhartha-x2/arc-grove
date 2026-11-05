@@ -4,7 +4,9 @@
   python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
-  python -m arc_agent.cli window   (open the ARC window, signed in with a one-time code)
+  python -m arc_agent.cli doctor [--json]   (read-only cutover readiness check; works with ARC stopped)
+  python -m arc_agent.cli shutdown   (stop the running ARC service cleanly)
+  python -m arc_agent.cli window   (open the ARC window, if a window design is installed)
   python -m arc_agent.cli apps | app-add <name> <path.exe> | app-remove <name>
   python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>
   python -m arc_agent.cli github-repos | github-add owner/name | github-remove owner/name
@@ -43,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
         i = args.index("--data-dir")
         data_dir = Path(args[i + 1])
         del args[i : i + 2]
+    if args[:1] == ["doctor"]:
+        from . import doctor
+
+        return doctor.main(Settings.from_env(data_dir=data_dir), as_json="--json" in args)
     try:
         control = json.loads((data_dir / "control.json").read_text("utf-8"))
     except (OSError, ValueError):
@@ -87,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 os.startfile(url)  # type: ignore[attr-defined]
             out = {"reply": "Opened the ARC window."}
+    elif cmd == "shutdown":
+        out = call("POST", "/v1/shutdown", {})
+        out = {"reply": "ARC is stopping."} if not out.get("error") else out
     elif cmd == "status":
         out = call("GET", "/v1/status")
     elif cmd == "memory":

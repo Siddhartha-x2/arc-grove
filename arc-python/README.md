@@ -14,6 +14,8 @@ reached only through Grove's connector API with a scoped key.
 ```bash
 python -m arc_agent                       # run the service
 python -m arc_agent.cli "/status"         # talk to it
+python -m arc_agent.cli doctor           # read-only readiness check (works with ARC stopped)
+python -m arc_agent.cli shutdown         # stop ARC cleanly
 python -m arc_agent.cli connect-grove https://<your-grove>   # paste the key from Grove Settings → Connect ARC on stdin
 python -m unittest discover -s tests -t . # tests
 ```
@@ -45,5 +47,7 @@ Settings come from environment variables: `ARC_DATA_DIR`, `ARC_PORT`, `ARC_LM_PO
 | `ui_support.py` | backend for ARC's window: one-time sign-in, window sessions and a live event feed. The first window design was removed on 2026-11-05 pending a redesign; a new build goes in `arc_agent/ui/` |
 | `migration.py` | memory migration: dry run, identity mapping, atomic apply, rollback |
 | `service.py`, `__main__.py`, `cli.py` | loopback HTTP service and the text client |
+| `instance.py` | one ARC per data folder (OS lock on `arc.lock`, released on crash) and an exclusive port bind |
+| `doctor.py` | read-only cutover readiness check (`cli doctor`); see `docs/ARC_P7_CUTOVER.md` |
 
 Architecture, ownership table and the staged plan are in `../docs/ARC_PYTHON_MIGRATION.md`.
