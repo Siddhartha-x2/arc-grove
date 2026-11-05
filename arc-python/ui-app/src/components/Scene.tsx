@@ -65,7 +65,7 @@ export function ScenePicker() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="panel absolute right-0 top-10 z-30 w-72 p-1.5 shadow-2xl shadow-black/60"
+            className="panel absolute right-0 top-10 z-30 max-h-[min(30rem,70vh)] w-72 overflow-y-auto p-1.5 shadow-2xl shadow-black/60"
           >
             {SCENES.map((s) => (
               <button
@@ -104,7 +104,7 @@ export function SceneOptions() {
         <button key={s.id} type="button" role="radio" aria-checked={s.id === current.id} onClick={() => setScene(s.id)} title={s.note}
           className={cx("btn btn-sm focus-ring h-auto flex-col gap-1 px-1 py-1.5", s.id === current.id && "border-[var(--accent)] text-[var(--accent-soft)]")}>
           <span className="h-5 w-full rounded-[0.3rem]" style={{ background: s.swatch }} aria-hidden />
-          <span className="w-full truncate text-[0.68rem]">{s.id === "off" ? "Off" : s.name.split(" ")[0]}</span>
+          <span className="w-full truncate text-[0.68rem]">{s.short}</span>
         </button>
       ))}
     </div>

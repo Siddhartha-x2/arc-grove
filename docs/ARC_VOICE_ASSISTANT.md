@@ -93,6 +93,31 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
   (default), **Arcane orbit** (the planet, magic circle and orbiting katana and runeblades) and **Off**. The choice
   is remembered in this window's browser storage, and scenes cross-fade when you switch. Scenes live in
   `ui-app/src/components/scenes/`; adding one to `scenes/index.ts` adds it to both pickers.
+- **Six more scenes (2026-11-06, from the owner's cultivation-fantasy references).** Each is an original take, not
+  a copy, built on a shared engine (`scenes/engine.ts`). The engine handles sizing, the frame loop, ARC's state,
+  reduced motion and dimming when ARC is offline, and has a shared dragon painter.
+  - **Ten thousand swords:** under a storm-blue vortex, a summoning circle holds a great sword over a floating
+    figure, ringed by a host of blades.
+    - Thinking: the blades turn and aim.
+    - Answer: the great sword drops in a column of light.
+  - **Heaven-splitting sword:** a storm painted live by brush strokes that pour out of a split of light holding a
+    sword. A figure with teal ribbons rises in the light.
+    - Your voice lifts the ribbons.
+    - Answer: light floods the split.
+  - **Twin dragons:** a silver dragon and a gold dragon chase a flaming pearl over gold-edged cloud scrolls.
+    - Thinking: the chase speeds up.
+    - Answer: both dragons close in on the pearl in a burst of light.
+  - **Silver dragon, golden flame:** a silver dragon coils round a dark moon while golden flame climbs its eclipse
+    edge.
+    - Thinking: the flame grows.
+    - Answer: a clash of sparks.
+  - **Celestial seal:** a blue-and-gold seal seen from above, with rings turning against each other, four jade discs
+    orbiting a figure of light, and golden spirit-serpents circling the rim.
+    - Answer: the discs light up one after another.
+  - **Void orb:** a dark orb holding a turning galaxy, wrapped in gold, rose and cyan ribbons, with lightning at its
+    rim and light from a high window.
+    - Your voice makes the lightning crackle.
+    - Answer: a shockwave.
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
   identity (`ARC.PersonalAssistant.Window`) with the same icon and a relaunch command. It only touches windows
