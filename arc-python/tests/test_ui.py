@@ -127,6 +127,36 @@ class UiServiceTests(unittest.TestCase):
         for path in ("/v1/status", "/v1/overview", "/v1/memory", "/v1/activity"):
             self.assertEqual(req(self.port, "GET", path, headers=self.ui(tok))[0], 200, path)
 
+    def test_scene_art_is_listed_and_served_safely(self) -> None:
+        folder = self.svc.scene_art.folder
+        self.assertTrue((folder / "README.txt").is_file(), "the scenes folder explains itself")
+        (folder / "Silver Dragon.png").write_bytes(b"PNG fake")
+        (folder / "Silver Dragon.json").write_text('{"effects": ["embers", "bogus"], "focus": [2, -1], "tone": "#ffd36a", "name": "Moon dragon"}')
+        (folder / "loop.webm").write_bytes(b"webm")
+        (folder / "notes.txt").write_text("not art")
+        (folder / "tool.exe").write_bytes(b"MZ")
+        (folder / "sub").mkdir()
+        (folder / "sub" / "hidden.png").write_bytes(b"png")
+        (folder.parent / "outside.png").write_bytes(b"secret")
+        tok = self.window_token()
+        code, _, raw = req(self.port, "GET", "/v1/scenes", headers=self.ui(tok))
+        self.assertEqual(code, 200)
+        scenes = {s["id"]: s for s in json.loads(raw)["scenes"]}
+        self.assertEqual(set(scenes), {"Silver Dragon.png", "loop.webm"}, "only images and videos directly in the folder")
+        art = scenes["Silver Dragon.png"]
+        self.assertEqual((art["name"], art["effects"], art["focus"], art["tone"], art["kind"]), ("Moon dragon", ["embers"], [1.0, 0.0], "#ffd36a", "image"))
+        self.assertEqual(scenes["loop.webm"]["kind"], "video")
+        code, headers, body = req(self.port, "GET", "/v1/scenes/file/Silver%20Dragon.png", headers=self.ui(tok))
+        self.assertEqual((code, body), (200, b"PNG fake"))
+        self.assertEqual(headers["Content-Type"], "image/png")
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        for bad in ("../outside.png", "..%2Foutside.png", "%2E%2E%5Coutside.png", "sub/hidden.png", "sub%2Fhidden.png", "notes.txt", "tool.exe", "missing.png"):
+            self.assertEqual(req(self.port, "GET", f"/v1/scenes/file/{bad}", headers=self.ui(tok))[0], 404, bad)
+        self.assertEqual(req(self.port, "GET", "/v1/scenes/file/Silver%20Dragon.png")[0], 403, "needs a window session")
+        self.assertEqual(req(self.port, "GET", "/v1/scenes")[0], 403)
+        _, h, _ = req(self.port, "GET", "/ui")
+        self.assertIn("img-src 'self' data: blob:", h["Content-Security-Policy"])
+
     def test_page_and_security_headers(self) -> None:
         stand_in_window(self)
         _, _, page = req(self.port, "GET", "/ui")

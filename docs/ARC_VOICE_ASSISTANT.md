@@ -118,6 +118,29 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
     rim and light from a high window.
     - Your voice makes the lightning crackle.
     - Answer: a shockwave.
+- **Your art, brought to life (2026-11-06).** Code-drawn scenes can't match hand-painted art, so ARC can animate
+  the owner's own paintings and video loops. Put `.jpg`, `.png`, `.webp`, `.mp4` or `.webm` files in
+  `%USERPROFILE%\ARC\scenes` (ARC creates it with a README) and they appear under **Your art** in the scene menu.
+  - **Effects:** ARC adds a slow zoom and pointer parallax for depth, then layers effects chosen from the file
+    name: mist, motes, embers, petals, snow, light rays, lightning and a glow at the focus.
+  - **Reactions:** your voice calls lightning and swells the glow, thinking brightens the light, and an answer
+    sends a flash and a ring of light from the focus.
+  - **Tuning:** an optional sidecar `<name>.json` sets `effects`, `focus`, `tone` and `name`.
+  - **Safety:** files are listed and served only from that folder (plain names, image and video types, 300 MB
+    limit) through `/v1/scenes` and `/v1/scenes/file/<name>`. Both need a window session or the control token.
+    The window loads them as `blob:` URLs, the only change to its content security policy.
+  - **Art rights:** use art you are allowed to use.
+- **Dragon painter rebuilt (`scenes/dragon.ts`):**
+  - **Body:** shaded like a cylinder, textured with rows of overlapping scales and plated belly scales that flow
+    along the spine, with a rim of light and specular glints that travel down the scales.
+  - **Body parts:** a translucent dorsal fin, four legs with talons and a tail frond.
+  - **Head:** antler horns, a flowing mane and beard, an opening jaw with teeth, nostril and cheek plates, a
+    glowing slit-pupil eye and long whiskers.
+  - **Trail:** a mist trail.
+
+  Twin dragons and Silver dragon, golden flame also gained painted nebula skies, made from a shared tileable cloud
+  texture, and the golden fire is now layered rising noise in a soft flame shape.
+
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
   identity (`ARC.PersonalAssistant.Window`) with the same icon and a relaunch command. It only touches windows

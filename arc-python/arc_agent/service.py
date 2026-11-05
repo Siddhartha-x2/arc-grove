@@ -34,6 +34,7 @@ from .instance import ExclusiveServer, InstanceLock
 from .llm import LMStudioProvider, ModelProvider
 from .memory import MemoryStore, MemoryStoreError
 from .preferences import PreferenceStore
+from .scene_art import SceneArt
 from .scheduler import Job, Scheduler
 from .proactive import ProactiveEngine, ProactiveStore, parse_hm
 from .secrets import SecretStore
@@ -56,8 +57,8 @@ WAKE_PROMPT = "Voice commands for an assistant named Arc."
 UI_DIR = Path(__file__).with_name("ui")
 UI_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
             ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".ico": "image/x-icon"}
-UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; "
-          "media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data: blob:; "
+          "media-src 'self' blob:; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
 
 def window_available() -> bool:
@@ -137,6 +138,7 @@ class ArcService:
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
         self.proactive = ProactiveStore(settings.data_dir)
+        self.scene_art = SceneArt(settings.data_dir / "scenes")
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
                            proactive=self.proactive, set_prefs=self.prefs.set)
         # Daily briefing at the time set in preferences (off by default). It only reads.
@@ -365,6 +367,7 @@ class ArcService:
     # ---- HTTP --------------------------------------------------------------
     def start(self) -> None:
         service = self
+        self.scene_art.ensure()
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ARC"
@@ -434,6 +437,24 @@ class ArcService:
                     self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(data)
+
+            def _send_art(self, name: str) -> None:
+                found = service.scene_art.file(name)
+                if not found:
+                    return self._send(404, {"error": "Not found."})
+                f, ctype = found
+                try:
+                    size = f.stat().st_size
+                    with f.open("rb") as fh:
+                        self.send_response(200)
+                        for k, v in (("Content-Type", ctype), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                                     ("Content-Security-Policy", "default-src 'none'"), ("Content-Length", str(size))):
+                            self.send_header(k, v)
+                        self.end_headers()
+                        while chunk := fh.read(1 << 20):
+                            self.wfile.write(chunk)
+                except OSError:
+                    return None
 
             def _body(self) -> dict[str, Any] | None:
                 self._consumed = True
@@ -514,6 +535,12 @@ class ArcService:
                             out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
                         service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client)
                         return self._send(200, out)
+                    if method == "GET" and path == "/v1/scenes":
+                        return self._send(200, {"scenes": service.scene_art.list(), "folder": str(service.scene_art.folder)})
+                    if method == "GET" and path.startswith("/v1/scenes/file/"):
+                        from urllib.parse import unquote
+
+                        return self._send_art(unquote(path[len("/v1/scenes/file/"):]))
                     if method == "GET" and path == "/v1/activity":
                         return self._send(200, {"activity": service.activity()})
                     if method == "GET" and path == "/v1/overview":

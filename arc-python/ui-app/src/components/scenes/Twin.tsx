@@ -1,15 +1,18 @@
-import { dragon, glow, makeScene, makeStars, drawStars, rand, rgba, sparkle, TAU, type BodyPt, type DragonLook } from "./engine";
+import { dragon, makeTrail, type BodyPt, type DragonLook } from "./dragon";
+import { cloudLayer, cloudTexture, glow, makeScene, makeStars, drawStars, rand, rgba, sparkle, TAU } from "./engine";
 
 /**
  * Twin dragons: a silver dragon and a golden dragon chase a flaming pearl through the night, circling it as one
  * figure, over drifting auspicious clouds. Thinking speeds the chase and brightens the pearl; your voice makes the
  * pearl pulse; an answer brings both dragons to the pearl in a burst of light.
  */
-const SILVER: DragonLook = { light: "#ffffff", mid: "#d7e1ef", dark: "#6f7f9a", fin: "#e6eeff", eye: "#8fe3ff", glowColor: "#cfe0ff" };
-const GOLD: DragonLook = { light: "#fff1b8", mid: "#f2c45a", dark: "#a8712a", fin: "#ffd36a", eye: "#ff6b3a", glowColor: "#ffd36a" };
+const SILVER: DragonLook = { light: "#ffffff", mid: "#c9d4e6", dark: "#56637c", belly: "#eef3fb", fin: "#e3ecff", eye: "#7fe6ff", glowColor: "#cfe0ff", rim: "#dff3ff", mouth: "#2a1a3a" };
+const GOLD: DragonLook = { light: "#fff0b0", mid: "#e9b545", dark: "#8a5418", belly: "#ffe7a3", fin: "#ffcf5a", eye: "#ff5a2a", glowColor: "#ffd36a", rim: "#fff6d8", mouth: "#4a1410" };
 
 export const TwinScene = makeScene(() => {
   const stars = makeStars(90, 61);
+  const nebA = cloudTexture(41, 256, 0.4), nebB = cloudTexture(47, 256, 0.52), low = cloudTexture(53, 256, 0.35);
+  const trailS = makeTrail(80), trailG = makeTrail(80);
   let chase = 0;
   return (f) => {
     const { ctx, W, H, S, t, dt, energy, voice, since } = f;
@@ -20,8 +23,11 @@ export const TwinScene = makeScene(() => {
     bg.addColorStop(1, "#1d1330");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
+    cloudLayer(f, nebA, { scale: S / 140, dx: t * 5, dy: t * 1.2, color: "#3a4fb0", alpha: 0.32 });
+    cloudLayer(f, nebB, { scale: S / 100, dx: -t * 8, dy: 0, color: "#8a5ad0", alpha: 0.14 });
     drawStars(f, stars, "#e9ecff", 0.15);
     glow(ctx, W * 0.5, H * 0.48, S * 0.6, "#3b3a8a", 0.18);
+    cloudLayer(f, low, { scale: S / 120, dx: t * 14, dy: 0, color: "#c8c0ff", alpha: 0.12, y0: 0.72 });
 
     // auspicious clouds drifting along the bottom and corners
     const cloud = (x: number, y: number, s: number, a: number) => {
@@ -70,15 +76,19 @@ export const TwinScene = makeScene(() => {
     const come = since < 1.6 ? Math.sin(Math.min(1, since / 1.6) * Math.PI) : 0; // both dragons close in on an answer
     const path = (phase: number): BodyPt[] => {
       const out: BodyPt[] = [];
-      for (let i = 0; i < 64; i++) {
-        const a = chase + phase - i * 0.07;
+      for (let i = 0; i < 84; i++) {
+        const a = chase + phase - i * 0.055;
         const r = R * (1.55 - come * 0.6) * (1 + 0.12 * Math.sin(a * 2 + phase));
         out.push({ x: cx + Math.cos(a) * r * 1.35, y: cy + Math.sin(a) * r * 0.62 + Math.sin(a * 3 + t) * R * 0.08, z: Math.sin(a) });
       }
       return out;
     };
     const silver = path(0), gold = path(Math.PI);
-    const w = S * 0.046;
+    const w = S * 0.052;
+    trailS.update(silver, w, dt, 18 + energy * 24);
+    trailG.update(gold, w, dt, 18 + energy * 24);
+    trailS.draw(ctx, "#cfe0ff");
+    trailG.draw(ctx, "#ffd36a");
     dragon(ctx, silver, w, SILVER, t, (p) => p.z < 0, energy);
     dragon(ctx, gold, w, GOLD, t + 1.3, (p) => p.z < 0, energy);
 
