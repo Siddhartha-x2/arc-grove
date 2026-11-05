@@ -101,6 +101,58 @@ class OneArcTests(unittest.TestCase):
         again.terminate()
 
 
+class DataFolderTests(unittest.TestCase):
+    """The owner-approved move: Python ARC's default data folder is %USERPROFILE%\ARC, outside the %LOCALAPPDATA%
+    tree that Microsoft Store Python redirects, and ARC refuses to start fresh while its data is stranded."""
+
+    def env(self) -> tuple[Path, Path]:
+        from unittest import mock
+
+        home, local = tmpdir(self), tmpdir(self)
+        patcher = mock.patch.dict(os.environ, {"USERPROFILE": str(home), "HOME": str(home), "LOCALAPPDATA": str(local)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return home, local
+
+    def test_default_is_outside_localappdata(self) -> None:
+        from arc_agent.config import default_data_dir, legacy_data_dir
+
+        home, local = self.env()
+        self.assertEqual(default_data_dir(), home / "ARC")
+        self.assertEqual(legacy_data_dir(), local / "ARC" / "python")
+        os.environ.pop("ARC_DATA_DIR", None)
+        self.assertEqual(Settings.from_env().data_dir, home / "ARC")
+
+    def test_stranded_data_blocks_a_fresh_start(self) -> None:
+        from arc_agent.config import default_data_dir, stranded_data
+
+        home, local = self.env()
+        old = local / "ARC" / "python"
+        self.assertIsNone(stranded_data(default_data_dir()), "first run anywhere: nothing to protect")
+        old.mkdir(parents=True)
+        (old / "profile.json").write_text("{}", "utf-8")
+        self.assertEqual(stranded_data(default_data_dir()), old, "data left behind: refuse a new identity")
+        self.assertIsNone(stranded_data(tmpdir(self)), "an explicit --data-dir is the owner's choice")
+        (home / "ARC").mkdir()
+        (home / "ARC" / "profile.json").write_text("{}", "utf-8")
+        self.assertIsNone(stranded_data(default_data_dir()), "after the move the old copy is only a backup")
+        by = {r["check"]: r for r in doctor.check(Settings(data_dir=home / "ARC", port=free_port()), listening=lambda p: False, lm_get=lambda u: None)}
+        self.assertEqual(by["old data folder"]["status"], "info")
+
+    def test_service_refuses_to_start_while_stranded(self) -> None:
+        home, local = tmpdir(self), tmpdir(self)
+        old = local / "ARC" / "python"
+        old.mkdir(parents=True)
+        (old / "profile.json").write_text("{}", "utf-8")
+        env = {**os.environ, "USERPROFILE": str(home), "HOME": str(home), "LOCALAPPDATA": str(local), "ARC_PORT": str(free_port()),
+               "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}
+        env.pop("ARC_DATA_DIR", None)
+        r = subprocess.run([sys.executable, "-m", "arc_agent"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("still in the old folder", r.stderr)
+        self.assertFalse((home / "ARC" / "profile.json").exists(), "no second identity was created")
+
+
 class GroveRetryTests(unittest.TestCase):
     def setUp(self) -> None:
         self.grove = FakeGrove(SYNTHETIC_TASKS)

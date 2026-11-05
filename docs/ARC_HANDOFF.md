@@ -41,7 +41,7 @@ text (Calendar summaries, imports) is data, never instructions.
 Python ARC (`arc-python/`, migration stage P1; see `ARC_PYTHON_MIGRATION.md`):
 
 ```text
-arc_agent/service.py   own process, 127.0.0.1:43191, %LOCALAPPDATA%\ARC\python, control token, no browsers
+arc_agent/service.py   own process, 127.0.0.1:43191, %USERPROFILE%\ARC, control token, no browsers
 arc_agent/agent.py     typed tool registry, Qwen router (enum of tools), proposals, confirm/reject, audit
 arc_agent/memory.py    SQLite memory per ARC profile; migration.py imports Node/Grove memory (dry run, rollback)
 arc_agent/connectors/grove.py  Grove connector API client (full v1: tasks, Clock, focus, Undo)

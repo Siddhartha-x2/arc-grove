@@ -60,8 +60,12 @@ def check(settings: Settings, listening: Callable[[int], bool] = _listening, lm_
 
     data = settings.data_dir
     store_python = "WindowsApps" in sys.executable or "PythonSoftwareFoundation" in sys.executable
-    add("python", WARN if store_python else OK,
-        f"Python {sys.version.split()[0]}" + (" from the Microsoft Store: it redirects ARC's %LOCALAPPDATA% data into its app package" if store_python else ""))
+    local = os.environ.get("LOCALAPPDATA", "")
+    risky = store_python and bool(local) and os.path.normcase(os.path.abspath(data)).startswith(os.path.normcase(local))
+    add("python", WARN if risky else OK,
+        f"Python {sys.version.split()[0]}" + ("" if not store_python else
+        " from the Microsoft Store: it redirects ARC's %LOCALAPPDATA% data into its app package" if risky else
+        " from the Microsoft Store (fine: ARC's data folder is outside %LOCALAPPDATA%)"))
 
     # ---- data folder -----------------------------------------------------------
     if not data.exists():
@@ -71,9 +75,17 @@ def check(settings: Settings, listening: Callable[[int], bool] = _listening, lm_
         if real and os.path.normcase(str(real)) != os.path.normcase(os.path.abspath(data)):
             add("data folder", WARN, f"configured {data}, but the files really are in {real}. "
                 "Resetting or uninstalling that Python deletes them, and backups of the configured path miss them. "
-                "Moving them is an owner-approved step (docs/ARC_P7_CUTOVER.md, section 2).")
+                "Use a folder outside %LOCALAPPDATA% (the default is %USERPROFILE%\\ARC).")
         else:
             add("data folder", OK, str(data))
+
+    from .config import legacy_data_dir, stranded_data
+
+    old = legacy_data_dir()
+    if stranded_data(data):
+        add("old data folder", FAIL, f"ARC's data is still only in {old}: copy it to {data} (docs/ARC_P7_CUTOVER.md, section 2)")
+    elif (old / "profile.json").exists() and os.path.normcase(os.path.abspath(old)) != os.path.normcase(os.path.abspath(data)):
+        add("old data folder", INFO, f"an older copy remains at {real_location(old) or old} (kept as a backup; not used)")
 
     # ---- one ARC ---------------------------------------------------------------
     holder = lock_holder(data) if data.exists() else None

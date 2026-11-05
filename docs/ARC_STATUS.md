@@ -72,14 +72,20 @@ Changed:
 - **Tray → Open settings:** opens the real settings file.
 - **Tests:** `tests/test_p7.py` (17).
 
-**Blocker found:** ARC runs on the Microsoft Store Python, which silently stores ARC's data inside its app
-package (`%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.3.13_…\LocalCache\Local\ARC\python`),
-not at `%LOCALAPPDATA%\ARC\python`. Resetting or uninstalling that Python would delete it. It holds 0 memory
-records and no Grove key today. Moving it is an approval item.
+**Found, then fixed with the owner's approval (same day):** ARC runs on the Microsoft Store Python, which
+silently stored ARC's data inside its app package (`%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.3.13_…\LocalCache\Local\ARC\python`),
+not at `%LOCALAPPDATA%\ARC\python`. Resetting or uninstalling that Python would delete it. Moved to
+`%USERPROFILE%\ARC`, now the default:
+- **Copy:** 8 files, SHA-256 verified.
+- **Identity:** the same profile id. 0 memory records, as before.
+- **doctor:** Ready, 0 problems, 0 warnings.
+- **Old copy:** kept as a backup.
+- **Guard:** ARC refuses to start fresh (exit code 4) while its data is still only in the old folder.
+- **Tests:** 3 more in `test_p7.py` (20 in total).
 
 VERIFIED 2026-11-05:
-- `npm run test:arc:python`: 154 run, 13 opt-in skipped, all pass.
-- `tests/test_p7.py`: 17 pass. They cover the owner's acceptance list:
+- `npm run test:arc:python`: 157 run, 13 opt-in skipped, all pass (154 before the data-folder tests).
+- `tests/test_p7.py`: 20 pass. They cover the owner's acceptance list:
   - A: a normal question is answered.
   - B: approved memory survives a restart.
   - C: Grove tasks and the Clock are readable.

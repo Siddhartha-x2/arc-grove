@@ -8,7 +8,7 @@ import signal
 import sys
 import threading
 
-from .config import Settings
+from .config import Settings, stranded_data
 from .instance import AlreadyRunning
 from .service import ArcService
 
@@ -19,6 +19,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--port", type=int)
     args = parser.parse_args(argv)
     settings = Settings.from_env(data_dir=args.data_dir, port=args.port)
+    old = stranded_data(settings.data_dir)
+    if old:
+        print(f"ARC did not start: its data is still in the old folder {old}. Copy it to {settings.data_dir} first "
+              "(docs/ARC_P7_CUTOVER.md, section 2), or start with --data-dir.", file=sys.stderr, flush=True)
+        raise SystemExit(4)
     settings.data_dir.mkdir(parents=True, exist_ok=True)  # so the very first run logs to arc.log too
     logging.basicConfig(filename=str(settings.data_dir / "arc.log"), level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     service = ArcService(settings)

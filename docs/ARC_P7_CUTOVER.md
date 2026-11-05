@@ -17,7 +17,7 @@ the rollback runtime. ARC has no window: the owner removed the window design, an
 Tests: `tests/test_p7.py`, 17 cases. They cover the instance lock, the exclusive port, crash recovery with a
 real process kill, retries, `doctor`, and the owner's acceptance list A–L.
 
-## 2. Blocker found: ARC's data really lives inside the Store Python package
+## 2. Data folder moved out of the Store Python package (done 2026-11-05, owner-approved)
 
 ARC runs on the Microsoft Store Python (`…\WindowsApps\PythonSoftwareFoundation.Python.3.13_…`). Windows
 silently redirects that app's writes under `%LOCALAPPDATA%` into its package folder:
@@ -31,18 +31,30 @@ The real path was confirmed with `os.path.realpath`. `doctor` reports it as a wa
 - **Resetting or uninstalling** the Store Python deletes ARC's memory, keys, audit log and settings.
 - Backups and tools that read the documented path, including Explorer and Node, don't see the real files.
 
-Today the folder holds 0 memory records and no Grove key, so nothing valuable is at risk yet. Before cutover it
-should be moved somewhere stable **(approval: this moves ARC's data)**. Options:
-1. **Recommended:** start ARC with an explicit data folder outside `AppData`, for example
-   `--data-dir %USERPROFILE%\ARC` (or `ARC_DATA_DIR`). Then copy the current folder's files there with ARC
-   stopped, and confirm with `doctor` that "data folder" is OK.
-2. Use a python.org Python instead of the Store build **(approval: installs a runtime)**.
+**Done (owner-approved, 2026-11-05).** Python ARC's default data folder is now `%USERPROFILE%\ARC`
+(`C:\Users\siddh\ARC`), which Windows does not redirect. `--data-dir` and `ARC_DATA_DIR` still override it.
+The move went like this:
+- **Stop:** ARC was stopped, so the port was free and no file was open.
+- **Copy:** PowerShell, which is outside the package, copied the 8 files: profile, memory database with its
+  WAL/SHM files, audit log, settings, schedule and log. `control.json` and `arc.lock` were skipped, since they
+  are per-run.
+- **Verify the copy:** SHA-256 matched for every file.
+- **Verify ARC:** ARC was restarted.
+  - It reports the same profile id (the same ARC identity) and 0 memory records, as before.
+  - `os.path.realpath` confirms nothing is redirected.
+  - `doctor` reports Ready with 0 problems and 0 warnings.
+- **The old copy stays in the package folder as a backup.** `doctor` lists it as "old data folder". It is
+  never used, and deleting it later is the owner's call.
+
+**Guard:** if the default folder has no ARC identity yet but the old folder does, `python -m arc_agent` refuses
+to start (exit code 4). This stops it from quietly creating a second, empty ARC. `doctor` reports it as a
+problem.
 
 ## 3. Cutover runbook
 
 Run `python -m arc_agent.cli doctor` before and after each step. It must end with "Ready: 0 problem(s)".
 
-1. **Data location (approval).** Pick an option from §2, move the files with ARC stopped, then run `doctor`.
+1. **Data location.** Done (§2).
 2. **Memory (P6, approval).** There is no Node ARC memory on this PC. The only possible source is legacy memory in
    production Grove: the owner exports it from Grove → Settings → Connect ARC → Export. Then run a dry run with
    `migration.plan_migration`, have the owner review it, apply it, and verify. Rollback removes the batch.
@@ -63,7 +75,8 @@ Run `python -m arc_agent.cli doctor` before and after each step. It must end wit
 The two runtimes never share data or ports. Python uses 43191 and its own folder. Node uses 43190 and
 `%LOCALAPPDATA%\ARC`, which doesn't exist on this PC yet.
 
-1. Stop Python ARC: tray → Quit ARC, or `python -m arc_agent.cli shutdown`.
+1. Stop Python ARC: tray → Quit ARC, or `python -m arc_agent.cli shutdown`. (To undo only the data move instead,
+   start Python ARC with `--data-dir` pointing at the old copy shown by `doctor`.)
 2. Start Node ARC: `npm run arc:start` (the service on 43190). For voice, run `npm run arc:voice`.
 3. Connect Grove to Node with its own key: `node arc/cli.mjs connect-grove <grove-url>`. Revoke Python's key in
    Grove → Settings → Connect ARC.
@@ -111,7 +124,6 @@ microphone and speakers, and are not yet verified.** Start with `python -m arc_a
 
 ## 7. Items that need the owner's approval
 
-- Moving ARC's data out of the Store Python package (§2), or installing a python.org Python.
 - The P6 memory import from a Grove legacy export (the export itself is the owner's download).
 - Issuing, connecting or revoking Grove keys for Python ARC (owner action in Grove Settings).
 - Adding Python ARC to Windows startup.

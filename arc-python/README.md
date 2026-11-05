@@ -8,7 +8,7 @@ reached only through Grove's connector API with a scoped key.
   is needed only for time zones with DST on Windows.
 - The model is the Qwen3.5 9B already loaded in LM Studio at `127.0.0.1:1235`. ARC never loads, downloads or
   replaces a model.
-- The service listens on `127.0.0.1:43191` and keeps its data in `%LOCALAPPDATA%\ARC\python`. It refuses
+- The service listens on `127.0.0.1:43191` and keeps its data in `%USERPROFILE%\ARC` (override with `--data-dir` or `ARC_DATA_DIR`). It refuses
   ports 43177 (Grove companion) and 43190 (Node ARC).
 
 ```bash

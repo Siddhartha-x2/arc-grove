@@ -12,9 +12,27 @@ DEFAULT_PORT = 43191
 
 
 def default_data_dir() -> Path:
+    """%USERPROFILE%\\ARC (owner-approved move, 2026-11-05).
+
+    Not under %LOCALAPPDATA%: Microsoft Store Python silently redirects writes there into its own app package,
+    which a reset or uninstall of that Python deletes. The home folder is not redirected. It is still separate
+    from the Node ARC profile (%LOCALAPPDATA%\\ARC)."""
+    return Path.home() / "ARC"
+
+
+def legacy_data_dir() -> Path:
+    """Where Python ARC kept its data before 2026-11-05."""
     base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    # A separate folder from the Node ARC profile during the transition.
     return Path(base) / "ARC" / "python"
+
+
+def stranded_data(data_dir: Path) -> Path | None:
+    """The old folder, if ARC is about to start fresh at the default location while its data is still there.
+    Starting anyway would create a new, empty ARC identity next to the real one."""
+    if (data_dir / "profile.json").exists() or os.path.normcase(os.path.abspath(data_dir)) != os.path.normcase(os.path.abspath(default_data_dir())):
+        return None
+    old = legacy_data_dir()
+    return old if (old / "profile.json").exists() else None
 
 
 @dataclass(frozen=True)

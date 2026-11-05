@@ -26,9 +26,7 @@ yourself: it never adds itself to Windows startup.
   - Restart ARC
   - Open settings
   - Quit ARC
-- **Settings:** `assistant.json` in ARC's data folder. That's `%LOCALAPPDATA%\ARC\python`, but under Microsoft
-  Store Python it really lives in the app package (see ARC_P7_CUTOVER.md §2). Tray → Open settings opens the
-  right file. The fields are `wake_word`, `hotkey`, `inactivity_s`,
+- **Settings:** `%USERPROFILE%\ARC\assistant.json` (tray → Open settings opens it). The fields are `wake_word`, `hotkey`, `inactivity_s`,
   `silence_ms`, `sensitivity`, `voice` (for example "Zira"), `rate`, `speak` and `start_service`. Choose
   Restart ARC after editing.
 - **Push-to-talk console** (the earlier P5 client): `python -m arc_agent.voice_client`.

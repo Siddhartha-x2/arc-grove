@@ -11,7 +11,7 @@ run.
 flowchart LR
   subgraph PC["This PC (loopback only)"]
     CLI["arc CLI / future voice + UI clients"] -- "Bearer control token<br/>no Origin, Host checked" --> SVC
-    subgraph PY["Python ARC — 127.0.0.1:43191 — %LOCALAPPDATA%/ARC/python"]
+    subgraph PY["Python ARC — 127.0.0.1:43191 — %USERPROFILE%/ARC"]
       SVC["service.py<br/>HTTP API"] --> AG["agent.py<br/>orchestration"]
       AG --> TR["tools.py<br/>typed registry"]
       AG --> AP["approvals.py<br/>propose → confirm, audit"]
@@ -50,7 +50,7 @@ Rules the design enforces:
 - **One ARC.** An OS lock on `arc.lock` allows one ARC per data folder, and the port is bound exclusively (Windows'
   `SO_REUSEADDR` would otherwise let a second ARC share 43191). A crash releases the lock.
 - **Coexistence.** Ports 43177 (companion) and 43190 (Node ARC) are refused in config. Python ARC uses its own
-  data folder, `%LOCALAPPDATA%\ARC\python`, separate from the Node ARC profile.
+  data folder, `%USERPROFILE%\ARC`, separate from the Node ARC profile (`%LOCALAPPDATA%\ARC`).
 - **Degradation, not failure.** If LM Studio is off, `/status`, `/memory`, `/tasks` and `/echo` still work. If
   Grove is down or its key is revoked, connector status shows it and the rest of ARC keeps working.
 
@@ -63,7 +63,7 @@ asks for broad scopes.
 
 | Responsibility | Python ARC (`arc-python/`) | Node ARC (`arc/`) | Grove |
 |---|---|---|---|
-| Process, port, data folder | **43191**, `ARC\python` | 43190, `ARC\` | Worker + D1 |
+| Process, port, data folder | **43191**, `%USERPROFILE%\ARC` | 43190, `%LOCALAPPDATA%\ARC` | Worker + D1 |
 | Identity / profile | **own profile.json** | own profile | Grove accounts |
 | Orchestration, routing, tool registry | **yes** (vertical slice) | yes (full feature set) | — |
 | LLM provider (LM Studio Qwen) | **yes** | yes | — |
@@ -90,8 +90,8 @@ changes Grove.
 | **P4 — other connectors** *(2026-11-05, done)* | Google Calendar (the same single read-only scope, PKCE, loopback callback, DPAPI refresh token; disabled unless `ARC_GOOGLE_OAUTH=1` with an owner-approved client), read-only files, allowlisted apps, read-only GitHub; CLI and `/v1/apps`, `/v1/folders`, `/v1/github/*`, `/v1/connectors/google-calendar` | every case in `check-arc-connectors.mjs` and `check-arc-google-calendar.mjs` passes in Python against simulated Google and GitHub and a fake launcher. Real Qwen routes all five new tools. No real Google consent was run. |
 | **P5 — voice** *(2026-11-05, done)* | `voice/`: local whisper.cpp transcription (in memory, killed with ARC by a job object), Windows speech replies, push-to-talk capture and one global shortcut, the session (confirm by key only); `/v1/voice/*`; `python -m arc_agent.voice_client` | Every `check-arc-voice.mjs` case passes in Python. Real whisper.cpp, silent Windows speech and a full real-Qwen voice turn pass. No background listening or wake word. The microphone and speakers were not used in tests. |
 | P6 — real memory migration *(2026-11-05: nothing to migrate from Node)* | owner-approved run of `migration.py` on real Node `memory.json`: dry run reviewed by owner, apply, verify, keep Node file read-only as backup | The dry run found no Node ARC profile on this PC. The only remaining source is the Grove legacy export, which waits for the owner's download (see ARC_STATUS.md). |
-| **P7a — cutover preparation** *(2026-11-05, done)* | one ARC per data folder and port (`instance.py`), crash recovery, Grove read retries (writes never retried), `cli doctor` readiness check, `cli shutdown`, acceptance list A–L (`tests/test_p7.py`), runbook and rollback in [ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md) | 17 P7 tests plus the full suite pass; `doctor` runs against the real install |
-| P7b — cutover *(needs approval)* | move ARC's data out of the Store Python package; owner's Grove key on Python ARC; Python ARC becomes the default ARC (startup entry only with owner approval); Node `arc/` frozen, then removed; move `arc-python/` to the `arc-agent` repo (creating it needs approval) | the owner's real-device voice checklist passes, then a week of daily use with no fallback to Node |
+| **P7a — cutover preparation** *(2026-11-05, done; data moved to `%USERPROFILE%\ARC` with approval)* | one ARC per data folder and port (`instance.py`), crash recovery, Grove read retries (writes never retried), `cli doctor` readiness check, `cli shutdown`, acceptance list A–L (`tests/test_p7.py`), runbook and rollback in [ARC_P7_CUTOVER.md](ARC_P7_CUTOVER.md) | 17 P7 tests plus the full suite pass; `doctor` runs against the real install |
+| P7b — cutover *(needs approval)* | owner's Grove key on Python ARC; Python ARC becomes the default ARC (startup entry only with owner approval); Node `arc/` frozen, then removed; move `arc-python/` to the `arc-agent` repo (creating it needs approval) | the owner's real-device voice checklist passes, then a week of daily use with no fallback to Node |
 
 ## 4. Memory migration status
 
@@ -118,7 +118,7 @@ changes Grove.
 
 ```bash
 cd arc-python
-python -m arc_agent                         # start (port 43191, %LOCALAPPDATA%\ARC\python)
+python -m arc_agent                         # start (port 43191, %USERPROFILE%\ARC)
 python -m arc_agent.cli "/echo hello"       # in another terminal
 python -m arc_agent.cli "what are my grove tasks?"
 python -m arc_agent.cli confirm <proposal-id>
