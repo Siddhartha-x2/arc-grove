@@ -53,44 +53,206 @@ export function Scene({ phase, level }: { phase: Phase; level: number }) {
     let shoot: { x: number; y: number; vx: number; vy: number; life: number } | null = null;
     let t = 0, last = performance.now(), energy = 0, voice = 0, raf = 0;
 
-    const sword = (x: number, y: number, L: number, angle: number, alpha: number, glow: number) => {
+    // Two original blade styles alternate around the orbit. The tip points along +y (down), the hilt along -y.
+    // Katana-inspired: a gentle curve, an angled tip, a wavy temper line, a round guard and a diamond-wrapped grip.
+    const katana = (L: number, glow: number, k: number) => {
+      const B = L * 0.66, w0 = L * 0.052, w1 = L * 0.04, end = B * 0.88, N = 14;
+      const bend = (y: number) => (y / B) ** 2 * L * 0.07;
+      const wid = (y: number) => w0 + (w1 - w0) * (y / B);
+      const steel = ctx.createLinearGradient(-w0, 0, w0 + L * 0.07, 0);
+      steel.addColorStop(0, "#8f8a86");
+      steel.addColorStop(0.55, "#e9e4de");
+      steel.addColorStop(1, "#ffffff");
+      ctx.fillStyle = steel;
+      ctx.shadowColor = colors.accent;
+      ctx.shadowBlur = 8 + glow * 16;
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const y = (end * i) / N;
+        ctx.lineTo(bend(y) - wid(y) / 2, y); // spine
+      }
+      ctx.lineTo(bend(B) - w1 * 0.35, B); // angled tip
+      for (let i = N; i >= 0; i--) {
+        const y = (end * i) / N + (i === N ? (B - end) * 0.4 : 0);
+        ctx.lineTo(bend(y) + wid(y) / 2, y); // edge
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // glowing temper line, and the ridge line
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = colors.soft;
+      ctx.globalAlpha *= 0.8;
+      ctx.lineWidth = Math.max(0.6, L * 0.007);
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const y = L * 0.03 + ((end - L * 0.03) * i) / 40;
+        ctx.lineTo(bend(y) + wid(y) * (0.12 + 0.1 * Math.sin((y / L) * 70 + k)), y);
+      }
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = "rgba(60,56,54,0.55)";
+      ctx.lineWidth = Math.max(0.5, L * 0.004);
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const y = (end * i) / N;
+        ctx.lineTo(bend(y) - wid(y) * 0.12, y);
+      }
+      ctx.stroke();
+      // collar, round guard, wrapped grip, end cap
+      ctx.fillStyle = colors.hi;
+      ctx.fillRect(-w0 * 0.6, 0, w0 * 1.2, L * 0.035);
+      ctx.fillStyle = "#1a1412";
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = Math.max(0.8, L * 0.01);
+      ctx.beginPath();
+      ctx.ellipse(0, -L * 0.008, L * 0.115, L * 0.032, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const gTop = -L * 0.3, gBot = -L * 0.03, gw = L * 0.05;
+      ctx.fillStyle = colors.lo;
+      ctx.beginPath();
+      ctx.roundRect(-gw / 2, gTop, gw, gBot - gTop, gw * 0.3);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-gw / 2, gTop, gw, gBot - gTop);
+      ctx.clip();
+      ctx.strokeStyle = colors.soft;
+      ctx.globalAlpha *= 0.75;
+      ctx.lineWidth = Math.max(0.6, L * 0.008);
+      const step = gw * 0.9;
+      for (let y = gTop - gw; y < gBot + gw; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(-gw / 2, y);
+        ctx.lineTo(gw / 2, y + step);
+        ctx.moveTo(gw / 2, y);
+        ctx.lineTo(-gw / 2, y + step);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = colors.accent;
+      ctx.beginPath();
+      ctx.roundRect(-gw * 0.6, gTop - L * 0.025, gw * 1.2, L * 0.03, L * 0.01);
+      ctx.fill();
+    };
+
+    // Runeblade: a straight double edge with a fuller of glowing runes, a swept-wing guard with a gem, a banded grip.
+    const runeblade = (L: number, glow: number, k: number) => {
+      const B = L * 0.64, w0 = L * 0.078, w1 = L * 0.056, shoulder = B * 0.84;
+      const steel = ctx.createLinearGradient(-w0 / 2, 0, w0 / 2, 0);
+      steel.addColorStop(0, "#9a948e");
+      steel.addColorStop(0.5, "#fbf7f2");
+      steel.addColorStop(1, "#9a948e");
+      ctx.fillStyle = steel;
+      ctx.shadowColor = colors.accent;
+      ctx.shadowBlur = 8 + glow * 16;
+      ctx.beginPath();
+      ctx.moveTo(-w0 / 2, 0);
+      ctx.lineTo(-w1 / 2, shoulder);
+      ctx.quadraticCurveTo(-w1 * 0.3, B * 0.95, 0, B);
+      ctx.quadraticCurveTo(w1 * 0.3, B * 0.95, w1 / 2, shoulder);
+      ctx.lineTo(w0 / 2, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      const fw = L * 0.022, fEnd = B * 0.72;
+      ctx.fillStyle = "rgba(40,34,32,0.75)";
+      ctx.beginPath();
+      ctx.roundRect(-fw / 2, L * 0.05, fw, fEnd - L * 0.05, fw / 2);
+      ctx.fill();
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = colors.accent;
+      ctx.shadowColor = colors.accent;
+      ctx.shadowBlur = 6 + glow * 10;
+      ctx.lineWidth = Math.max(0.6, L * 0.007);
+      const base = ctx.globalAlpha;
+      for (let i = 0; i < 7; i++) {
+        const y = L * 0.08 + ((fEnd - L * 0.12) * i) / 6, h = L * 0.022;
+        ctx.globalAlpha = base * (0.55 + 0.45 * Math.sin(k * 2 + i * 0.9));
+        ctx.beginPath();
+        if (i % 3 === 0) {
+          ctx.moveTo(-fw * 0.3, y - h / 2);
+          ctx.lineTo(fw * 0.3, y + h / 2);
+          ctx.moveTo(fw * 0.3, y - h / 2);
+          ctx.lineTo(-fw * 0.3, y + h / 2);
+        } else if (i % 3 === 1) {
+          ctx.moveTo(0, y - h / 2);
+          ctx.lineTo(0, y + h / 2);
+          ctx.moveTo(0, y - h * 0.1);
+          ctx.lineTo(fw * 0.32, y - h * 0.4);
+        } else {
+          ctx.moveTo(-fw * 0.3, y - h * 0.3);
+          ctx.lineTo(0, y + h / 2);
+          ctx.lineTo(fw * 0.3, y - h * 0.3);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      const gx = L * 0.19;
+      const guard = ctx.createLinearGradient(-gx, 0, gx, 0);
+      guard.addColorStop(0, colors.mid);
+      guard.addColorStop(0.5, colors.hi);
+      guard.addColorStop(1, colors.mid);
+      ctx.fillStyle = guard;
+      ctx.beginPath();
+      ctx.moveTo(0, -L * 0.03);
+      ctx.quadraticCurveTo(gx * 0.55, -L * 0.05, gx, L * 0.055);
+      ctx.quadraticCurveTo(gx * 0.6, L * 0.005, 0, L * 0.028);
+      ctx.quadraticCurveTo(-gx * 0.6, L * 0.005, -gx, L * 0.055);
+      ctx.quadraticCurveTo(-gx * 0.55, -L * 0.05, 0, -L * 0.03);
+      ctx.fill();
+      const gem = (y: number, rr: number) => {
+        ctx.save();
+        ctx.fillStyle = "#5cc8b2";
+        ctx.shadowColor = "#5cc8b2";
+        ctx.shadowBlur = 6 + glow * 10;
+        ctx.beginPath();
+        ctx.moveTo(0, y - rr);
+        ctx.lineTo(rr * 0.8, y);
+        ctx.lineTo(0, y + rr);
+        ctx.lineTo(-rr * 0.8, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      gem(0, L * 0.028);
+      const gTop = -L * 0.24, gw = L * 0.042;
+      ctx.fillStyle = colors.lo;
+      ctx.fillRect(-gw / 2, gTop, gw, -L * 0.03 - gTop);
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = Math.max(0.6, L * 0.007);
+      for (let y = gTop + L * 0.02; y < -L * 0.035; y += L * 0.026) {
+        ctx.beginPath();
+        ctx.moveTo(-gw / 2, y);
+        ctx.lineTo(gw / 2, y + L * 0.01);
+        ctx.stroke();
+      }
+      ctx.fillStyle = colors.hi;
+      ctx.beginPath();
+      ctx.moveTo(0, gTop - L * 0.07);
+      ctx.lineTo(L * 0.035, gTop - L * 0.02);
+      ctx.lineTo(0, gTop + L * 0.005);
+      ctx.lineTo(-L * 0.035, gTop - L * 0.02);
+      ctx.closePath();
+      ctx.fill();
+      gem(gTop - L * 0.025, L * 0.016);
+    };
+
+    const sword = (x: number, y: number, L: number, angle: number, alpha: number, glow: number, kind: number, k: number) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
       ctx.globalAlpha = alpha;
-      ctx.shadowColor = colors.accent;
-      ctx.shadowBlur = 10 + glow * 18;
-      // blade (tip points along +y, i.e. downward when angle = 0)
-      const g = ctx.createLinearGradient(0, -L * 0.2, 0, L * 0.62);
-      g.addColorStop(0, "rgba(255,246,235,0.95)");
-      g.addColorStop(1, colors.soft);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.035, 0);
-      ctx.lineTo(L * 0.035, 0);
-      ctx.lineTo(L * 0.03, L * 0.5);
-      ctx.lineTo(0, L * 0.62);
-      ctx.lineTo(-L * 0.03, L * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = "rgba(255,255,255,0.55)";
-      ctx.lineWidth = Math.max(0.5, L * 0.006);
-      ctx.beginPath();
-      ctx.moveTo(0, L * 0.02);
-      ctx.lineTo(0, L * 0.55);
-      ctx.stroke();
-      // guard, grip, pommel
-      ctx.fillStyle = colors.accent;
-      ctx.beginPath();
-      ctx.roundRect(-L * 0.15, -L * 0.035, L * 0.3, L * 0.04, L * 0.02);
-      ctx.fill();
-      ctx.fillStyle = colors.mid;
-      ctx.fillRect(-L * 0.022, -L * 0.2, L * 0.044, L * 0.17);
-      ctx.fillStyle = colors.hi;
-      ctx.beginPath();
-      ctx.arc(0, -L * 0.22, L * 0.035, 0, Math.PI * 2);
-      ctx.fill();
+      const aura = ctx.createRadialGradient(0, L * 0.25, 0, 0, L * 0.25, L * 0.45);
+      aura.addColorStop(0, `rgba(230,167,116,${0.1 + glow * 0.12})`);
+      aura.addColorStop(1, "rgba(230,167,116,0)");
+      ctx.fillStyle = aura;
+      ctx.fillRect(-L * 0.45, -L * 0.2, L * 0.9, L * 0.9);
+      if (kind === 0) katana(L, glow, k);
+      else runeblade(L, glow, k);
       ctx.restore();
     };
 
@@ -278,15 +440,15 @@ export function Scene({ phase, level }: { phase: Phase; level: number }) {
       ctx.restore();
 
       // swords on a tilted orbit; the back half is drawn behind the planet
-      const orbitA = r * 3.1, orbitB = r * 0.9, L = r * 1.25;
+      const orbitA = r * 3.2, orbitB = r * 0.95, L = r * 1.5;
       const swords = Array.from({ length: SWORDS }, (_, i) => {
         const a = t * 0.45 + (i / SWORDS) * Math.PI * 2;
         const depth = Math.sin(a);
-        return { a, depth, x: cx + Math.cos(a) * orbitA, y: cy - r * 0.1 + depth * orbitB + Math.sin(t * 2 + i) * r * 0.08 };
+        return { i, a, depth, x: cx + Math.cos(a) * orbitA, y: cy - r * 0.1 + depth * orbitB + Math.sin(t * 2 + i) * r * 0.08 };
       }).sort((p, q) => p.depth - q.depth);
       const drawSword = (s: (typeof swords)[number]) => {
         const scale = 0.78 + (s.depth + 1) * 0.16;
-        sword(s.x, s.y - L * 0.25 * scale, L * scale, Math.cos(s.a) * 0.18, 0.45 + (s.depth + 1) * 0.27, energy);
+        sword(s.x, s.y - L * 0.22 * scale, L * scale, Math.cos(s.a) * 0.18, 0.5 + (s.depth + 1) * 0.25, energy, s.i % 2, t + s.i);
       };
       swords.filter((s) => s.depth < 0).forEach(drawSword);
       planet(cx, cy, r, true);

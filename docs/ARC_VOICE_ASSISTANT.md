@@ -78,7 +78,9 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
 - **Arcane orbit (2026-11-06):** before you say anything, the conversation area shows an animated scene in place
   of the opening message. ARC's planet floats over a turning magic circle with light rising from it, seven spectral
   swords orbit it, and there are embers, stars and the odd shooting star. The swords speed up and glow while ARC
-  thinks or works, and the circle pulses with your voice while it listens. It's drawn in code
+  thinks or works, and the circle pulses with your voice while it listens. The swords alternate two original designs: a
+  katana-style blade (curve, angled tip, glowing temper line, round guard, diamond-wrapped grip) and a runeblade
+  (straight double edge, glowing runes in the fuller, swept-wing guard with a teal gem). It's drawn in code
   (`ui-app/src/components/Scene.tsx`), stops animating under reduced motion, and the suggested asks sit beneath it.
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
