@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any, Callable
 
+from ..service import window_available
 from ..voice.conversation import Conversation, ConversationSettings
 from ..voice.session import ArcApi
 from ..voice.vad import VadSettings
@@ -205,6 +206,8 @@ class Assistant:
 
     def open_window(self) -> None:
         """Open ARC's window, signed in with a one-time code (never a stored secret)."""
+        if not window_available():
+            return self.tray.notify("ARC window", "There's no ARC window yet. It's being redesigned.")
         if not self.api:
             return self.tray.notify("ARC is not running", "Use Restart ARC in the tray menu.")
         r = self.api._json("POST", "/v1/ui/code")
@@ -267,7 +270,7 @@ class Assistant:
         return [
             (f"ARC: {STATE_LABELS.get(state, state)}", None, {}),
             ("-", None, {}),
-            ("Open ARC window", self.open_window if self.api else None, {}),
+            *([("Open ARC window", self.open_window if self.api else None, {})] if window_available() else []),
             ("End conversation" if talking else f"Start conversation ({self.config.hotkey})", self.hotkey if c else None, {}),
             ("Listen for \u201cHey Arc\u201d", self.toggle_wake if c else None, {"checked": self.config.wake_word}),
             ("Mute microphone", self.toggle_mute if c else None, {"checked": bool(c and c.muted)}),

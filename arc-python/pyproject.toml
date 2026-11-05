@@ -25,4 +25,3 @@ include = ["arc_agent*"]
 
 [tool.setuptools.package-data]
 "arc_agent.voice" = ["*.ps1"]
-"arc_agent.ui" = ["*.html", "*.js", "*.svg", "assets/*"]

@@ -48,11 +48,18 @@ WAKE_PROMPT = "Voice commands for an assistant named Arc."
 
 # Proposals a spoken "yes" may confirm: reversible, clearly described changes.
 # Everything else (deletions, removals) needs a visible confirmation.
-UI_DIR = Path(__file__).with_name("ui")  # built by arc-python/ui-app (React + Tailwind): `npm run build`
+# ARC's window design: a built page goes in arc_agent/ui. The first design was removed on 2026-11-05 pending a
+# redesign; the backend it used (one-time sign-in, window sessions, /v1/events, /v1/overview, /v1/skills) stays.
+UI_DIR = Path(__file__).with_name("ui")
 UI_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
             ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png"}
 UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; "
           "media-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
+def window_available() -> bool:
+    """True once a window design is built into arc_agent/ui."""
+    return (UI_DIR / "index.html").is_file()
 
 
 def ui_file(path: str) -> tuple[Path, str] | None:

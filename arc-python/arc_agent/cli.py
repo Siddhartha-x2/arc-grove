@@ -71,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         out = call("POST", f"/v1/undo/{args[1]}", {})
     elif cmd == "window":
         # Same as the tray's "Open ARC window": a one-time code, never the control token, goes to the browser.
-        out = call("POST", "/v1/ui/code", {})
+        from .service import window_available
+
+        out = call("POST", "/v1/ui/code", {}) if window_available() else {"reply": "There's no ARC window yet. It's being redesigned."}
         if out.get("code"):
             import os
             import subprocess

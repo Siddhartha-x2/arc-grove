@@ -56,6 +56,19 @@ Verified locally on `arc/claude-handoff`:
 - Not deployed. Production Grove has no connector API yet. The combined Phase 2
   Grove UI is **on hold**: it should not be deployed as-is.
 
+## ARC window design removed (2026-11-05, owner's request)
+
+The owner wasn't happy with the window's design and polish, so the design is deleted to be redone later:
+- `arc-python/ui-app/` (the React source)
+- `arc_agent/ui/` (the built page)
+
+It is recoverable from git history (`90568e1`). The backend a new design will use stays:
+- serving `/ui`, one-time sign-in and window sessions
+- `/v1/events`, `/v1/overview` and `/v1/skills`
+
+The tray hides "Open ARC window" while no design exists, and `cli window` says so. The voice assistant and
+tray are unchanged. The sections below describe the removed design.
+
 ## ARC window UX and Ambient mode (2026-11-05)
 
 UX only, with the same black-and-gold look (commits `ca502c6`, `90568e1`):

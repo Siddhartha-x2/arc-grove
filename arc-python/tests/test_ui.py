@@ -20,7 +20,24 @@ from arc_agent.ui_support import EventFeed, UiSessions
 
 from .fakes import SYNTHETIC_TASKS, TOKEN, FakeGrove, ScriptedModel, fixture_router, free_port
 
-UI = Path(__file__).resolve().parents[1] / "arc_agent" / "ui"
+
+
+def stand_in_window(test: unittest.TestCase) -> Path:
+    """There is no window design right now: serve a tiny stand-in page so the serving rules can be tested."""
+    from arc_agent import service
+
+    tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    test.addCleanup(tmp.cleanup)
+    d = Path(tmp.name)
+    (d / "assets").mkdir()
+    (d / "index.html").write_text('<!doctype html><script type="module" src="/ui/assets/app.js"></script><link rel="stylesheet" href="/ui/assets/app.css">', "utf-8")
+    (d / "assets" / "app.js").write_text("export {};", "utf-8")
+    (d / "assets" / "app.css").write_text("body{}", "utf-8")
+    (d / "icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", "utf-8")
+    old = service.UI_DIR
+    service.UI_DIR = d
+    test.addCleanup(setattr, service, "UI_DIR", old)
+    return d
 
 
 def req(port: int, method: str, path: str, body=None, headers: dict | None = None):
@@ -86,11 +103,18 @@ class UiServiceTests(unittest.TestCase):
     def ui(self, token: str, extra: dict | None = None) -> dict:
         return {"Authorization": f"Bearer {token}", "Origin": self.origin, "Sec-Fetch-Site": "same-origin", **(extra or {})}
 
+    def test_no_window_design_yet(self) -> None:
+        from arc_agent import service
+
+        self.assertFalse(service.window_available(), "the first design was removed; a new one is still to come")
+        self.assertEqual(req(self.port, "GET", "/ui")[0], 404)
+
     def test_page_and_security_headers(self) -> None:
+        stand_in_window(self)
         _, _, page = req(self.port, "GET", "/ui")
         built = re.findall(r'(?:src|href)="(/ui/[^"]+)"', page.decode())
         self.assertTrue(any(b.endswith(".js") for b in built) and any(b.endswith(".css") for b in built), built)
-        for path in ["/ui", "/ui/", "/ui/recorder.js", "/ui/icon.svg", *built]:
+        for path in ["/ui", "/ui/", "/ui/icon.svg", *built]:
             code, headers, body = req(self.port, "GET", path)
             self.assertEqual(code, 200, path)
             self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
@@ -169,26 +193,31 @@ class UiServiceTests(unittest.TestCase):
         self.assertEqual(self.svc.events.since(last)[0]["source"], "voice")
 
 
-class UiCodeHygieneTests(unittest.TestCase):
-    def test_no_html_injection_or_remote_resources(self) -> None:
-        src = UI.parents[1] / "ui-app" / "src"
-        for f in src.rglob("*.ts*"):
-            self.assertNotRegex(f.read_text("utf-8"), r"dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function", str(f))
-        html = (UI / "index.html").read_text("utf-8")
-        self.assertIsNone(re.search(r"(src|href)=\"https?://", html), "no remote scripts, styles or fonts")
-        self.assertNotRegex(html, r"<script>|<style", "no inline script or style (blocked by the CSP anyway)")
-        for css in (UI / "assets").glob("*.css"):
-            self.assertNotRegex(css.read_text("utf-8"), r"url\(\s*['\"]?https?://|@import\s+url", css.name)
-        self.assertTrue(list((UI / "assets").glob("*.woff2")), "fonts ship with ARC (no font CDN)")
-
-
 class OpenWindowTests(unittest.TestCase):
+    def test_tray_hides_the_window_until_there_is_one(self) -> None:
+        from arc_agent.assistant import app as app_mod
+
+        from .test_assistant import FakeTray
+
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        notes: list[tuple] = []
+        a = app_mod.Assistant(Path(tmp.name), source_factory=lambda: None, tray_factory=FakeTray, show=lambda s: None)
+        a.tray.notify = lambda *x: notes.append(x)  # type: ignore[method-assign]
+        self.assertNotIn("Open ARC window", [m[0] for m in a.menu()])
+        a.open_window()
+        self.assertIn("redesigned", notes[0][1])
+        stand_in_window(self)
+        self.assertIn("Open ARC window", [m[0] for m in a.menu()])
+
     def test_tray_opens_a_signed_in_window(self) -> None:
         import os
 
         from arc_agent.assistant import app as app_mod
 
         from .test_assistant import FakeTray
+
+        stand_in_window(self)
 
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
