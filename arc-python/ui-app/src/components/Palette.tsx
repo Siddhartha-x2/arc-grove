@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Blocks, Boxes, CalendarClock, CalendarDays, Clock3, CornerDownLeft, Layers, ListTodo, MessageSquarePlus, Mic, Search, Settings, Sparkles, Square, Timer, Volume2, VolumeX, Zap,
+  ArrowRight, Blocks, Moon, Boxes, CalendarClock, CalendarDays, Clock3, CornerDownLeft, Layers, ListTodo, MessageSquarePlus, Mic, Search, Settings, Sparkles, Square, Timer, Volume2, VolumeX, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +44,7 @@ export function Palette() {
       ...(pending ? [{ id: "review", group: "Actions", label: `Review ${pending} waiting change${pending === 1 ? "" : "s"}`, hint: "Y / N", icon: Zap, run: go("actions") }] : []),
       ...(arc.speaking ? [{ id: "stop", group: "Actions", label: "Stop speaking", hint: "Esc", icon: Square, run: close(arc.stopSpeaking) }] : []),
       { id: "voice", group: "Actions", label: arc.speak ? "Turn spoken replies off" : "Turn spoken replies on", icon: arc.speak ? VolumeX : Volume2, run: close(() => arc.setSpeak(!arc.speak)), keywords: "sound mute" },
+      { id: "ambient", group: "Actions", label: "Ambient mode", hint: "any key wakes", icon: Moon, run: close(() => arc.setAmbient(true)), keywords: "screensaver clock idle display desk" },
       ...SLASH.map((s) => ({ id: s.cmd, group: "Ask", label: s.label, hint: s.cmd, icon: s.icon, run: close(() => void arc.send(s.cmd)), keywords: s.cmd })),
       { id: "plan", group: "Ask", label: "What should I focus on next?", icon: Sparkles, run: close(() => void arc.send("What should I focus on next?")) },
       { id: "v-chat", group: "Go to", label: "Chat", icon: CalendarDays, run: go("chat") },
@@ -56,7 +57,12 @@ export function Palette() {
     const needle = q.trim().toLowerCase();
     const found = needle ? base.filter((i) => `${i.label} ${i.keywords || ""} ${i.hint || ""}`.toLowerCase().includes(needle)) : base;
     // Anything typed can always go straight to ARC.
-    if (needle && !needle.startsWith("/")) found.unshift({ id: "ask", group: "Ask ARC", label: q.trim(), hint: "Enter", icon: ArrowRight, run: close(() => void arc.send(q)) });
+    // A command whose name starts with the text wins Enter; otherwise asking comes first.
+    if (needle && !needle.startsWith("/")) {
+      const ask: Item = { id: "ask", group: "Ask ARC", label: q.trim(), hint: found.length ? undefined : "Enter", icon: ArrowRight, run: close(() => void arc.send(q)) };
+      if (found.some((i) => i.label.toLowerCase().startsWith(needle))) found.push(ask);
+      else found.unshift(ask);
+    }
     return found;
   }, [arc, q, setPalette]);
 

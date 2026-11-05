@@ -176,7 +176,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function SettingsView() {
-  const { call, toast, refresh, speak, setSpeak, voice, setVoice, rate, setRate, say, overview } = useArc();
+  const { call, toast, refresh, speak, setSpeak, voice, setVoice, rate, setRate, say, overview, ambientAfter, setAmbientAfter, setAmbient } = useArc();
   const [p, setP] = useState<Prefs | null>(null);
   const [voices, setVoices] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
@@ -231,6 +231,17 @@ export function SettingsView() {
           {p.briefing_time !== null && <Row label="Briefing time"><input type="time" className="field w-48" value={toTime(p.briefing_time)} onChange={(e) => setP({ ...p, briefing_time: fromTime(e.target.value) })} /></Row>}
           <div className="mt-3 flex items-center gap-3"><button className="btn-gold">Save</button>{saved === "day" && <span className="text-[12.5px] text-mint-400">Saved</span>}</div>
         </form>
+        <div className={card}>
+          <h3 className={h}>Ambient mode</h3>
+          <p className="mb-2 text-[13px] leading-relaxed text-sand-400">When you leave ARC alone, the window becomes a calm desk display: a big clock, your day as a ring, and what's now and next. Any key wakes it.</p>
+          <Row label="Start after">
+            <select className="field w-48" value={ambientAfter} onChange={(e) => setAmbientAfter(Number(e.target.value))}>
+              <option value={0}>Never</option>
+              {[1, 2, 5, 10, 30].map((m) => <option key={m} value={m}>{m} minute{m === 1 ? "" : "s"} idle</option>)}
+            </select>
+          </Row>
+          <div className="mt-3"><button type="button" className="btn-ghost" onClick={() => setAmbient(true)}>Try it now</button></div>
+        </div>
         <div className={card}>
           <h3 className={h}>Shortcuts</h3>
           <ul className="space-y-2.5 text-[13.5px] text-sand-300">

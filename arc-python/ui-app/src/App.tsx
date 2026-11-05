@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { signIn } from "./api";
+import { Ambient } from "./components/Ambient";
 import { UndoBar } from "./components/Dock";
 import { Home } from "./components/Home";
 import { Palette } from "./components/Palette";
@@ -92,6 +93,7 @@ function Shell() {
       <Toasts />
       <UndoBar />
       <Palette />
+      <Ambient />
     </div>
   );
 }

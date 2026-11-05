@@ -43,6 +43,8 @@ function useArcState(onLocked: (text: string) => void) {
   const [undoBar, setUndoBar] = useState<{ receipt: string; text: string; id: number } | null>(null);
   const [palette, setPalette] = useState(false);
   const [latched, setLatched] = useState(false);
+  const [ambient, setAmbient] = useState(false);
+  const [ambientAfter, setAmbientAfterState] = useState<number>(read("ambientAfter", 2));
   const pressedAt = useRef(0);
   const [speak, setSpeakState] = useState<boolean>(read("speak", true));
   const [voice, setVoiceState] = useState<string>(read("voice", ""));
@@ -287,6 +289,7 @@ function useArcState(onLocked: (text: string) => void) {
     rate, setRate: (v: number) => (setRateState(v), write("rate", v)),
     refresh, send, decide, undo, say, stopSpeaking, startTalk, stopTalk, call, speaking,
     pressTalk, releaseTalk, latched, newChat, undoBar, setUndoBar, palette, setPalette,
+    ambient, setAmbient, ambientAfter, setAmbientAfter: (v: number) => (setAmbientAfterState(v), write("ambientAfter", v)),
   };
 }
 
