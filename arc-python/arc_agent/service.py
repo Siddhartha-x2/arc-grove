@@ -97,6 +97,7 @@ VOICE_CONFIRMABLE = frozenset({
     "grove.schedule_block", "memory.remember", "desktop.open_app",
     "reminder.create", "watch.create", "routine.run",  # reversible; bundles, cancels and deletes need the screen
     "focus.start", "media.control", "rhythm.set",
+    "files.open", "desktop.close_app",  # moving, renaming and tidying files need the screen
 })
 
 
@@ -255,7 +256,8 @@ class ArcService:
         "grove.create_task": "Created a Grove task", "grove.reschedule_task": "Moved a Grove task", "grove.set_priority": "Changed a priority",
         "grove.complete_task": "Completed a Grove task", "grove.delete_task": "Deleted a Grove task", "grove.schedule_block": "Put a block on the Clock",
         "grove.remove_block": "Removed a Clock block", "memory.remember": "Saved a memory", "memory.correct": "Corrected a memory",
-        "memory.forget": "Forgot a memory", "desktop.open_app": "Opened an app", "reminder.create": "Set a reminder", "reminder.cancel": "Cancelled a reminder",
+        "memory.forget": "Forgot a memory", "desktop.open_app": "Opened an app", "desktop.close_app": "Closed an app", "files.open": "Opened a file or folder",
+        "files.move": "Moved a file", "files.rename": "Renamed a file", "files.tidy": "Tidied a folder", "reminder.create": "Set a reminder", "reminder.cancel": "Cancelled a reminder",
         "watch.create": "Started a watcher", "routine.create": "Saved a routine", "routine.run": "Ran a routine", "routine.delete": "Deleted a routine",
         "plan.bundle": "Blocked a whole plan", "focus.start": "Started a focus session", "focus.stop": "Stopped a focus session",
         "media.control": "Pressed a media key", "rhythm.set": "Changed a daily notification",

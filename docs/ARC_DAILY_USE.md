@@ -71,3 +71,25 @@ Run these from `arc-python\`:
 - **"Grove is unavailable":** start your local Grove (`npx.cmd vinext dev --port 3000` in the project folder), or
   wait for the deployed Grove update.
 - **Anything else:** run `python -m arc_agent.cli doctor`. It says exactly what's wrong without printing secrets.
+
+
+## Files and apps (set up 2026-11-06 with the owner's permission)
+
+- **Shared folders (read and search):** Downloads, Desktop, Documents and Videos. ARC reads only small text
+  files, never secret-looking ones (`.env`, keys, passwords, tokens, `secrets` folders), and skips tool folders such
+  as `node_modules`. Manage them with `python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>`.
+- **Apps it can open:** VS Code, Brave, Opera, Notepad, Calculator, File Explorer, Chrome, Edge, Excel, PowerPoint,
+  OneNote, Notion, Cursor, IntelliJ IDEA, Git Bash, pgAdmin, Task Manager, Riot Client and VALORANT. VALORANT has
+  fixed launch options stored in `apps.json`; the model can never add options.
+- **Screen:** on, and only when you ask ("what's on my screen?"). ARC never looks in the background.
+- **What you can ask (each one is previewed and needs your approval):**
+  - "open my DBMS notes" or "show the Sem 5 folder": opens it in its app or in File Explorer. ARC never opens
+    programs or scripts.
+  - "move the OS assignment into Documents/Sem 5": the folder is created if needed. ARC never overwrites anything,
+    and Undo puts it back.
+  - "rename untitled.docx to DBMS notes": the extension is kept, and Undo is available.
+  - "tidy my downloads": sorts loose files into PDFs, Images, Videos, Audio, Documents, Archives, Installers, Code
+    and Other. Files from the last 10 minutes and unfinished downloads are left alone, and Undo puts everything back.
+  - "close Chrome": closes it as clicking X would, so it still asks to save. Undo reopens it.
+- Opening files and closing apps can be approved by voice. Moving, renaming and tidying need a click on screen.
+  ARC never deletes files.

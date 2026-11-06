@@ -7,6 +7,7 @@ receipt that Undo can reverse while Grove still holds what ARC left."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -17,6 +18,7 @@ from typing import Any, Callable
 from .approvals import ApprovalQueue
 from .connectors import ConnectorError, ConnectorRegistry
 from .connectors.desktop import App, DesktopConnector
+from .connectors.file_ops import FileOps
 from .connectors.files import FilesConnector
 from .connectors.github import GithubConnector
 from .connectors.grove import Block, GroveConnector, GroveTask
@@ -145,6 +147,7 @@ class Agent:
         self.now = now
         self.receipts: dict[str, str] = {}  # receipt id -> connector name (this run only)
         self._receipt_lock = threading.Lock()
+        self.local_undo: dict[str, Callable[[], str]] = {}  # receipt id -> undo for changes on this PC
         self._local = threading.local()
         # "What changed since our last session": the last time this ARC profile handled a request.
         self._activity = approvals.audit_file.parent / "activity.json"
@@ -190,6 +193,16 @@ class Agent:
             ToolSpec("calendar.list_events", "List Google Calendar events for a date (read-only).", "google-calendar", "read", self._calendar, {"due": Param(str, 10)}),
             ToolSpec("desktop.open_app", "Open an app on this Windows PC from ARC's allowlist (needs confirmation). target: the app's name.", "desktop", "confirm",
                      self._open_app, {"target": Param(str, 200, True)}),
+            ToolSpec("desktop.close_app", "Close an open app from ARC's allowlist, as clicking its X would (needs confirmation). target: the app's name.", "desktop", "confirm",
+                     self._close_app, {"target": Param(str, 200, True)}),
+            ToolSpec("files.open", "Open a file in its app, or a folder in File Explorer, from the folders the user shared with ARC (needs confirmation). target: words from its name.", "files", "confirm",
+                     self._files_open, {"target": Param(str, 200, True)}),
+            ToolSpec("files.move", "Move a file or folder into another folder inside the shared folders, optionally renaming it (needs confirmation, undoable). target: words from its name; destination: a folder name or a path like Documents/Sem 5; title: optional new name.", "files", "confirm",
+                     self._files_move, {"target": Param(str, 200, True), "destination": Param(str, 200, True), "title": Param(str, 120)}),
+            ToolSpec("files.rename", "Rename a file or folder in the shared folders (needs confirmation, undoable). target: words from its current name; title: the new name.", "files", "confirm",
+                     self._files_rename, {"target": Param(str, 200, True), "title": Param(str, 120, True)}),
+            ToolSpec("files.tidy", "Tidy a shared folder (Downloads by default) by sorting its loose files into PDFs, Images, Videos, Documents, Archives, Installers and so on (needs confirmation, undoable). target: the folder, or empty for Downloads.", "files", "confirm",
+                     self._files_tidy, {"target": Param(str, 200)}),
             ToolSpec("files.find", "Find files by name in the folders the user shared with ARC (read-only). target: words from the file name.", "files", "read",
                      self._files_find, {"target": Param(str, 200, True)}),
             ToolSpec("files.summarize", "Summarise or read a document, plan, notes or other file the user names, from the folders they shared with ARC (read-only). target: words from the file name.", "files", "read",
@@ -465,6 +478,18 @@ class Agent:
             name = self.receipts.get(receipt_id)
         if not name:
             return {"reply": "I have no undoable action with that id.", "failed": True}
+        if name == "local":
+            fn = self.local_undo.get(receipt_id)
+            try:
+                reply = fn() if fn else "That undo is no longer available."
+            except (ConnectorError, OSError) as e:
+                self.approvals.audit("undo_failed", receipt=receipt_id)
+                return {"reply": str(e) or "Undo is not safe now.", "failed": True}
+            with self._receipt_lock:
+                self.receipts.pop(receipt_id, None)
+                self.local_undo.pop(receipt_id, None)
+            self.approvals.audit("undone", receipt=receipt_id)
+            return {"reply": reply}
         if name == "bundle":
             undone, failed = 0, None
             for rid in reversed(self.bundles.get(receipt_id, [])):
@@ -533,6 +558,151 @@ class Agent:
             return {"reply": f"Opened {app.name}."}
 
         return self._propose("desktop.open_app", f"Open {app.name}.", {"connector": "desktop", "app": app.name, "path": app.path}, execute)
+
+    def _local_receipt(self, undo: Callable[[], str]) -> str:
+        rid = "local-" + uuid.uuid4().hex[:12]
+        with self._receipt_lock:
+            self.receipts[rid] = "local"
+            self.local_undo[rid] = undo
+        return rid
+
+    def _close_app(self, target: str) -> dict[str, Any]:
+        d = self.connectors.get("desktop")
+        if not isinstance(d, DesktopConnector):
+            return {"reply": "Closing apps is not available in this ARC setup."}
+        found = d.find(target)
+        if isinstance(found, str):
+            return {"reply": found}
+        app: App = found
+
+        def reopen() -> str:
+            d.open(app)
+            return f"Reopened {app.name}."
+
+        def execute() -> dict[str, Any]:
+            n = d.close(app)
+            rid = self._local_receipt(reopen)
+            s = "s" if n != 1 else ""
+            return {"reply": f"Asked {app.name} to close ({n} window{s}). If it has unsaved work it will ask you first. Undo reopens it.", "receipt_id": rid}
+
+        return self._propose("desktop.close_app", f"Close {app.name}.", {"connector": "desktop", "app": app.name}, execute)
+
+    def _file_ops(self) -> FileOps | None:
+        f = self._files()
+        return FileOps(f) if f else None
+
+    def _pick(self, ops: FileOps, target: str, dirs: bool = True) -> dict[str, Any] | str:
+        """One file or folder in the shared folders matching the words, or a question."""
+        hits = ops.files.search(target, 5, any_type=True, dirs=dirs)
+        if not hits:
+            return f"Nothing in your shared folders matches \u201c{target}\u201d."
+        if len(hits) > 1 and hits[1]["score"] == hits[0]["score"]:
+            return "Several match: " + "; ".join(self._where(h) for h in hits[:4]) + ". Which one?"
+        return hits[0]
+
+    @staticmethod
+    def _where(h: dict[str, Any]) -> str:
+        return os.path.join(os.path.basename(h["root"]), h["relative"])
+
+    def _files_open(self, target: str) -> dict[str, Any]:
+        ops = self._file_ops()
+        if not ops:
+            return {"reply": self._NO_FOLDERS}
+        hit = self._pick(ops, target)
+        if isinstance(hit, str):
+            return {"reply": hit}
+        try:
+            reason = ops.can_open(hit["full"])
+        except ConnectorError as e:
+            return {"reply": str(e)}
+        if reason:
+            return {"reply": reason}
+        what = "folder" if hit["dir"] else "file"
+
+        def execute() -> dict[str, Any]:
+            ops.open(hit["full"])
+            return {"reply": f"Opened {self._where(hit)}" + (" in File Explorer." if hit["dir"] else ".")}
+
+        return self._propose("files.open", f"Open the {what} {self._where(hit)}.", {"connector": "files", "path": self._where(hit)}, execute)
+
+    def _propose_moves(self, tool: str, summary: str, ops: FileOps, plan: Any, preview: dict[str, Any]) -> dict[str, Any]:
+        def execute() -> dict[str, Any]:
+            n, undo = ops.apply(plan)
+            if not n:
+                return {"reply": "Nothing needed moving after all (things changed since the preview). Nothing was changed.", "failed": True}
+            rid = self._local_receipt(undo)
+            many = n != 1
+            return {"reply": f"Done: moved {n} item{'s' if many else ''}. Undo puts {'them' if many else 'it'} back.", "receipt_id": rid}
+
+        return self._propose(tool, summary, preview, execute)
+
+    def _rel(self, ops: FileOps, path: str) -> str:
+        root = ops.root_of(path) or ops.root_of(os.path.dirname(path)) or os.path.dirname(path)
+        rel = os.path.relpath(path, root)
+        return os.path.basename(root) if rel == "." else os.path.join(os.path.basename(root), rel)
+
+    def _files_move(self, target: str, destination: str, title: str = "") -> dict[str, Any]:
+        ops = self._file_ops()
+        if not ops:
+            return {"reply": self._NO_FOLDERS}
+        hit = self._pick(ops, target)
+        if isinstance(hit, str):
+            return {"reply": hit}
+        dest = ops.resolve_folder(destination)
+        if isinstance(dest, str):
+            return {"reply": dest}
+        folder, create = dest
+        try:
+            plan = ops.plan_move(hit["full"], folder, title or None)
+        except ConnectorError as e:
+            return {"reply": str(e)}
+        m = plan.moves[0]
+        made = f" (creating the folder {self._rel(ops, folder)})" if create else ""
+        summary = f"Move {self._where(hit)} to {self._rel(ops, m.dst)}{made}."
+        return self._propose_moves("files.move", summary, ops, plan, {"connector": "files", "from": self._where(hit), "to": self._rel(ops, m.dst), "creates_folder": create})
+
+    def _files_rename(self, target: str, title: str) -> dict[str, Any]:
+        ops = self._file_ops()
+        if not ops:
+            return {"reply": self._NO_FOLDERS}
+        hit = self._pick(ops, target)
+        if isinstance(hit, str):
+            return {"reply": hit}
+        try:
+            plan = ops.plan_move(hit["full"], os.path.dirname(hit["full"]), title)
+        except ConnectorError as e:
+            return {"reply": str(e)}
+        m = plan.moves[0]
+        return self._propose_moves("files.rename", f"Rename {self._where(hit)} to \u201c{os.path.basename(m.dst)}\u201d.", ops, plan,
+                                   {"connector": "files", "from": self._where(hit), "to": self._rel(ops, m.dst)})
+
+    def _files_tidy(self, target: str = "") -> dict[str, Any]:
+        ops = self._file_ops()
+        if not ops:
+            return {"reply": self._NO_FOLDERS}
+        words = (target or "").strip() or "Downloads"
+        roots = {os.path.basename(r).lower(): r for r in ops.files.folders()}
+        folder = roots.get(words.lower().split("/")[0])
+        if not folder:
+            dest = ops.resolve_folder(words)
+            if isinstance(dest, str):
+                return {"reply": dest}
+            folder = dest[0]
+        try:
+            plan = ops.plan_tidy(folder)
+        except ConnectorError as e:
+            return {"reply": str(e)}
+        if not plan.moves:
+            return {"reply": f"{self._rel(ops, folder)} is already tidy: no loose files to sort (files from the last 10 minutes and unfinished downloads are left alone)."}
+        groups: dict[str, int] = {}
+        for m in plan.moves:
+            g = os.path.basename(os.path.dirname(m.dst))
+            groups[g] = groups.get(g, 0) + 1
+        parts = ", ".join(f"{n} into {g}" for g, n in sorted(groups.items(), key=lambda x: -x[1]))
+        n = len(plan.moves)
+        summary = f"Tidy {self._rel(ops, folder)}: move {n} file{'s' if n != 1 else ''} ({parts})."
+        sample = [f"{os.path.basename(m.src)} \u2192 {os.path.basename(os.path.dirname(m.dst))}" for m in plan.moves[:12]]
+        return self._propose_moves("files.tidy", summary, ops, plan, {"connector": "files", "folder": self._rel(ops, folder), "groups": groups, "examples": sample})
 
     def _files(self) -> FilesConnector | None:
         f = self.connectors.get("files")

@@ -57,10 +57,11 @@ class FilesConnector:
         r = self.folders()
         return {"state": "connected", "folders": len(r)} if r else {"state": "not-connected", "message": "No folders shared with ARC yet."}
 
-    def _walk(self, root: str) -> Iterator[str]:
+    def _walk(self, root: str, any_type: bool = False, dirs: bool = False, cap: int = 5000) -> Iterator[str]:
+        """Files (text only unless `any_type`) and, with `dirs`, folders under a shared root; breadth first."""
         queue: deque[tuple[str, int]] = deque([(root, 0)])
         visited = 0
-        while queue and visited < 5000:
+        while queue and visited < cap:
             folder, depth = queue.popleft()
             try:
                 entries = list(os.scandir(folder))
@@ -68,23 +69,26 @@ class FilesConnector:
                 continue
             for e in entries:
                 visited += 1
-                if visited > 5000:
+                if visited > cap:
                     return
                 if hidden_name(e.name) or _linkish(e):
                     continue
                 if e.is_dir(follow_symlinks=False):
-                    if depth < 4 and e.name.lower() not in SKIP_DIRS and not e.name.startswith("."):
-                        queue.append((e.path, depth + 1))
-                elif e.is_file(follow_symlinks=False) and os.path.splitext(e.name)[1].lower() in TEXT:
+                    if e.name.lower() not in SKIP_DIRS and not e.name.startswith("."):
+                        if dirs:
+                            yield e.path
+                        if depth < (6 if any_type else 4):
+                            queue.append((e.path, depth + 1))
+                elif e.is_file(follow_symlinks=False) and (any_type or os.path.splitext(e.name)[1].lower() in TEXT):
                     yield e.path
 
-    def search(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
+    def search(self, query: str, limit: int = 10, any_type: bool = False, dirs: bool = False) -> list[dict[str, Any]]:
         q = [w for w in _words(query) if w not in _FILLER]
         if not q:
             return []
         hits = []
         for root in self.folders():
-            for full in self._walk(root):
+            for full in self._walk(root, any_type, dirs, 40000 if (any_type or dirs) else 5000):
                 name = _words(os.path.splitext(os.path.basename(full))[0])
                 score = sum(1 for w in q if w in name)
                 if score:
@@ -94,6 +98,8 @@ class FilesConnector:
         for score, full, root in hits[:limit]:
             st = os.stat(full)
             out.append({
+                "dir": os.path.isdir(full),
+                "root": root,
                 "name": os.path.basename(full),
                 "relative": os.path.relpath(full, root),
                 "full": full,
