@@ -18,7 +18,9 @@ from . import Capability, ConnectorError
 
 TEXT = {".txt", ".md", ".markdown", ".json", ".csv", ".log", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".py", ".java", ".c", ".cpp", ".h", ".html", ".css", ".yml", ".yaml", ".sql"}
 HIDDEN = [re.compile(p, re.I) for p in (r"^\.env", r"\.(pem|key|pfx|p12|dpapi|kdbx|crt|cer)$", r"^id_(rsa|ed25519|ecdsa)", r"credential", r"secret", r"password", r"token")]
-SKIP_DIRS = {".git", "node_modules", ".wrangler", ".next", "dist", ".local-speech", "secrets", "$recycle.bin", "appdata", "__pycache__", ".venv"}
+SKIP_DIRS = {".git", "node_modules", ".wrangler", ".next", "dist", ".local-speech", "secrets", "$recycle.bin", "appdata", "__pycache__", ".venv",
+             # code libraries and build output: thousands of files nobody means when they ask for "my notes"
+             "venv", "site-packages", "dist-packages", "bower_components", "__pypackages__", "target", "build", "out", ".gradle"}
 MAX_BYTES = 64 * 1024
 _WORDS = re.compile(r"[^\W_]{2,}", re.U)
 _FILLER = {"file", "files", "my", "the", "notes", "summarize", "summarise", "find", "open", "read"}
