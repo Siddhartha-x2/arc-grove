@@ -127,6 +127,24 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## Searching the web (2026-11-08, on)
+
+Say "search the web for …", "look up … online" or "what's the latest on …". ARC searches DuckDuckGo (or Wikipedia),
+reads the top pages and answers with numbered sources and their links.
+- **Only when you ask in so many words** (search, look up, online, internet, web, Google, Wikipedia, latest). A
+  question like "when is my exam?" never goes to the internet, even if the model picks the wrong tool.
+- **Safe pages:** only public https pages are read. Redirects are checked again, and so are links that turn out to
+  point at this PC or your network. Downloads are skipped, and scripts and menus are removed.
+- **Untrusted pages:** the local model is told to ignore anything in a page that tries to change its task.
+- **Turn off:** `python -m arc_agent.cli web-search off` (and `on` again).
+
+## If the window was slow to open (fixed 2026-11-08)
+
+ARC used to wait up to about 17 seconds when Grove wasn't running, because each refused connection to
+`localhost:3000` costs about 4 seconds on Windows. The window now shows straight away and fills in Grove's parts
+within about half a second. If you don't use a local Grove any more, `python -m arc_agent.cli disconnect-grove`
+removes it.
+
 ## Email, read-only (2026-11-08, off until you connect it)
 
 1. Create an **app password** for your mail account. For Gmail: Google Account → Security → 2-Step Verification

@@ -17,6 +17,7 @@
   python -m arc_agent.cli github-token   (token read from stdin) | github-token-remove
   python -m arc_agent.cli weather | weather-set "<city>" | weather-off   (Open-Meteo, for the briefing)
   python -m arc_agent.cli news | news-add <https feed url> | news-remove <url>   (RSS/Atom headlines, at most 6 feeds)
+  python -m arc_agent.cli web-search on|off   (on by default; searches only when you ask in so many words)
   python -m arc_agent.cli email | email-connect you@gmail.com [imap server] (app password from stdin) | email-off   (read-only)
   python -m arc_agent.cli telegram | telegram-token (stdin) | telegram-pair | telegram-off | telegram-share-private on|off
   python -m arc_agent.cli mcp | mcp-add <name> <full path to .exe> [args...] | mcp-remove <name>
@@ -186,6 +187,8 @@ def main(argv: list[str] | None = None) -> int:
         out = call(method, path, {key: args[1]} if key else ({} if method != "GET" else None))
         if isinstance(out, list):
             out = {"reply": "\n".join(x if isinstance(x, str) else f"{x['name']}: {x['path']}" for x in out) or "(none)"}
+    elif cmd == "web-search" and len(args) >= 2:
+        out = call("POST", "/v1/web", {"on": args[1].lower() in ("on", "yes", "1", "true")})
     elif cmd == "email":
         out = call("GET", "/v1/email")
     elif cmd == "email-connect" and len(args) >= 2:

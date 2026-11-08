@@ -4,6 +4,30 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Window load time and web search (2026-11-08, local; VERIFIED live)
+
+- **Slow window, measured and fixed:**
+  - **Before:** opening took about 17 seconds. The saved Grove (`http://localhost:3000`) wasn't running, a refused
+    connection costs about 4.1 seconds on Windows (IPv6 then IPv4), reads were retried, `/v1/overview` makes two
+    reads, and the window waited on `Promise.all`.
+  - **Changes:**
+    - Refused connections aren't retried, and reads fail fast for 30 seconds.
+    - A local Grove gets a 0.25-second "listening?" check first.
+    - Status stays live (no cache, so revoked keys and outages show at once).
+    - The window fills each panel as it arrives.
+  - **Measured:** the window shows in about 130 ms, and a down local Grove costs about 0.5 seconds in the background.
+- **Web search** (`connectors/web.py`, tool `web.search`):
+  - Results from DuckDuckGo HTML, with Wikipedia as a fallback. The top 3 pages are read.
+  - Answers cite numbered sources with their links.
+  - **Guarded:**
+    - It runs only when the request explicitly asks for the web.
+    - Only public https pages are read, checked again after DNS and on each redirect (at most 3).
+    - Only HTML or text pages are read; scripts and page furniture are stripped.
+    - Page text is untrusted.
+    - A 10-minute cache, and an off switch the window can't change.
+- **Live check:** real search for "python 3.13 release date" returned python.org pages.
+- **Results:** quality checks 38 of 38 on Qwen 3.5 9B (median about 4 seconds); 317 Python tests pass.
+
 ## Read-only email (2026-11-08, local; VERIFIED in tests, not yet with a real account)
 
 - **`connectors/email_imap.py`:** IMAP over TLS with certificate checks, signed in with an app password.
