@@ -287,4 +287,13 @@ def weather_line(w: dict[str, Any]) -> str:
 
 
 def news_line(items: list[dict[str, str]]) -> str:
-    return "Headlines: " + "; ".join(f"{i['title']} ({i['source']})" for i in items[:4]) + "."
+    """Four headlines for the briefing, taking turns between feeds so each one is heard."""
+    by_source: dict[str, list[dict[str, str]]] = {}
+    for i in items:
+        by_source.setdefault(i["source"], []).append(i)
+    picked: list[dict[str, str]] = []
+    while len(picked) < 4 and any(by_source.values()):
+        for q in by_source.values():
+            if q and len(picked) < 4:
+                picked.append(q.pop(0))
+    return "Headlines: " + "; ".join(f"{i['title']} ({i['source']})" for i in picked) + "."

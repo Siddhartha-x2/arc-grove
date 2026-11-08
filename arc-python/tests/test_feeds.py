@@ -120,6 +120,12 @@ class FeedTests(unittest.TestCase):
                 self.f.add_feed(url)
         self.assertEqual([u for u in self.net.calls if "example.net" in u], [], "nothing is fetched from them")
 
+    def test_briefing_headlines_take_turns_between_feeds(self) -> None:
+        from arc_agent.connectors.feeds import news_line
+
+        items = [{"title": f"A{i}", "source": "One"} for i in range(3)] + [{"title": "B0", "source": "Two"}]
+        self.assertEqual(news_line(items), "Headlines: A0 (One); B0 (Two); A1 (One); A2 (One).")
+
     def test_headlines_are_cached_and_failures_skipped(self) -> None:
         self.f.add_feed("https://news.example.org/rss")
         self.f.add_feed("https://tech.example.com/atom")
