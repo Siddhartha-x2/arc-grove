@@ -105,7 +105,14 @@ python -m arc_agent.cli model-autostart on
 python -m arc_agent.cli model-autostart off
 ```
 
-## 5. Proposed Windows startup change *(needs your approval)*
+## 5. Windows startup change: APPLIED 2026-11-08 (owner approved)
+
+Done: `model-autostart on` (lms.exe found), and `windows-startup.ps1 -Action Disable` removed only
+`Grove Intelligent Startup.lnk`. The Startup folder now holds `ARC Assistant.lnk` (plus OneNote's own entry). Grove's
+startup settings are kept, so `-Action Enable` restores it. The companion, ARC and LM Studio running now were left
+alone, and the companion simply won't start at the next sign-in.
+
+What was proposed:
 
 1. Turn on ARC's model warm-up: `python -m arc_agent.cli model-autostart on`, from `arc-python/`.
 2. Remove only Grove's startup shortcut: `.\scripts\windows-startup.ps1 -Action Disable`. This keeps its settings, so it
@@ -153,7 +160,7 @@ process IDs throughout.
 
 ## 8. Needs your approval
 
-1. The Windows startup change in section 5 (warm-up on, Grove shortcut off).
+1. ~~The Windows startup change~~: approved and applied 2026-11-08.
 2. Deploying Grove (removes Local Coach and voice from production, and adds the connector API); see
    `GROVE_DEPLOY_PLAN.md`.
 3. After that, retiring the companion code (`scripts/local-ai-companion.mjs`, `grove-startup.mjs`,

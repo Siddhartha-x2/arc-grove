@@ -15,7 +15,9 @@ prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.m
   load Qwen.
 - **Tests:** the build, 8 offline suites, the Grove UX browser suite, both connector suites and 244 Python tests
   pass.
-- **Waiting for approval:** the Windows startup switch, a Grove deploy, companion retirement and a push.
+- **Startup switch applied (owner approved):** ARC loads Qwen itself after sign-in, and Grove's startup shortcut is
+  removed, so Grove no longer opens by itself.
+- **Waiting for approval:** a Grove deploy, companion retirement and a push.
 - **Details:** [ARC_GROVE_DECOUPLING.md](ARC_GROVE_DECOUPLING.md).
 
 ## Architecture correction (2026-11-04)
