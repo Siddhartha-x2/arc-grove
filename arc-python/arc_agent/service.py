@@ -102,6 +102,14 @@ VOICE_CONFIRMABLE = frozenset({
 })
 
 
+def voice_ok(p: dict) -> bool:
+    """A spoken "yes" may confirm it: one voice-safe change, or a plan whose every change is voice-safe."""
+    if p.get("tool") == "plan.run":
+        tools = (p.get("preview") or {}).get("tools") or []
+        return bool(tools) and all(t in VOICE_CONFIRMABLE for t in tools)
+    return p.get("tool") in VOICE_CONFIRMABLE
+
+
 class ArcService:
     def __init__(
         self,
@@ -541,10 +549,10 @@ class ArcService:
                         service.events.publish("user", text=text[:2000], source=source, client=client)
                         out = service.agent.handle(text, body.get("session_id"))
                         if out.get("proposal"):
-                            out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
+                            out["proposal"]["voice_ok"] = voice_ok(out["proposal"])
                         files = (out.get("data") or {}).get("files") if isinstance(out.get("data"), dict) else None
                         service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client,
-                                               **({"files": files} if files else {}))
+                                               **({"files": files} if files else {}), **({"plan": out["plan"]} if out.get("plan") else {}))
                         return self._send(200, out)
                     if method == "POST" and path == "/v1/files/open":  # a file the user clicked, by the reference ARC gave it
                         return self._send(200, service.agent.open_ref(str(body.get("ref", "")), bool(body.get("reveal"))))
@@ -578,12 +586,19 @@ class ArcService:
                         q = service.approvals
                         if parts[3] == "confirm" and body.get("via") == "voice":
                             p = q.get(parts[2])
-                            if p and p.tool not in VOICE_CONFIRMABLE:
+                            if p and not voice_ok(p.public()):
                                 q.audit("voice_confirm_refused", proposal=p.id, tool=p.tool)
                                 return self._send(200, {"reply": "That change needs confirmation on screen, in the ARC tray menu. Nothing was changed.", "needs_visible": True})
                         out = q.confirm(parts[2]) if parts[3] == "confirm" else q.reject(parts[2])
                         service.events.publish("decision", proposal_id=parts[2], decision=parts[3], reply=out.get("reply", ""),
                                                receipt_id=out.get("receipt_id"), failed=bool(out.get("failed")), via=body.get("via") or role)
+                        nxt = out.get("next") if isinstance(out.get("next"), dict) else None
+                        if nxt:  # a multi-step plan continues after an approval, possibly with the next approval
+                            if nxt.get("proposal"):
+                                nxt["proposal"]["voice_ok"] = voice_ok(nxt["proposal"])
+                            service.events.publish("arc", reply=nxt.get("reply", ""), tool="plan.run", proposal=nxt.get("proposal"), source="plan",
+                                                   client=str(body.get("client", ""))[:40], **({"files": nxt["data"]["files"]} if (nxt.get("data") or {}).get("files") else {}),
+                                                   **({"plan": nxt["plan"]} if nxt.get("plan") else {}))
                         return self._send(200, out)
                     if method == "POST" and len(parts) == 3 and parts[:2] == ["v1", "undo"]:
                         out = service.agent.undo(parts[2])

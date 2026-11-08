@@ -53,6 +53,14 @@ class ApprovalQueue:
         with self._lock:
             return self._pending.get(proposal_id)
 
+    def take(self, proposal_id: str) -> Proposal | None:
+        """Remove a proposal so a multi-step plan can offer it inside one combined approval (it never runs alone)."""
+        with self._lock:
+            p = self._pending.pop(proposal_id, None)
+        if p:
+            self.audit("grouped", proposal=p.id, tool=p.tool)
+        return p
+
     def pending(self) -> list[dict[str, Any]]:
         with self._lock:
             return [p.public() for p in self._pending.values()]

@@ -24,8 +24,10 @@ def free_port() -> int:
 class ScriptedModel:
     """Routes by a function of the request text; no network."""
 
-    def __init__(self, route: Callable[[str], dict[str, str]] | None = None, state: str = "ready", pick: Callable[[list, list], str] | None = None) -> None:
+    def __init__(self, route: Callable[[str], dict[str, str]] | None = None, state: str = "ready", pick: Callable[[list, list], str] | None = None,
+                 plan: Callable[[str], list[dict[str, str]]] | None = None) -> None:
         self.route = route or (lambda text: {"tool": "chat"})
+        self.plan = plan  # splits a multi-step request into steps (none by default: requests route as one step)
         self.state = state
         self.pick = pick  # chooses the briefing's next task from (candidates, memory)
         self.calls: list[Any] = []
@@ -44,6 +46,9 @@ class ScriptedModel:
             ids = schema["properties"]["taskId"]["enum"]
             return {"taskId": self.pick(data["candidates"], data["confirmedMemory"]) if self.pick else ids[0]}
         request = json.loads(messages[-1]["content"])["request"]
+        if "steps" in schema["properties"]:
+            item = schema["properties"]["steps"]["items"]["properties"]
+            return {"steps": [{**{k: "" for k in item}, **st} for st in (self.plan(request) if self.plan else [])]}
         out = {k: "" for k in schema["properties"]}
         out["tool"] = "chat"
         out.update(self.route(request))

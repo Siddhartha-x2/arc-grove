@@ -10,7 +10,10 @@ export type Proposal = {
 };
 /** A file ARC found, as something to click: a short reference, never a path. */
 export type FileCard = { ref: string; name: string; folder: string; dir: boolean; modified: string; why: string; snippet: string; openable: boolean; kind: string };
-export type Reply = { reply?: string; error?: string; proposal?: Proposal; session_id?: string; receipt_id?: string; failed?: boolean; performed?: boolean; partial?: boolean; tool?: string; data?: { files?: FileCard[] } };
+/** One step of a multi-step request, with where it stands. */
+export type PlanStep = { n: number; tool: string; label: string; status: "planned" | "done" | "waiting" | "approved" | "needs_you" | "failed" | "not_run"; note?: string };
+export type PlanNext = { reply?: string; proposal?: Proposal; plan?: PlanStep[]; data?: { files?: FileCard[] } };
+export type Reply = { reply?: string; error?: string; proposal?: Proposal; session_id?: string; receipt_id?: string; failed?: boolean; performed?: boolean; partial?: boolean; tool?: string; data?: { files?: FileCard[] }; plan?: PlanStep[]; next?: PlanNext };
 export type Activity = { at: string; label: string; tone: "ok" | "bad" | "muted" };
 export type ConnectorState = { state: string; message?: string };
 export type Status = {
@@ -43,7 +46,7 @@ export type Prefs = {
 };
 export type ArcEvent =
   | { id: number; type: "user"; text: string; source?: string; client?: string }
-  | { id: number; type: "arc"; reply: string; proposal?: Proposal; source?: string; client?: string; files?: FileCard[] }
+  | { id: number; type: "arc"; reply: string; proposal?: Proposal; source?: string; client?: string; files?: FileCard[]; plan?: PlanStep[] }
   | { id: number; type: "decision"; proposal_id: string; decision: "confirm" | "reject"; reply: string; receipt_id?: string; failed?: boolean }
   | { id: number; type: "undo"; receipt_id: string; reply: string; failed?: boolean }
   | { id: number; type: "speaking"; on: boolean }

@@ -249,6 +249,14 @@ class Conversation:
                 if r.get("needs_visible"):
                     return self._say(r.get("reply", "Please confirm that one on screen."))
                 self.pending = None
+                nxt = r.get("next") if isinstance(r.get("next"), dict) else None
+                if nxt and nxt.get("proposal"):  # a multi-step plan's next approval
+                    self.pending = nxt["proposal"]
+                    self.on_pending(nxt["proposal"])
+                    ask = "Should I go ahead?" if nxt["proposal"].get("voice_ok", True) else "Please confirm this one on screen, in the ARC tray menu."
+                    return self._say(f"{r.get('reply', 'Done.')} Next: {nxt['proposal']['summary']} {ask}")
+                if nxt and nxt.get("reply"):
+                    return self._say(f"{r.get('reply', 'Done.')} {nxt['reply']}")
                 return self._say(r.get("reply", "Done."))
             if n in NO:
                 self._reject_pending()

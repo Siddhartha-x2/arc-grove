@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, Check, File, FileImage, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, Loader2, Mic, Presentation, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleDashed, CircleHelp, Clock3, File, FileImage, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, Loader2, Mic, Presentation, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { FileCard, Proposal, Status } from "../api";
+import type { FileCard, PlanStep, Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
 import { Core, PRESENCE_TEXT } from "./Core";
 import { cx, Logo } from "./Shell";
@@ -152,6 +152,40 @@ function FileList({ files }: { files: FileCard[] }) {
   );
 }
 
+const STEP: Record<PlanStep["status"], { icon: typeof Check; text: string; tone: string }> = {
+  planned: { icon: CircleDashed, text: "Planned", tone: "muted" },
+  done: { icon: Check, text: "Done", tone: "ok" },
+  approved: { icon: Check, text: "Done", tone: "ok" },
+  waiting: { icon: ShieldCheck, text: "Needs approval", tone: "wait" },
+  needs_you: { icon: CircleHelp, text: "Needs you", tone: "wait" },
+  failed: { icon: X, text: "Failed", tone: "bad" },
+  not_run: { icon: Clock3, text: "Not done", tone: "muted" },
+};
+
+/** A multi-step request: each step, where it stands, and what it found or will change. */
+function PlanSteps({ steps }: { steps: PlanStep[] }) {
+  return (
+    <ol className="plan-steps" aria-label="Steps">
+      {steps.map((s) => {
+        const k = STEP[s.status] || STEP.planned;
+        const Icon = k.icon;
+        return (
+          <li key={s.n} className={cx("plan-step", `is-${k.tone}`)}>
+            <span className="plan-dot"><Icon size={12} strokeWidth={2.2} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="flex items-baseline gap-2">
+                <span className="font-semibold text-bone-50">{s.label}</span>
+                <span className="plan-state">{k.text}</span>
+              </p>
+              {s.note && <p className="plan-note whitespace-pre-line">{s.note}</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function TurnView({ t }: { t: Turn }) {
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="space-y-4">
@@ -169,6 +203,8 @@ function TurnView({ t }: { t: Turn }) {
             <span className="thinking-dots" aria-label="ARC is thinking">
               <i /><i /><i />
             </span>
+          ) : t.plan && t.plan.length > 1 ? (
+            <PlanSteps steps={t.plan} />
           ) : (
             <p className="whitespace-pre-line text-[0.94rem] leading-[1.72] text-bone-100">{t.reply}</p>
           )}

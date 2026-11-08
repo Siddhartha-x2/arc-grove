@@ -332,6 +332,19 @@ body { background: var(--bg); }
 @keyframes arc-shimmer { to { background-position: -200% 0; } }
 
 @layer components {
+  .plan-steps { display: grid; gap: 0.15rem; max-width: 46rem; }
+  .plan-step { position: relative; display: flex; gap: 0.7rem; padding: 0.45rem 0 0.55rem; font-size: 0.9rem; line-height: 1.5; }
+  .plan-step:not(:last-child)::before { content: ""; position: absolute; left: 0.69rem; top: 1.95rem; bottom: -0.2rem; width: 1px; background: var(--line); }
+  .plan-dot { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; flex-shrink: 0; margin-top: 0.05rem; border-radius: 999px;
+    color: var(--color-bone-300); background: rgb(255 255 255 / 0.05); border: 1px solid var(--line); }
+  .plan-state { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-bone-500); }
+  .plan-note { margin-top: 0.15rem; font-size: 0.82rem; color: var(--color-bone-300); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .plan-step.is-ok .plan-dot { color: #8fd8c6; border-color: rgb(143 216 198 / 0.35); background: rgb(143 216 198 / 0.1); }
+  .plan-step.is-wait .plan-dot { color: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 40%, transparent); background: color-mix(in oklab, var(--accent) 12%, transparent); }
+  .plan-step.is-wait .plan-state { color: var(--accent-soft); }
+  .plan-step.is-bad .plan-dot { color: #f2a8a0; border-color: rgb(242 168 160 / 0.35); background: rgb(242 168 160 / 0.1); }
+  .plan-step.is-bad .plan-state { color: #f2a8a0; }
+  .plan-step.is-muted { opacity: 0.7; }
   .file-list { display: grid; gap: 0.35rem; margin-top: 0.7rem; max-width: 46rem; }
   .file-row { display: flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.35rem 0.2rem 0.2rem; border-radius: 0.8rem;
     background: rgb(255 255 255 / 0.025); border: 1px solid var(--line); transition: border-color 0.15s var(--ease), background 0.15s var(--ease); }

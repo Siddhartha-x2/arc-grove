@@ -99,7 +99,7 @@ Run these from `arc-python\`:
   (`myResume_v2`), Roman numerals ("unit 3" finds "UNIT-III"), number words and initials ("fifth normal form" finds
   `5NF.pdf`), and abbreviations ("2 mark answers" finds `2M ANS`).
 - **What documents say and mean:** ARC keeps a private index on this PC
-  (`%USERPROFILE%\ARCile_index.sqlite3`) of the text in your PDFs, Word, PowerPoint, OpenDocument, RTF and text
+  (`%USERPROFILE%\ARC\file_index.sqlite3`) of the text in your PDFs, Word, PowerPoint, OpenDocument, RTF and text
   files, so "notes about pipelining" finds the right unit PDF or slides. It searches by meaning with the local
   embedding model, and still works by keywords when LM Studio is off.
 - **Honest answers:** when nothing clearly matches, ARC says so and lists the closest files. When several fit, it
@@ -109,3 +109,26 @@ Run these from `arc-python\`:
 - **The index:** it covers only the shared folders and follows the same rules as reading (no secret-looking files,
   no tool folders, no project docs inside code repos). It refreshes every 20 minutes and forgets files that are
   deleted or unshared.
+
+## Several things in one request (2026-11-08)
+
+You can ask for a few things at once: "find my resume, summarise it and remind me on Friday at 6 pm to update it",
+or "rename the OS assignment to OS final, then move it to Documents/Sem 5".
+
+- **ARC lists the steps** (at most five) and shows each one's progress in the window: Done, Needs approval, Needs
+  you, Failed or Not done.
+- **Looking things up happens straight away:** finding files, summaries, your tasks, the briefing.
+- **Changes wait for you:** the changes next to each other are offered as **one approval** that lists each change.
+  Nothing changes until you approve. Undo afterwards reverses all of them.
+- **Steps that depend on an earlier change wait for it.** For example, ARC can't move "OS final" until the rename
+  has made it. After you approve, ARC continues and offers the next approval. By voice, it says "Next: …" and asks
+  again.
+- **It stops honestly.** If a step needs you ("which resume?"), can't be done, or you reject it, ARC stops and says
+  exactly what it did and didn't do.
+- **Voice:** a spoken "yes" can approve a group only if every change in it could be approved by voice on its own.
+  Moving, renaming or tidying files still needs a click.
+- **Same safety as single requests:** the model only splits your words into steps for ARC's own tools. Each step is
+  checked before anything runs. The model never picks records or runs anything itself.
+- **Speed:** each request with several steps takes one extra model call to plan (about 7 to 18 seconds on this
+  laptop with Qwen 3.5 9B). Ordinary single requests skip it.
+

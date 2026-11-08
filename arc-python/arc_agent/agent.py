@@ -34,6 +34,7 @@ from .proactive import WATCH_KINDS, ProactiveStore, reminder_time
 from . import local_tools
 from .timeutil import free_windows
 from . import planner
+from .multistep import NOT_IN_PLAN, PlanRunner, looks_compound
 from .preferences import Preferences
 from .timeutil import zoned
 from .sessions import SessionStore
@@ -45,7 +46,7 @@ _STOP = {
     "please", "arc", "hey", "mark", "complete", "done", "delete", "remove", "block", "schedule", "clock", "from", "at",
 }
 PRIORITIES = ("high", "medium", "low")
-FIELDS = ("text", "kind", "task_query", "title", "due", "time", "minutes", "priority", "target")
+FIELDS = ("text", "kind", "task_query", "title", "due", "time", "minutes", "priority", "target", "destination")
 # Chat replies that claim an action happened. Only an approved proposal changes anything, so a chat reply
 # that says it did something is false and is corrected before the user hears it.
 _CLAIM = re.compile(
@@ -152,6 +153,7 @@ class Agent:
         self.screen_capture = screen_capture or vision.capture_screen
         self.routines_file = approvals.audit_file.parent / "routines.json"
         self.bundles: dict[str, list[str]] = {}  # bundle receipt -> Grove receipts, undone together
+        self.groups: dict[str, list[str]] = {}  # plan receipt -> the receipts of its approved steps, undone newest first
         self.set_prefs = set_prefs
         self.media = media or local_tools.media_key
         self.battery = battery or local_tools.battery
@@ -179,6 +181,7 @@ class Agent:
         self._register()
         # Memory search by meaning, if the model provider can embed (LM Studio's nomic model); else words only.
         self.index = SemanticIndex(memory, model)
+        self.plans = PlanRunner(self)  # multi-step requests
 
     # ---- tools -------------------------------------------------------------
     def _register(self) -> None:
@@ -495,6 +498,24 @@ class Agent:
             name = self.receipts.get(receipt_id)
         if not name:
             return {"reply": "I have no undoable action with that id.", "failed": True}
+        if name == "plan":
+            undone, replies = 0, []
+            for rid in reversed(self.groups.get(receipt_id, [])):
+                with self._receipt_lock:
+                    live = rid in self.receipts
+                if not live:  # already undone on its own
+                    continue
+                r = self.undo(rid)
+                if r.get("failed"):
+                    self.approvals.audit("undo_failed", receipt=receipt_id)
+                    return {"reply": f"Undid {undone} of the plan's changes; stopped: {r.get('reply', '')}", "failed": True}
+                undone += 1
+                replies.append(str(r.get("reply", "")))
+            with self._receipt_lock:
+                self.receipts.pop(receipt_id, None)
+                self.groups.pop(receipt_id, None)
+            self.approvals.audit("undone", receipt=receipt_id)
+            return {"reply": f"Undid the plan's {undone} change{'s' if undone != 1 else ''}. " + " ".join(replies)}
         if name == "local":
             fn = self.local_undo.get(receipt_id)
             try:
@@ -1060,6 +1081,16 @@ class Agent:
         return self._propose("plan.bundle", f"Put your plan on the Grove Clock for {day}: {listing}.",
                              {"connector": "grove", "date": day, "blocks": [{"task": t.title, "start": clock(a), "minutes": m} for t, a, m in placed]}, execute)
 
+    def group_receipt(self, receipts: list[str]) -> str | None:
+        """One receipt for a plan's approved changes (Grove, local or bundles alike); a single change keeps its own."""
+        if len(receipts) <= 1:
+            return receipts[0] if receipts else None
+        gid = str(uuid.uuid4())
+        with self._receipt_lock:
+            self.receipts[gid] = "plan"
+            self.groups[gid] = list(receipts)
+        return gid
+
     def _bundle_receipt(self, receipts: list[str]) -> str | None:
         if not receipts:
             return None
@@ -1373,6 +1404,7 @@ class Agent:
                 "minutes": {"type": "string"},
                 "priority": {"type": "string", "enum": ["", *PRIORITIES]},
                 "target": {"type": "string"},
+                "destination": {"type": "string"},
             },
         }
         out = self.model.complete(
@@ -1389,6 +1421,7 @@ class Agent:
                     "For follow-ups like 'change it to eight', reuse the task from the recent conversation. minutes: a duration in minutes as digits. "
                     "Use grove.schedule_block when the user gives a clock time for a task. Use briefing.today for questions about today's plan or day. "
                     "target: an app name, words from a file name, or a GitHub owner/repo (empty for all repos). "
+                    "destination: for files.move only, the folder to move into (a name or a path like Documents/Sem 5). "
                     "Use files.summarize when the user asks to summarise, read or explain one of their files, plans or notes; you cannot see files any other way. "
                     "Use plan.next for 'what should I work on / do next / prioritize' and for checking tasks to suggest how to finish them; put any time the user has in minutes. "
                     "Use plan.goal when the user states a goal or skill they want to reach. Use review.behind, review.projects or review.changes for those questions; "
@@ -1521,7 +1554,21 @@ class Agent:
                     return {"tool": "plan.bundle", "reply": str(e)}
         else:
             try:
-                fields = self._route(text, self.sessions.recent(sid))
+                fields = None
+                if looks_compound(text):  # maybe several actions: plan them as typed steps
+                    try:
+                        raw = self.plans.split(text, self.sessions.recent(sid))
+                    except ToolError:
+                        raw = []
+                    real = [x for x in raw if x.get("tool") not in NOT_IN_PLAN]
+                    if len(real) >= 2:
+                        plan = self.plans.build(text, real)
+                        self.approvals.audit("plan", steps=len(real))
+                        return {"tool": "plan.run", "reply": plan} if isinstance(plan, str) else self.plans.advance(plan)
+                    if len(raw) == 1:
+                        fields = raw[0]
+                if fields is None:
+                    fields = self._route(text, self.sessions.recent(sid))
                 name = str(fields.get("tool"))
             except ModelError as e:
                 self.approvals.audit("route_failed", reason=e.code)

@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type FileCard, type Memory, type Overview, type Proposal, type Reminder, type Reply, type Status } from "./api";
+import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type FileCard, type Memory, type Overview, type PlanStep, type Proposal, type Reminder, type Reply, type Status } from "./api";
 import { startRecording, type Recording } from "./voice";
 
 export type View = "home" | "memory" | "connections" | "activity";
 export type Phase = "ready" | "listening" | "thinking" | "working" | "speaking" | "offline";
-export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; files?: FileCard[]; at: number; pending?: boolean };
+export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; files?: FileCard[]; plan?: PlanStep[]; at: number; pending?: boolean };
 export type Decision = { decision: "confirm" | "reject"; reply: string; receipt?: string; failed?: boolean };
 export type Toast = { id: number; text: string; tone?: "bad" | "ok"; receipt?: string };
 export type Accent = "dawn" | "amber" | "ember";
@@ -121,7 +121,7 @@ function useArcState(onLocked: (text: string) => void) {
       try {
         const r = await call<Reply>("POST", "/v1/message", { text, session_id: session.current, client: CLIENT, source });
         session.current = r.session_id || session.current;
-        setTurns((t) => t.map((x) => (x.key === key ? { ...x, reply: r.reply || r.error || "…", proposal: r.proposal, files: r.data?.files, pending: false } : x)));
+        setTurns((t) => t.map((x) => (x.key === key ? { ...x, reply: r.reply || r.error || "…", proposal: r.proposal, files: r.data?.files, plan: r.plan, pending: false } : x)));
         void refresh();
         if (speak && r.reply) void say(r.proposal ? r.proposal.summary : r.reply);
       } catch (e) {
@@ -137,8 +137,11 @@ function useArcState(onLocked: (text: string) => void) {
     async (p: Proposal, decision: "confirm" | "reject") => {
       if (decision === "confirm") setWorking(true);
       try {
-        const r = await call<Reply>("POST", `/v1/proposals/${p.id}/${decision}`, {});
+        const r = await call<Reply>("POST", `/v1/proposals/${p.id}/${decision}`, { client: CLIENT });
         setDecisions((d) => ({ ...d, [p.id]: { decision, reply: r.reply || "", receipt: r.receipt_id, failed: r.failed } }));
+        const n = r.next;
+        if (n) // a multi-step plan carries on: its next part (and maybe its next approval) is a new turn
+          setTurns((t) => [...t.slice(-19), { key: `n${Date.now()}`, reply: n.reply || "", proposal: n.proposal, files: n.data?.files, plan: n.plan, at: Date.now() }]);
         if (decision === "confirm") {
           toast(r.reply || "Done.", r.failed ? "bad" : "ok", r.failed ? undefined : r.receipt_id);
           setOutcome({ kind: r.failed ? "error" : "success", at: Date.now() });
@@ -274,8 +277,8 @@ function useArcState(onLocked: (text: string) => void) {
       else if (ev.type === "arc")
         setTurns((t) => {
           const i = t.map((x) => x.pending).lastIndexOf(true);
-          if (i >= 0) return t.map((x, j) => (j === i ? { ...x, reply: ev.reply, proposal: ev.proposal, files: ev.files, pending: false } : x));
-          return [...t.slice(-19), { key: `e${ev.id}`, reply: ev.reply, proposal: ev.proposal, files: ev.files, at: Date.now() }];
+          if (i >= 0) return t.map((x, j) => (j === i ? { ...x, reply: ev.reply, proposal: ev.proposal, files: ev.files, plan: ev.plan, pending: false } : x));
+          return [...t.slice(-19), { key: `e${ev.id}`, reply: ev.reply, proposal: ev.proposal, files: ev.files, plan: ev.plan, at: Date.now() }];
         });
       else if (ev.type === "decision") {
         setDecisions((d) => (d[ev.proposal_id] ? d : { ...d, [ev.proposal_id]: { decision: ev.decision, reply: ev.reply, receipt: ev.receipt_id, failed: ev.failed } }));

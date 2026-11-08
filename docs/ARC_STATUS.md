@@ -4,6 +4,23 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Multi-step requests (2026-11-08, local; VERIFIED)
+
+- **New:** `arc_agent/multistep.py`. Requests with several actions are split by the model into up to five typed
+  steps.
+  - Look-ups run at once.
+  - Changes next to each other become one approval (`plan.run`). Steps that come after a change continue after the
+    approval (`next` in the confirm reply, the window and voice).
+  - Undo reverses a group, newest change first.
+  - The plan stops and reports exactly what was done at a step that needs the user or fails.
+  - Requests with a single action skip the planner.
+- **Fixed:** `files.move` never received its destination from the router (there was no `destination` field), so
+  "move X to Y" always failed. Fixed for single requests and plans.
+- **Tests:** 255 Python tests pass (20 skipped need a device or real model), including 11 new multi-step tests.
+- **Real Qwen 3.5 9B:** split six sample requests correctly, planning only (nothing ran), in about 7 to 18 seconds
+  each.
+- **Not checked:** clicking through a plan in the real window, and approving a plan by voice on the real device.
+
 ## ARC × Grove decoupling (2026-11-08, local; nothing deployed)
 
 - **Removed from Grove (this branch):** Local Coach, the Grove voice assistant, the briefing Listen button,
