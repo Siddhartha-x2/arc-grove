@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, Mic, RefreshCw, RotateCcw, Square } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowDown, ArrowUp, Check, Loader2, Mic, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
+import { Core, PRESENCE_TEXT } from "./Core";
 import { Scene, ScenePicker } from "./Scene";
-import { cx, Logo, Presence } from "./Shell";
+import { cx, Logo } from "./Shell";
 
 export const clockText = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
 let queued: string | null = null; // text for the composer when it isn't on screen yet (another page asked)
@@ -27,128 +28,87 @@ export function useNow(tz?: string) {
   return { hour, date, time };
 }
 
-// ---- Header and the day at a glance --------------------------------------------------------------------------------
-
-export function TodayHeader() {
-  const { overview, refresh } = useArc();
-  const { hour, date, time } = useNow(overview?.time_zone);
-  const [spin, setSpin] = useState(false);
-  const name = overview?.name?.trim();
-  return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p className="text-[0.8rem] text-bone-400">
-          {date} <span className="mx-1.5 text-bone-500">·</span> <span className="num">{time}</span>
-        </p>
-        <h1 className="serif mt-1 text-[2.4rem] leading-[1.05] text-bone-50">
-          Good {part(hour)}
-          {name ? `, ${name}` : ""}
-          <span className="text-[var(--accent)]">.</span>
-        </h1>
-      </div>
-      <div className="flex items-center gap-2">
-        <Presence />
-        <button
-          type="button"
-          className="icon-btn focus-ring"
-          aria-label="Refresh"
-          title="Refresh"
-          onClick={async () => {
-            setSpin(true);
-            await refresh();
-            setSpin(false);
-          }}
-        >
-          <RefreshCw className={cx("h-4 w-4", spin && "animate-spin")} />
-        </button>
-      </div>
-    </header>
-  );
-}
-
-function Stat({ label, value, sub, tone, onClick }: { label: string; value: string; sub?: string; tone?: "bad" | "accent"; onClick?: () => void }) {
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag type={onClick ? "button" : undefined} onClick={onClick} className={cx("panel stat", onClick && "focus-ring transition hover:border-white/15")}>
-      <span className="label">{label}</span>
-      <span className={cx("stat-value truncate", tone === "bad" && "text-signal", tone === "accent" && "text-[var(--accent-soft)]")}>{value}</span>
-      {sub && <span className="truncate text-[0.74rem] text-bone-400">{sub}</span>}
-    </Tag>
-  );
-}
-
-export function DayStats() {
-  const { overview: o, status, pending, loaded } = useArc();
-  const tasksReady = o?.sources ? o.sources.tasks === "ready" : status?.connectors.grove?.state === "connected";
-  const today = o?.due.filter((d) => !d.overdue) ?? [];
-  const overdue = o?.due.filter((d) => d.overdue) ?? [];
-  const high = today.filter((d) => d.priority === "high").length;
-  const block = o?.blocks.find((b) => b.end > o.minute);
-  const dash = !loaded || !tasksReady;
-  const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <Stat label="Due today" value={dash ? "—" : String(today.length)} sub={dash ? (loaded ? "Grove not connected" : "Loading") : high ? `${high} high priority` : today.length ? "On track" : "Nothing due"} onClick={() => scrollTo("tasks")} />
-      <Stat label="Overdue" value={dash ? "—" : String(overdue.length)} tone={overdue.length ? "bad" : undefined} sub={dash ? undefined : overdue.length ? `Oldest from ${overdue[0].due}` : "All caught up"} onClick={() => scrollTo("tasks")} />
-      <Stat
-        label={block && block.start <= (o?.minute ?? 0) ? "On your Clock now" : "Next on your Clock"}
-        value={block ? block.title : "—"}
-        sub={block ? `${clockText(block.start)} – ${clockText(block.end)}` : o?.sources?.schedule === "ready" ? "Nothing else today" : "No schedule"}
-        onClick={() => scrollTo("schedule")}
-      />
-      <Stat label="Needs your approval" value={String(pending.length)} tone={pending.length ? "accent" : undefined} sub={pending.length ? "Review on the right" : "Nothing waiting"} onClick={() => scrollTo("approvals")} />
-    </div>
-  );
-}
-
-// ---- Conversation --------------------------------------------------------------------------------------------------
-
-/** Suggested first asks, shown under the scene before the conversation starts. */
+/** Suggested first asks, shown on the stage before the conversation starts. */
 function firstAsks(s: Status | null, hour: number): string[] {
   const p = part(hour);
-  if (s?.connectors.grove?.state !== "connected") return ["Start a 25 minute focus", "What are my reminders?", "What can you do?"];
-  return [p === "evening" ? "Plan my evening" : p === "morning" ? "Plan my day" : "Plan my afternoon", "What should I work on now?", p === "evening" ? "Let's wrap up my day" : "Start a 25 minute focus"];
+  if (s?.connectors.grove?.state !== "connected") return ["Start a 25 minute focus", "What are my reminders?", "Find my DBMS notes"];
+  return [p === "evening" ? "Plan my evening" : p === "morning" ? "Plan my day" : "Plan my afternoon", "What should I work on now?", "Find my latest notes"];
+}
+
+// ---- approvals, inline and in the rail -------------------------------------------------------------------------------
+
+const HIDDEN_KEYS = /token|secret|credential|password|connector|path/i;
+
+function previewFacts(p: Proposal): [string, string][] {
+  return Object.entries(p.preview || {})
+    .filter(([k, v]) => !HIDDEN_KEYS.test(k) && v !== null && v !== "" && typeof v !== "object")
+    .slice(0, 4)
+    .map(([k, v]) => [k.replaceAll("_", " "), String(v)]);
 }
 
 export function ProposalCard({ p, compact }: { p: Proposal; compact?: boolean }) {
-  const { decisions, decide, undo, pending } = useArc();
+  const { decisions, decide, undo, pending, presence } = useArc();
+  const [acting, setActing] = useState<"confirm" | "reject" | null>(null);
   const d = decisions[p.id];
   const still = pending.some((x) => x.id === p.id);
   if (d)
     return (
-      <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.84rem]">
-        <span className={cx(d.failed ? "text-signal" : d.decision === "reject" ? "text-bone-300" : "text-teal")}>{d.decision === "reject" ? "Rejected. Nothing changed." : d.reply}</span>
+      <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className={cx("result-line", d.failed ? "is-bad" : d.decision === "reject" ? "is-muted" : "is-ok")} role="status">
+        <span className="result-icon">{d.failed ? <X size={13} /> : d.decision === "reject" ? <X size={13} /> : <Check size={13} />}</span>
+        <span className="min-w-0 flex-1">{d.decision === "reject" ? "Rejected. Nothing changed." : d.reply}</span>
         {d.receipt && !d.failed && (
           <button type="button" className="btn btn-sm focus-ring" onClick={() => void undo(d.receipt!)}>
             <RotateCcw className="h-3 w-3" /> Undo
           </button>
         )}
-      </div>
+      </motion.div>
     );
   if (!still) return compact ? null : <p className="mt-2 text-[0.78rem] text-bone-400">This proposal is no longer waiting.</p>;
+  const facts = previewFacts(p);
+  const busy = !!acting || presence === "executing";
+  const act = async (kind: "confirm" | "reject") => {
+    setActing(kind);
+    await decide(p, kind);
+    setActing(null);
+  };
   return (
-    <div className={cx("rounded-[0.7rem] border border-[color-mix(in_oklab,var(--accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--accent)_6%,var(--color-noir-900))] p-3", !compact && "mt-2.5")}>
-      <p className="label text-[var(--accent-soft)]">Proposed change · nothing happens until you approve</p>
-      <p className="mt-1.5 text-[0.86rem] leading-relaxed text-bone-50">{p.summary}</p>
-      <div className="mt-3 flex items-center gap-2">
-        <button type="button" className="btn btn-primary btn-sm focus-ring" onClick={() => void decide(p, "confirm")}>
-          Approve
+    <motion.article layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={cx("approval", !compact && "mt-3")} aria-label="Change waiting for approval">
+      <div className="flex items-center gap-2">
+        <span className="approval-badge"><ShieldCheck size={12} /> Approval needed</span>
+        <span className="ml-auto text-[0.68rem] text-bone-500">{p.voice_ok === false ? "Click to approve" : "Or say “yes”"}</span>
+      </div>
+      <p className="mt-2.5 text-[0.9rem] leading-relaxed text-bone-50">{p.summary}</p>
+      {facts.length > 0 && (
+        <dl className="approval-facts">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd title={v}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="mt-3.5 flex items-center gap-2">
+        <button type="button" className="btn btn-primary focus-ring" disabled={busy} onClick={() => void act("confirm")}>
+          {acting === "confirm" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+          {acting === "confirm" ? "Working…" : "Approve"}
         </button>
-        <button type="button" className="btn btn-sm focus-ring" onClick={() => void decide(p, "reject")}>
+        <button type="button" className="btn focus-ring" disabled={busy} onClick={() => void act("reject")}>
           Reject
         </button>
-        <span className="ml-auto text-[0.7rem] text-bone-400">{p.voice_ok === false ? "Needs a click" : "Or say “yes”"}</span>
       </div>
-    </div>
+    </motion.article>
   );
 }
+
+// ---- the conversation ----------------------------------------------------------------------------------------------
 
 function ArcMessage({ children, time }: { children: React.ReactNode; time?: number }) {
   return (
     <div className="flex gap-3">
-      <Logo className="mt-0.5 h-6 w-6 shrink-0" />
+      <span className="arc-avatar"><Logo className="h-[1.15rem] w-[1.15rem]" /></span>
       <div className="min-w-0 flex-1">
-        <p className="mb-1 text-[0.72rem] font-semibold text-bone-300">
+        <p className="mb-1 text-[0.7rem] font-semibold tracking-wide text-bone-400">
           ARC {time ? <span className="ml-1 font-normal text-bone-500">{new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span> : null}
         </p>
         {children}
@@ -159,11 +119,11 @@ function ArcMessage({ children, time }: { children: React.ReactNode; time?: numb
 
 function TurnView({ t }: { t: Turn }) {
   return (
-    <div className="space-y-4">
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="space-y-4">
       {t.user && (
         <div className="flex justify-end">
-          <div className="max-w-[78%] rounded-[0.9rem] rounded-br-[0.3rem] bg-noir-750 px-3.5 py-2.5 text-[0.9rem] leading-relaxed text-bone-50">
-            {t.userSource === "voice" && <span className="mb-0.5 block text-[0.68rem] text-bone-400">Spoken</span>}
+          <div className="user-bubble">
+            {t.userSource === "voice" && <span className="mb-0.5 block text-[0.66rem] uppercase tracking-wider text-bone-400">Spoken</span>}
             {t.user}
           </div>
         </div>
@@ -171,85 +131,129 @@ function TurnView({ t }: { t: Turn }) {
       {(t.pending || t.reply) && (
         <ArcMessage time={t.pending ? undefined : t.at}>
           {t.pending ? (
-            <span className="inline-flex gap-1 py-2" aria-label="ARC is thinking">
-              {[0, 1, 2].map((i) => (
-                <motion.span key={i} className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }} />
-              ))}
+            <span className="thinking-dots" aria-label="ARC is thinking">
+              <i /><i /><i />
             </span>
           ) : (
-            <p className="whitespace-pre-line text-[0.94rem] leading-[1.7] text-bone-100">{t.reply}</p>
+            <p className="whitespace-pre-line text-[0.94rem] leading-[1.72] text-bone-100">{t.reply}</p>
           )}
           {t.proposal && !t.pending && <ProposalCard p={t.proposal} />}
         </ArcMessage>
       )}
+    </motion.div>
+  );
+}
+
+function PresenceLabel({ big }: { big?: boolean }) {
+  const { presence } = useArc();
+  const txt = PRESENCE_TEXT[presence];
+  return (
+    <div className={cx("presence-label", `is-${presence}`, big && "is-big")} role="status" aria-live="polite">
+      <AnimatePresence mode="wait">
+        <motion.div key={presence} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.18 }}>
+          <p className="presence-title"><i className="presence-dot" />{txt.title}</p>
+          <p className="presence-sub">{txt.sub}</p>
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
 
-export function Conversation() {
-  const { overview, status, turns, send, busy, reset } = useArc();
+function StageDate() {
+  const { overview } = useArc();
+  const { date, time } = useNow(overview?.time_zone);
+  return (
+    <p className="text-[0.76rem] text-bone-400">
+      {date} <span className="mx-1 text-bone-600">·</span> <span className="num text-bone-300">{time}</span>
+    </p>
+  );
+}
+
+/** The assistant stage: the presence core, the conversation and the composer. */
+export function Stage() {
+  const { overview, status, turns, send, busy, reset, presence, level, scene } = useArc();
   const { hour } = useNow(overview?.time_zone);
   const asks = useMemo(() => firstAsks(status, hour), [status, hour]);
   const log = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
+  const empty = turns.length === 0;
+  const name = overview?.name?.trim();
   useLayoutEffect(() => {
     if (following && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [turns, following]);
   return (
-    <section className="panel flex min-h-[26rem] flex-1 flex-col overflow-hidden" aria-label="Conversation with ARC">
-      <div className="panel-head border-b border-white/[0.05] pb-3">
-        <div>
-          <h2 className="panel-title">Assistant</h2>
-          <p className="panel-meta mt-0.5">Runs on this PC · changes wait for your approval</p>
+    <section className="stage" aria-label="Assistant">
+      {scene !== "off" && (
+        <div className={cx("pointer-events-none absolute inset-0 transition-opacity duration-700", empty ? "opacity-60" : "opacity-20")}>
+          <Scene />
         </div>
-        <div className="flex items-center gap-1">
+      )}
+      <header className="stage-head">
+        {empty && <StageDate />}
+        <AnimatePresence>
+          {!empty && (
+            <motion.div key="mini" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-3">
+              <Core presence={presence} level={level} scale={1.9} className="h-11 w-11 rounded-full" />
+              <PresenceLabel />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="ml-auto flex items-center gap-1">
           <ScenePicker />
-          {turns.length > 0 && (
+          {!empty && (
             <button type="button" className="btn btn-ghost btn-sm focus-ring" disabled={busy} onClick={reset}>
               New conversation
             </button>
           )}
         </div>
-      </div>
+      </header>
+
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* The ink painting: the whole stage when empty, a dimmed backdrop behind the conversation. */}
-        <div className={cx("pointer-events-none absolute inset-0 transition-opacity duration-700", turns.length ? "opacity-30" : "opacity-100")}>
-          <Scene />
-        </div>
-        <div
-          ref={log}
-          className="relative min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5"
-          onScroll={() => {
-            const el = log.current;
-            if (el) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
-          }}
-        >
-          {turns.map((t) => (
-            <TurnView key={t.key} t={t} />
-          ))}
-        </div>
-        {!turns.length && (
-          <div className="relative flex flex-wrap justify-center gap-2 px-5 pb-5">
-            {asks.map((q) => (
-              <button key={q} type="button" disabled={busy} className="btn btn-sm focus-ring bg-noir-900/80 backdrop-blur" onClick={() => void send(q)}>
-                {q}
-              </button>
+        {empty && (
+            <motion.div key="hero" className="hero" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
+              <div className="hero-core">
+                <Core presence={presence} level={level} scale={1} className="h-full w-full" />
+              </div>
+              <h1 className="hero-greeting">
+                Good {part(hour)}{name ? `, ${name}` : ""}<span className="text-[var(--accent)]">.</span>
+              </h1>
+              <PresenceLabel big />
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {asks.map((q) => (
+                  <button key={q} type="button" disabled={busy} className="chip-btn focus-ring" onClick={() => void send(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        {!empty && (
+          <div
+            ref={log}
+            className="relative min-h-0 flex-1 space-y-7 overflow-y-auto px-7 py-6"
+            onScroll={() => {
+              const el = log.current;
+              if (el) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+            }}
+          >
+            {turns.map((t) => (
+              <TurnView key={t.key} t={t} />
             ))}
           </div>
         )}
+        {!following && !empty && (
+          <button
+            type="button"
+            className="btn btn-sm focus-ring absolute bottom-3 left-1/2 -translate-x-1/2 shadow-lg shadow-black/40"
+            onClick={() => {
+              setFollowing(true);
+              if (log.current) log.current.scrollTop = log.current.scrollHeight;
+            }}
+          >
+            <ArrowDown className="h-3 w-3" /> Latest
+          </button>
+        )}
       </div>
-      {!following && (
-        <button
-          type="button"
-          className="btn btn-sm focus-ring mx-auto -mt-11 mb-3 shadow-lg shadow-black/40"
-          onClick={() => {
-            setFollowing(true);
-            if (log.current) log.current.scrollTop = log.current.scrollHeight;
-          }}
-        >
-          <ArrowDown className="h-3 w-3" /> Latest
-        </button>
-      )}
       <Composer />
     </section>
   );
@@ -287,16 +291,16 @@ export function Composer() {
     void send(text);
     setText("");
   };
-  const bars = 14;
+  const bars = 18;
   return (
     <form
-      className="border-t border-white/[0.05] p-3"
+      className="composer-area"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div className={cx("flex items-end gap-2 rounded-[0.8rem] border bg-noir-950 p-2 transition", recording ? "border-signal/50" : "border-white/[0.08] focus-within:border-[color-mix(in_oklab,var(--accent)_55%,transparent)]")}>
+      <div className={cx("composer", recording && "is-recording", busy && "is-busy")}>
         <button
           type="button"
           aria-label={recording ? (latched ? "Tap to send" : "Release to send") : "Tap or hold to talk"}
@@ -308,17 +312,16 @@ export function Composer() {
           }}
           onPointerUp={releaseTalk}
           onPointerCancel={() => void stopTalk(false)}
-          className={cx("focus-ring relative grid h-9 w-9 shrink-0 place-items-center rounded-[0.6rem] transition", recording ? "bg-signal text-white" : "bg-noir-800 text-bone-200 hover:text-bone-50")}
+          className={cx("mic-btn focus-ring", recording && "is-on")}
         >
-          {recording && <span className="absolute inset-0 animate-ping rounded-[0.6rem] bg-signal/30" />}
-          <Mic className="relative h-[1.05rem] w-[1.05rem]" strokeWidth={2} />
+          <Mic className="h-[1.05rem] w-[1.05rem]" strokeWidth={2} />
         </button>
         {recording ? (
-          <div className="flex h-9 flex-1 items-center gap-[3px] px-1" aria-hidden>
+          <div className="flex h-10 flex-1 items-center gap-[3px] px-2" aria-hidden>
             {Array.from({ length: bars }, (_, i) => (
-              <span key={i} className="w-[3px] rounded-full bg-[var(--accent)] transition-all duration-100" style={{ height: `${4 + Math.max(0, level * 26 - Math.abs(i - bars / 2) * 2.4)}px` }} />
+              <span key={i} className="w-[3px] rounded-full bg-[var(--accent)] transition-all duration-100" style={{ height: `${4 + Math.max(0, level * 28 - Math.abs(i - bars / 2) * 2.2)}px`, opacity: 0.5 + level }} />
             ))}
-            <span className="ml-3 text-[0.8rem] text-bone-300">{latched ? "Listening… tap the mic to send" : "Listening… release to send"}</span>
+            <span className="ml-3 text-[0.82rem] text-bone-300">{latched ? "Listening — tap the mic to send" : "Listening — release to send"}</span>
           </div>
         ) : (
           <textarea
@@ -335,10 +338,10 @@ export function Composer() {
                 stopSpeaking();
               }
             }}
-            placeholder="Ask ARC, or tell it what needs doing…"
+            placeholder="Ask ARC anything, or tell it what to do…"
             aria-label="Message ARC"
             maxLength={2000}
-            className="max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.45rem] text-[0.92rem] leading-normal text-bone-50 outline-none placeholder:text-bone-500"
+            className="composer-input"
           />
         )}
         {phase === "speaking" && (
@@ -346,11 +349,16 @@ export function Composer() {
             <Square className="h-3 w-3" /> Stop
           </button>
         )}
-        <button type="submit" disabled={busy || !text.trim() || recording} aria-label="Send" className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[0.6rem] bg-[var(--accent)] text-[#1b120b] transition hover:bg-[var(--accent-soft)] disabled:bg-noir-800 disabled:text-bone-500">
-          <ArrowUp className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.2} />
+        <button type="submit" disabled={busy || !text.trim() || recording} aria-label="Send" className="send-btn focus-ring">
+          {busy ? <Loader2 className="h-[1.05rem] w-[1.05rem] animate-spin" /> : <ArrowUp className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.2} />}
         </button>
       </div>
-      <p className="mt-2 px-1 text-[0.7rem] text-bone-500">Enter to send · Shift + Enter for a new line · Ctrl + Alt + A talks from any app</p>
+      <p className="composer-hint">
+        <span><kbd>Enter</kbd> send</span>
+        <span><kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span>
+        <span><kbd>Space</kbd> hold to talk</span>
+        <span className="ml-auto inline-flex items-center gap-1"><ShieldCheck className="h-3 w-3" /> Runs on this PC · every change waits for you</span>
+      </p>
     </form>
   );
 }

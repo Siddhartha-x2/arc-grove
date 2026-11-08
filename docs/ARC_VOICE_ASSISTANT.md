@@ -141,6 +141,41 @@ at 150%):** the window is now a working dashboard rather than a showcase. It ope
   Twin dragons and Silver dragon, golden flame also gained painted nebula skies, made from a shared tileable cloud
   texture, and the golden fire is now layered rising noise in a soft flame shape.
 
+- **ARC 2: assistant-first redesign (2026-11-08).** The window is centred on the assistant, not on a dashboard.
+  - **Presence core (`ui-app/src/components/Core.tsx`):** a WebGL glass core of warm light with no libraries. It
+    has domain-warped filaments inside, a fresnel rim, fine orbital rings with travelling nodes and a soft halo.
+    Each state has its own eased motion:
+
+    | State | Motion |
+    |---|---|
+    | Ready | Breathing |
+    | Listening | The rim ripples with your voice |
+    | Thinking | The filaments quicken and nodes orbit |
+    | Speaking | Waves leave the rim |
+    | Pending approval | A dashed amber ring |
+    | Executing | A sweeping arc |
+    | Success | An expanding ring |
+    | Error or offline | Colour drains and a red rim appears |
+
+    It renders at a capped resolution, pauses when hidden or off-screen, follows reduced motion and has a canvas
+    fallback. The store derives these states from ARC's phase, waiting approvals and the outcome of the last
+    action.
+  - **Stage:** when idle, the core, greeting, live state and suggestions fill the stage. Once a conversation
+    starts, the core shrinks into the header with the state beside it. The thread has inline approval cards (key
+    facts, Approve/Reject with a working state, then a result line with Undo), and the composer has focus glow, a
+    mic state and a busy send button.
+  - **Context rail:**
+    - Needs your approval: shown first and highlighted, up to three, with how many more are waiting.
+    - Context: a compact card for what's on your Clock, what's due and reminders. Grove stays the planner.
+    - Memory: colour-tagged by kind.
+    - Activity: a timeline.
+    - Connections: status chips.
+  - **Gone:** the stat tiles and the schedule and task columns. The sidebar names the home view **Assistant**, and
+    its system list is one status line.
+  - **Backdrops:** the illustrated scenes are optional backdrops, and the default is **No backdrop**, just the
+    presence.
+  - **Visual system:** graphite surfaces, hairline borders with a soft top highlight, warm gold accents, uppercase
+    card labels, skeleton loading, and consistent hover, focus, press and disabled states.
 - **Taskbar icon:** Edge gives `--app` windows a placeholder letter icon. When ARC opens its window,
   `arc_agent/assistant/window_icon.py` sets ARC's mark as the window icon and gives the window its own taskbar
   identity (`ARC.PersonalAssistant.Window`) with the same icon and a relaunch command. It only touches windows

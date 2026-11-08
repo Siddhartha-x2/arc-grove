@@ -1,7 +1,7 @@
-import { Activity as ActivityIcon, LayoutDashboard, Link2, Settings2, Sparkles } from "lucide-react";
+import { Activity as ActivityIcon, BrainCircuit, Link2, MessageCircle, Settings2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { useArc, type Accent, type Phase, type View } from "../store";
+import { useArc, type Accent, type View } from "../store";
 import { SceneOptions } from "./Scene";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -26,51 +26,16 @@ export function Logo({ className = "h-7 w-7" }: { className?: string }) {
   );
 }
 
-const PHASE_TEXT: Record<Phase, string> = { ready: "Ready", listening: "Listening", thinking: "Thinking", working: "Working", speaking: "Speaking", offline: "Reconnecting" };
-
-/** What ARC is doing right now: the mark, with a ring that breathes while it's busy. */
-export function Presence() {
-  const { phase, level } = useArc();
-  const busy = phase !== "ready" && phase !== "offline";
-  return (
-    <div className="flex items-center gap-2.5" role="status" aria-live="polite">
-      <span className="relative grid h-9 w-9 place-items-center">
-        {busy && (
-          <motion.span
-            className="absolute inset-0 rounded-full border border-[var(--accent)]"
-            animate={{ scale: phase === "listening" ? 1 + level * 0.5 : [1, 1.18, 1], opacity: [0.7, 0.25, 0.7] }}
-            transition={{ duration: 1.6, repeat: Infinity }}
-          />
-        )}
-        <Logo className="h-8 w-8" />
-      </span>
-      <span className={cx("text-[0.8rem] font-semibold", phase === "offline" ? "text-signal" : busy ? "text-[var(--accent-soft)]" : "text-bone-200")}>{PHASE_TEXT[phase]}</span>
-    </div>
-  );
-}
-
-const NAV: { id: View; label: string; icon: typeof Sparkles }[] = [
-  { id: "home", label: "Today", icon: LayoutDashboard },
-  { id: "memory", label: "Memory", icon: Sparkles },
+const NAV: { id: View; label: string; icon: typeof MessageCircle }[] = [
+  { id: "home", label: "Assistant", icon: MessageCircle },
+  { id: "memory", label: "Memory", icon: BrainCircuit },
   { id: "connections", label: "Connections", icon: Link2 },
   { id: "activity", label: "Activity", icon: ActivityIcon },
 ];
 
-function SystemRow({ label, detail, tone }: { label: string; detail: string; tone: "ok" | "bad" | "off" }) {
-  return (
-    <li className="flex items-center gap-2.5 py-1" title={`${label}: ${detail}`}>
-      <span className={cx("dot", `dot-${tone}`)} />
-      <span className="min-w-0 flex-1 truncate text-[0.78rem] text-bone-200">{label}</span>
-      <span className="truncate text-[0.7rem] text-bone-400">{detail}</span>
-    </li>
-  );
-}
-
 export function Sidebar() {
   const { view, setView, status, memories, pending, recording } = useArc();
   const model = status?.model;
-  const grove = status?.connectors.grove?.state;
-  const cal = status?.connectors["google-calendar"]?.state;
   const counts: Partial<Record<View, number>> = { memory: memories.length, home: pending.length };
   return (
     <aside className="hidden w-[15.5rem] shrink-0 flex-col border-r border-white/[0.06] bg-[#09090b] px-3 py-4 md:flex" aria-label="ARC">
@@ -95,13 +60,11 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="mt-auto">
-        <p className="label px-2 pb-1.5">System</p>
-        <ul className="px-2">
-          <SystemRow label="Local model" detail={model?.state === "ready" ? model.name || "Ready" : status ? "Offline" : "…"} tone={model?.state === "ready" ? "ok" : status ? "bad" : "off"} />
-          <SystemRow label="Grove" detail={grove === "connected" ? "Connected" : grove === "not-connected" || !grove ? "Not connected" : "Unreachable"} tone={grove === "connected" ? "ok" : grove && grove !== "not-connected" ? "bad" : "off"} />
-          <SystemRow label="Calendar" detail={cal === "connected" ? "Connected" : "Off"} tone={cal === "connected" ? "ok" : "off"} />
-          <SystemRow label="Microphone" detail={recording ? "Listening" : "Closed"} tone={recording ? "bad" : "off"} />
-        </ul>
+        <div className="sys-line" title={model?.state === "ready" ? `${model.name || "Local model"} running on this PC` : "The local model is offline"}>
+          <span className={cx("dot", model?.state === "ready" ? "dot-ok" : status ? "dot-bad" : "dot-off")} />
+          <span className="truncate">{model?.state === "ready" ? model.name || "Local model" : status ? "Model offline" : "Connecting…"}</span>
+          <span className="ml-auto text-bone-500">{recording ? "mic on" : "on this PC"}</span>
+        </div>
         <div className="divider mx-2 mt-3 pt-3">
           <Profile />
         </div>

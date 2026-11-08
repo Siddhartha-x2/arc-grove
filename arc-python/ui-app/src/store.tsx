@@ -8,6 +8,8 @@ export type Turn = { key: string; user?: string; userSource?: string; reply?: st
 export type Decision = { decision: "confirm" | "reject"; reply: string; receipt?: string; failed?: boolean };
 export type Toast = { id: number; text: string; tone?: "bad" | "ok"; receipt?: string };
 export type Accent = "dawn" | "amber" | "ember";
+/** Everything the assistant presence shows, richer than Phase: approvals waiting, results of actions. */
+export type Presence = "ready" | "listening" | "thinking" | "speaking" | "pending" | "executing" | "success" | "error" | "offline";
 
 const read = <T,>(k: string, d: T): T => {
   try {
@@ -40,6 +42,7 @@ function useArcState(onLocked: (text: string) => void) {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState(false);
+  const [outcome, setOutcome] = useState<{ kind: "success" | "error"; at: number } | null>(null);
   const [recording, setRecording] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [level, setLevel] = useState(0);
@@ -47,7 +50,7 @@ function useArcState(onLocked: (text: string) => void) {
   const [accent, setAccentState] = useState<Accent>(read("accent", "dawn"));
   const [size, setSizeState] = useState<number>(read("size", 0));
   const [speak, setSpeakState] = useState<boolean>(read("speak", false));
-  const [scene, setSceneState] = useState<string>(read("scene", "ink"));
+  const [scene, setSceneState] = useState<string>(read("scene2", "off"));
   const session = useRef<string | undefined>(undefined);
   const rec = useRef<Recording | null>(null);
   const pressedAt = useRef(0);
@@ -140,10 +143,14 @@ function useArcState(onLocked: (text: string) => void) {
       try {
         const r = await call<Reply>("POST", `/v1/proposals/${p.id}/${decision}`, {});
         setDecisions((d) => ({ ...d, [p.id]: { decision, reply: r.reply || "", receipt: r.receipt_id, failed: r.failed } }));
-        if (decision === "confirm") toast(r.reply || "Done.", r.failed ? "bad" : "ok", r.failed ? undefined : r.receipt_id);
+        if (decision === "confirm") {
+          toast(r.reply || "Done.", r.failed ? "bad" : "ok", r.failed ? undefined : r.receipt_id);
+          setOutcome({ kind: r.failed ? "error" : "success", at: Date.now() });
+        }
         void refresh();
       } catch (e) {
         toast((e as Error).message, "bad");
+        setOutcome({ kind: "error", at: Date.now() });
       } finally {
         setWorking(false);
       }
@@ -156,9 +163,11 @@ function useArcState(onLocked: (text: string) => void) {
       try {
         const r = await call<Reply>("POST", `/v1/undo/${receipt}`, {});
         toast(r.reply || "Undone.", r.failed ? "bad" : "ok");
+        setOutcome({ kind: r.failed ? "error" : "success", at: Date.now() });
         void refresh();
       } catch (e) {
         toast((e as Error).message, "bad");
+        setOutcome({ kind: "error", at: Date.now() });
       }
     },
     [call, refresh, toast],
@@ -304,13 +313,24 @@ function useArcState(onLocked: (text: string) => void) {
 
   const phase: Phase = !online ? "offline" : recording ? "listening" : working ? "working" : speaking ? "speaking" : busy ? "thinking" : "ready";
   const pending = status?.pending ?? [];
+  // Results show briefly (success 1.6 s, error 3 s), then the presence settles back.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!outcome) return;
+    const left = (outcome.kind === "success" ? 1600 : 3000) - (Date.now() - outcome.at);
+    const t = setTimeout(() => tick((n) => n + 1), Math.max(0, left) + 20);
+    return () => clearTimeout(t);
+  }, [outcome]);
+  const fresh = outcome && Date.now() - outcome.at < (outcome.kind === "success" ? 1600 : 3000) ? outcome.kind : null;
+  const presence: Presence = !online ? "offline" : recording ? "listening" : working ? "executing" : speaking ? "speaking" : busy ? "thinking"
+    : fresh === "error" ? "error" : fresh === "success" ? "success" : pending.length ? "pending" : "ready";
 
   return {
-    view, setView, status, overview, memories, activity, reminders, art, artFolder, loaded, online, turns, decisions, busy, phase, level, toasts, toast, pending,
+    view, setView, status, overview, memories, activity, reminders, art, artFolder, loaded, presence, outcome, online, turns, decisions, busy, phase, level, toasts, toast, pending,
     accent, setAccent: (a: Accent) => (setAccentState(a), write("accent", a)),
     size, setSize: (n: number) => (setSizeState(n), write("size", n)),
     speak, setSpeak: (v: boolean) => (setSpeakState(v), write("speak", v)),
-    scene, setScene: (id: string) => (setSceneState(id), write("scene", id)),
+    scene, setScene: (id: string) => (setSceneState(id), write("scene2", id)),
     refresh, send, decide, undo, forget, saveName, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
   };
 }

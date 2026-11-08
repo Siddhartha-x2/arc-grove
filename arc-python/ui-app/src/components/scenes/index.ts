@@ -22,8 +22,8 @@ export const SCENES: SceneInfo[] = [
   { id: "flame", name: "Silver dragon, golden flame", short: "Flame", note: "A dragon coiled round a dark moon", swatch: "radial-gradient(circle at 55% 45%,#05040a 0 28%,#ffd36a 29% 33%,#2a1838 34%)", Component: FlameScene },
   { id: "seal", name: "Celestial seal", short: "Seal", note: "Jade discs and golden spirits", swatch: "radial-gradient(circle,#fff2c2 0 8%,#3a62d6 9% 35%,#f2c45a 36% 39%,#0a1238 40%)", Component: SealScene },
   { id: "void", name: "Void orb", short: "Void", note: "A galaxy held in a dark orb", swatch: "radial-gradient(circle at 50% 50%,#1a2558 0 30%,#dcd2ff 31% 35%,#1b1430 36%)", Component: VoidScene },
-  { id: "off", name: "Off", short: "Off", note: "A plain, still background", swatch: "#131315", Component: null },
+  { id: "off", name: "No backdrop", short: "None", note: "Just ARC's presence (default)", swatch: "#131315", Component: null },
 ];
 
-export const DEFAULT_SCENE = "ink";
+export const DEFAULT_SCENE = "off";
 export const sceneById = (id: string) => SCENES.find((s) => s.id === id) ?? SCENES.find((s) => s.id === DEFAULT_SCENE)!;
