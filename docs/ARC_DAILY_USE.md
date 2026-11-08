@@ -93,3 +93,19 @@ Run these from `arc-python\`:
   - "close Chrome": closes it as clicking X would, so it still asks to save. Undo reopens it.
 - Opening files and closing apps can be approved by voice. Moving, renaming and tidying need a click on screen.
   ARC never deletes files.
+
+**Finding files without the exact name (2026-11-08).** Ask the way you'd ask a person:
+- **Loose names:** related words ("resume" finds a CV), partial words, small typos, names written together
+  (`myResume_v2`), Roman numerals ("unit 3" finds "UNIT-III"), number words and initials ("fifth normal form" finds
+  `5NF.pdf`), and abbreviations ("2 mark answers" finds `2M ANS`).
+- **What documents say and mean:** ARC keeps a private index on this PC
+  (`%USERPROFILE%\ARCile_index.sqlite3`) of the text in your PDFs, Word, PowerPoint, OpenDocument, RTF and text
+  files, so "notes about pipelining" finds the right unit PDF or slides. It searches by meaning with the local
+  embedding model, and still works by keywords when LM Studio is off.
+- **Honest answers:** when nothing clearly matches, ARC says so and lists the closest files. When several fit, it
+  asks which one.
+- **Summaries:** ARC can summarise PDFs, Word and PowerPoint files now, not only text files. Scanned PDFs have no
+  text, so ARC offers to open them instead.
+- **The index:** it covers only the shared folders and follows the same rules as reading (no secret-looking files,
+  no tool folders, no project docs inside code repos). It refreshes every 20 minutes and forgets files that are
+  deleted or unshared.

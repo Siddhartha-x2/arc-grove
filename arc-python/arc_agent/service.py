@@ -34,6 +34,7 @@ from .instance import ExclusiveServer, InstanceLock
 from .llm import LMStudioProvider, ModelProvider
 from .memory import MemoryStore, MemoryStoreError
 from .preferences import PreferenceStore
+from .file_finder import FileIndex
 from .scene_art import SceneArt
 from .scheduler import Job, Scheduler
 from .proactive import ProactiveEngine, ProactiveStore, parse_hm
@@ -142,6 +143,10 @@ class ArcService:
         self.scene_art = SceneArt(settings.data_dir / "scenes")
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
                            proactive=self.proactive, set_prefs=self.prefs.set)
+        # A private index of what the owner's documents say, so files can be found by content and meaning.
+        embed = getattr(self.model, "embed", None)
+        self.file_index = FileIndex(settings.data_dir / "file_index.sqlite3", self.files, embed if callable(embed) else None)
+        self.agent.file_index = self.file_index
         # Daily briefing at the time set in preferences (off by default). It only reads.
         self.scheduler = Scheduler(settings.data_dir, lambda: self.prefs.get().time_zone, now)
         self.scheduler.register(Job("briefing", lambda: self.prefs.get().briefing_time, self._scheduled_briefing))
@@ -370,6 +375,8 @@ class ArcService:
     def start(self) -> None:
         service = self
         self.scene_art.ensure()
+        if self.files.folders() and getattr(self, "index_files", True):
+            self.file_index.start()  # refreshes in the background, then every 20 minutes
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ARC"
@@ -673,6 +680,7 @@ class ArcService:
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
     def stop(self) -> None:
+        self.file_index.stop()
         self.ui_sessions.end_all()
         self.stop_speaking()
         self.scheduler.stop()
