@@ -8,6 +8,7 @@ Everything is best effort, bounded in size and time, and never raises: a documen
 
 from __future__ import annotations
 
+import contextvars
 import html
 import re
 import zipfile
@@ -16,6 +17,12 @@ from pathlib import Path
 
 MAX_FILE = 40 * 1024 * 1024
 MAX_CHARS = 12000
+FULL_CHARS = 120000  # the passage index (questions about documents) reads this much of each document
+_LIMIT = contextvars.ContextVar("arc_doc_limit", default=MAX_CHARS)
+
+
+def _cap() -> int:
+    return _LIMIT.get()
 DOC_TYPES = {".pdf", ".docx", ".pptx", ".odt", ".odp", ".rtf", ".txt", ".md", ".markdown"}
 
 _TAG = re.compile(r"<[^>]+>")
@@ -26,7 +33,7 @@ def _tidy(text: str) -> str:
     text = html.unescape(text)
     text = _SPACE.sub(" ", text)
     text = re.sub(r"\n\s*\n+", "\n", text)
-    return text.strip()[:MAX_CHARS]
+    return text.strip()[:_cap()]
 
 
 def _zip_xml(path: Path, members: list[str] | None, pattern: str | None, para: str) -> str:
@@ -43,7 +50,7 @@ def _zip_xml(path: Path, members: list[str] | None, pattern: str | None, para: s
             xml = z.read(n).decode("utf-8", "replace")
             xml = re.sub(para, "\n", xml)
             out.append(_TAG.sub("", xml))
-            if sum(len(x) for x in out) > MAX_CHARS * 2:
+            if sum(len(x) for x in out) > _cap() * 2:
                 break
     return _tidy("\n".join(out))
 
@@ -333,12 +340,12 @@ def _pdf(path: Path) -> str:
                 elif hexs is not None:
                     parts.append(_decode(_hexstr(hexs), cmap, width))
                 total += len(parts[-1])
-                if total > MAX_CHARS * 2:
+                if total > _cap() * 2:
                     break
-            if total > MAX_CHARS * 2:
+            if total > _cap() * 2:
                 break
         parts.append("\n")
-        if total > MAX_CHARS * 2:
+        if total > _cap() * 2:
             break
     text = "".join(parts)
     text = "".join(ch for ch in text if ch == "\n" or ch.isprintable())
@@ -369,15 +376,23 @@ def _readable(text: str) -> str:
     return "\n".join(keep)
 
 
-def extract(path: str | Path) -> str:
-    """Best-effort plain text of a document (empty when unreadable, too big or not a document type)."""
-    p = Path(path)
+def extract(path: str | Path, limit: int = MAX_CHARS) -> str:
+    """Best-effort plain text of a document (empty when unreadable, too big or not a document type), at most
+    `limit` characters."""
+    token = _LIMIT.set(max(1000, min(limit, FULL_CHARS)))
+    try:
+        return _extract(Path(path))
+    finally:
+        _LIMIT.reset(token)
+
+
+def _extract(p: Path) -> str:
     ext = p.suffix.lower()
     try:
         if ext not in DOC_TYPES or p.stat().st_size > MAX_FILE:
             return ""
         if ext in (".txt", ".md", ".markdown"):
-            return _tidy(p.read_bytes()[: MAX_CHARS * 2].decode("utf-8", "replace"))
+            return _tidy(p.read_bytes()[: _cap() * 2].decode("utf-8", "replace"))
         if ext == ".rtf":
             return _rtf(p.read_bytes()[: 2 * 1024 * 1024].decode("latin-1", "replace"))
         if ext == ".docx":

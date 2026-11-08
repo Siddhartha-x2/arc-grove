@@ -4,6 +4,23 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Questions about documents (2026-11-08, local; VERIFIED in tests)
+
+- **New tool `files.ask`:** answers from the passages of the user's shared documents, with numbered citations and
+  clickable source cards. The model answers only from the passages and must say when the answer isn't there. An
+  optional target limits the answer to one file.
+- **Index:**
+  - `FileIndex` now stores overlapping ~900-character passages per document (`chunks`, `chunks_fts` with FTS5/BM25,
+    and `chunked`). Each passage gets a nomic meaning vector, and results are fused by rank.
+  - Passages read up to 120,000 characters per document (`extract(path, limit)`; the document text used for search
+    stays at 12,000).
+  - Existing indexes gain passages automatically. While the index is behind, refreshes come back after 60 seconds
+    instead of 20 minutes.
+- **Tests:** 263 Python tests pass, including 8 new ones: passages deep in a long file, citations, nothing-found,
+  one-file answers, the model offline, unsharing, an old index upgrading, changes being picked up, and meaning search.
+- **Not yet measured:** answer quality on the owner's real notes with Qwen, and query speed once every passage has a
+  vector. Meaning ranking compares vectors in plain Python, which is fine for thousands of passages.
+
 ## Multi-step requests (2026-11-08, local; VERIFIED)
 
 - **New:** `arc_agent/multistep.py`. Requests with several actions are split by the model into up to five typed

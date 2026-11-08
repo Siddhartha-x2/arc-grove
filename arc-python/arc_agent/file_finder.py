@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .connectors.files import FilesConnector
-from .doc_text import DOC_TYPES, extract
+from .doc_text import DOC_TYPES, FULL_CHARS, MAX_CHARS, extract
 
 # Words people use for the same kind of file.
 SYNONYMS: list[set[str]] = [
@@ -143,6 +143,11 @@ def name_score(words: list[str], name: str) -> float:
     return min(1.0, score + (0.05 if hinted else 0.0))
 
 
+# Question words that say nothing about the topic.
+_QSTOP = {"what", "which", "who", "whom", "when", "why", "how", "does", "do", "did", "say", "says", "said", "about", "according",
+          "notes", "tell", "explain", "are", "was", "were", "be", "there", "any", "much", "many", "should", "would", "could", "documents"}
+
+
 def _pack(v: list[float]) -> bytes:
     return struct.pack(f"{len(v)}f", *v)
 
@@ -173,9 +178,18 @@ class FileIndex:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.last_refresh = 0.0
+        self.behind = False  # the last refresh ran out of time: come back soon instead of in 20 minutes
         self._repo: dict[str, bool] = {}
         with self._db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, root TEXT, name TEXT, mtime REAL, size INTEGER, text TEXT, vec BLOB)")
+            # Passages for questions about what documents say: each document's text in overlapping pieces.
+            db.execute("CREATE TABLE IF NOT EXISTS chunks (path TEXT, i INTEGER, text TEXT, vec BLOB, PRIMARY KEY (path, i))")
+            db.execute("CREATE TABLE IF NOT EXISTS chunked (path TEXT PRIMARY KEY, mtime REAL, size INTEGER)")
+            try:
+                db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(text, path UNINDEXED, i UNINDEXED, tokenize='porter unicode61')")
+                self.fts = True
+            except sqlite3.OperationalError:  # an SQLite without FTS5: keyword ranking falls back to plain matching
+                self.fts = False
 
     def _db(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10)
@@ -208,6 +222,7 @@ class FileIndex:
         """Bring the index up to date: add new or changed documents, drop gone or unshared ones. Returns how many
         documents were (re)read."""
         start = time.monotonic()
+        self.behind = False
         with self._lock:
             seen: dict[str, tuple[str, float, int]] = {}
             for root in self.files.folders():
@@ -226,21 +241,82 @@ class FileIndex:
                 have = {p: (m, s) for p, m, s in db.execute("SELECT path, mtime, size FROM docs")}
                 gone = [p for p in have if p not in seen]
                 db.executemany("DELETE FROM docs WHERE path = ?", [(p,) for p in gone])
+                for p in gone:
+                    self._drop_chunks(db, p)
                 for full, (root, mtime, size) in seen.items():
                     if have.get(full) == (mtime, size):
                         continue
-                    text = extract(full)
-                    db.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,?,?,?,NULL)", (full, root, os.path.basename(full), mtime, size, text))
+                    text = extract(full, FULL_CHARS)
+                    db.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,?,?,?,NULL)", (full, root, os.path.basename(full), mtime, size, text[:MAX_CHARS]))
+                    self._put_chunks(db, full, mtime, size, text)
                     read += 1
                     if time.monotonic() - start > budget_s:
+                        self.behind = True
                         break
+                # documents indexed before passages existed (or whose passages are out of date): read them in full once
+                done = {p: (m, s) for p, m, s in db.execute("SELECT path, mtime, size FROM chunked")}
+                for full, (root, mtime, size) in seen.items():
+                    if time.monotonic() - start > budget_s:
+                        self.behind = True
+                        break
+                    if done.get(full) != (mtime, size) and have.get(full) == (mtime, size):
+                        self._put_chunks(db, full, mtime, size, extract(full, FULL_CHARS))
+                db.commit()
             self._embed_missing(start, budget_s)
             self.last_refresh = time.time()
             return read
 
+    @staticmethod
+    def chunk(text: str, size: int = 900, overlap: int = 220) -> list[str]:
+        """Overlapping passages of about `size` characters, broken at line ends where possible."""
+        lines = [ln.strip() for ln in (text or "").split("\n") if ln.strip()]
+        pieces: list[str] = []
+        for ln in lines:  # very long lines (PDF paragraphs) are cut at sentence or word ends
+            while len(ln) > size:
+                cut = max(ln.rfind(". ", 0, size), ln.rfind(" ", 0, size))
+                cut = cut + 1 if cut > size // 2 else size
+                pieces.append(ln[:cut].strip())
+                ln = ln[cut:].strip()
+            if ln:
+                pieces.append(ln)
+        out: list[str] = []
+        cur: list[str] = []
+        n = 0
+        for pc in pieces:
+            if cur and n + len(pc) + 1 > size:
+                out.append("\n".join(cur))
+                keep: list[str] = []
+                k = 0
+                for prev in reversed(cur):  # carry the end of this passage into the next one
+                    if k + len(prev) > overlap:
+                        break
+                    keep.insert(0, prev)
+                    k += len(prev) + 1
+                cur, n = keep, k
+            cur.append(pc)
+            n += len(pc) + 1
+        if cur and (not out or "\n".join(cur) not in out[-1]):
+            out.append("\n".join(cur))
+        return out[:200]
+
+    def _drop_chunks(self, db: sqlite3.Connection, path: str) -> None:
+        db.execute("DELETE FROM chunks WHERE path = ?", (path,))
+        db.execute("DELETE FROM chunked WHERE path = ?", (path,))
+        if self.fts:
+            db.execute("DELETE FROM chunks_fts WHERE path = ?", (path,))
+
+    def _put_chunks(self, db: sqlite3.Connection, path: str, mtime: float, size: int, text: str) -> None:
+        self._drop_chunks(db, path)
+        parts = self.chunk(text)
+        db.executemany("INSERT INTO chunks VALUES (?,?,?,NULL)", [(path, i, t) for i, t in enumerate(parts)])
+        if self.fts:
+            db.executemany("INSERT INTO chunks_fts (text, path, i) VALUES (?,?,?)", [(t, path, i) for i, t in enumerate(parts)])
+        db.execute("INSERT OR REPLACE INTO chunked VALUES (?,?,?)", (path, mtime, size))
+
     def _embed_missing(self, start: float, budget_s: float) -> None:
         if not self.embed:
             return
+        self._embed_chunks(start, budget_s)
         with self._db() as db:
             rows = db.execute("SELECT path, name, text FROM docs WHERE vec IS NULL LIMIT 4000").fetchall()
             for i in range(0, len(rows), 16):
@@ -252,7 +328,75 @@ class FileIndex:
                 db.executemany("UPDATE docs SET vec = ? WHERE path = ?", [(_pack(v), p) for v, (p, _, _) in zip(vecs, batch)])
                 db.commit()
                 if time.monotonic() - start > budget_s:
+                    self.behind = True
                     return
+
+    def _embed_chunks(self, start: float, budget_s: float) -> None:
+        with self._db() as db:
+            rows = db.execute("SELECT c.path, c.i, d.name, c.text FROM chunks c JOIN docs d ON d.path = c.path WHERE c.vec IS NULL LIMIT 20000").fetchall()
+            for k in range(0, len(rows), 16):
+                batch = rows[k : k + 16]
+                try:
+                    vecs = self.embed([f"search_document: {name}\n{text[:1500]}" for _, _, name, text in batch])  # type: ignore[misc]
+                except Exception:
+                    return  # the embedding model is unavailable: keyword ranking still works; try again next refresh
+                db.executemany("UPDATE chunks SET vec = ? WHERE path = ? AND i = ?", [(_pack(v), p, i) for v, (p, i, _, _) in zip(vecs, batch)])
+                db.commit()
+                if time.monotonic() - start > budget_s:
+                    self.behind = True
+                    return
+
+    def chunk_count(self) -> tuple[int, int]:
+        with self._db() as db:
+            n = db.execute("SELECT COUNT(*), SUM(vec IS NOT NULL) FROM chunks").fetchone()
+        return int(n[0] or 0), int(n[1] or 0)
+
+    def passages(self, question: str, k: int = 6, path: str | None = None) -> list[dict[str, Any]]:
+        """The passages that best answer a question: keyword ranking (BM25) and meaning, fused by rank. Only files
+        that still exist inside a currently shared folder."""
+        words = [w for w in query_words(question) if len(w) >= 2 and w not in _QSTOP]
+        expanded = list(dict.fromkeys(words + [x for w in words for x in _SYN.get(w, ())]))
+        roots = [(os.path.normcase(os.path.realpath(r)), r) for r in self.files.folders()]
+        ranked: dict[tuple[str, int], float] = {}
+        with self._db() as db:
+            kw: list[tuple[str, int]] = []
+            if expanded and self.fts:
+                q = " OR ".join(chr(34) + w.replace(chr(34), "") + chr(34) for w in expanded[:24])
+                sql = "SELECT path, i FROM chunks_fts WHERE chunks_fts MATCH ?" + (" AND path = ?" if path else "") + " ORDER BY bm25(chunks_fts) LIMIT 40"
+                try:
+                    kw = [(p, int(i)) for p, i in db.execute(sql, (q, path) if path else (q,))]
+                except sqlite3.OperationalError:
+                    kw = []
+            elif expanded:
+                rows = db.execute("SELECT path, i, text FROM chunks" + (" WHERE path = ?" if path else ""), (path,) if path else ()).fetchall()
+                scored = sorted(((sum(t.lower().count(w) for w in expanded), p, i) for p, i, t in rows), reverse=True)
+                kw = [(p, i) for n, p, i in scored[:40] if n]
+            for r, key in enumerate(kw):
+                ranked[key] = ranked.get(key, 0.0) + 1.0 / (60 + r)
+            if self.embed:
+                try:
+                    qvec = self.embed([f"search_query: {question}"])[0]
+                except Exception:
+                    qvec = None
+                if qvec is not None:
+                    rows = db.execute("SELECT path, i, vec FROM chunks WHERE vec IS NOT NULL" + (" AND path = ?" if path else ""), (path,) if path else ()).fetchall()
+                    sims = sorted(((_cos(qvec, _unpack(v)), p, int(i)) for p, i, v in rows), reverse=True)[:40]
+                    for r, (sim, p, i) in enumerate(sims):
+                        if sim >= 0.45:
+                            ranked[(p, i)] = ranked.get((p, i), 0.0) + 1.0 / (60 + r)
+            out: list[dict[str, Any]] = []
+            for (p, i), score in sorted(ranked.items(), key=lambda x: -x[1]):
+                real = os.path.normcase(os.path.realpath(p))
+                root = next((orig for r, orig in roots if real == r or real.startswith(r.rstrip("\\/") + os.sep)), None)
+                if root is None or not os.path.exists(p):
+                    continue
+                row = db.execute("SELECT text FROM chunks WHERE path = ? AND i = ?", (p, i)).fetchone()
+                if not row:
+                    continue
+                out.append({"full": p, "root": root, "name": os.path.basename(p), "i": i, "text": row[0], "score": score})
+                if len(out) >= k:
+                    break
+        return out
 
     def start(self, every_s: float = 1200.0) -> None:
         def loop() -> None:
@@ -261,7 +405,7 @@ class FileIndex:
                     self.refresh()
                 except Exception:
                     pass
-                self._stop.wait(every_s)
+                self._stop.wait(60.0 if self.behind else every_s)
 
         self._thread = threading.Thread(target=loop, name="arc-file-index", daemon=True)
         self._thread.start()

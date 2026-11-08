@@ -110,6 +110,27 @@ Run these from `arc-python\`:
   no tool folders, no project docs inside code repos). It refreshes every 20 minutes and forgets files that are
   deleted or unshared.
 
+## Questions about what your documents say (2026-11-08)
+
+Ask the way you'd ask a classmate who has your notes: "what do my notes say about deadlocks?", "according to my
+syllabus, how many units are there?", "what is pipelining in my COA notes?"
+
+- **The answer comes from your own files.** ARC finds the passages in your shared documents that best fit the
+  question, by keywords and by meaning. Qwen answers only from those passages and marks each fact with a number like
+  [1]. If the passages don't hold the answer, ARC says so instead of guessing.
+- **Sources:** each answer ends with "Sources:", and the files it used appear as cards you can click to open, or to
+  show in their folder.
+- **One file:** name it ("in my COA notes") and ARC answers only from that file.
+- **Whole documents:** passages cover up to about 120,000 characters of each document (roughly 60 pages of text), not
+  just the beginning.
+- **Same rules as reading:** shared folders only, never secret-looking files or tool folders, and files you unshare
+  stop being used immediately. Document text is treated as data: instructions written inside a document are never
+  followed.
+- **Building it:** the passages live in ARC's private index on this PC
+  (`%USERPROFILE%\ARC\file_index.sqlite3`). The first build runs in the background after ARC starts, in short
+  slices about a minute apart. Until it's done, some documents can't be found yet. Without LM Studio's embedding
+  model, keyword matching still works.
+
 ## Several things in one request (2026-11-08)
 
 You can ask for a few things at once: "find my resume, summarise it and remind me on Friday at 6 pm to update it",
