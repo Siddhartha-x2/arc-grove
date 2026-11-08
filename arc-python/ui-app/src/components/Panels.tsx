@@ -91,7 +91,7 @@ export function ContextPanel() {
             <CalendarClock className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.8} />
             <div className="min-w-0 flex-1">
               <p className="ctx-label">{block && block.start <= (o?.minute ?? 0) ? "On your Clock now" : "Next on your Clock"}</p>
-              <p className="ctx-value truncate">{connected ? (block ? `${block.title} · ${clockText(block.start)}–${clockText(block.end)}` : "Nothing else today") : "Grove isn't connected"}</p>
+              <p className="ctx-value truncate">{connected ? (block ? `${block.title} · ${clockText(block.start)}–${clockText(block.end)}` : "Nothing else today") : !status ? "Checking Grove…" : status.connectors.grove?.state === "unavailable" ? "Grove isn't running right now" : "Grove isn't connected"}</p>
             </div>
           </div>
           {connected && (

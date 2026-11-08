@@ -128,15 +128,47 @@ class GroveConnector:
         self._token = token
         self.timeout = timeout
         self._open = opener
+        self._down_until = 0.0
 
     # Reads are retried once after a network error or a 502/503/504, since a read can't change anything.
     # Writes are never retried: a write that timed out may already have been applied in Grove.
     READ_RETRY_DELAY = 0.4
+    # When Grove isn't running (connection refused or unreachable), reads fail fast for a while instead of waiting
+    # for the network again: on Windows each refused connection to "localhost" costs about 4 seconds.
+    DOWN_FOR = 30.0
+
+    def _local_listening(self) -> bool:
+        """For a Grove on this PC, a quarter-second check that something is listening (a local server accepts at once),
+        instead of Windows' ~2 seconds per refused attempt. Remote Groves are not probed."""
+        u = urlparse(self.origin)
+        host = (u.hostname or "").lower()
+        if host not in ("localhost", "127.0.0.1", "::1") or self._open is not urllib.request.urlopen:
+            return True
+        port = u.port or (443 if u.scheme == "https" else 80)
+        for addr in (("127.0.0.1", "::1") if host == "localhost" else (host,)):
+            try:
+                with socket.create_connection((addr, port), timeout=0.25):
+                    return True
+            except OSError:
+                continue
+        return False
 
     def _call(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        if body is None and time.monotonic() < self._down_until:
+            err = ConnectorError("unavailable", "Grove is unavailable right now.")
+            err.transient = True  # type: ignore[attr-defined]
+            raise err
+        if body is None and not self._local_listening():
+            self._down_until = time.monotonic() + self.DOWN_FOR
+            err = ConnectorError("unavailable", "Grove is unavailable right now.")
+            err.transient = True  # type: ignore[attr-defined]
+            raise err
         try:
             return self._call_once(path, body)
         except ConnectorError as e:
+            if getattr(e, "unreachable", False):
+                self._down_until = time.monotonic() + self.DOWN_FOR
+                raise  # nothing is listening: retrying now would only wait again
             if body is not None or not getattr(e, "transient", False):
                 raise
         time.sleep(self.READ_RETRY_DELAY)
@@ -151,7 +183,9 @@ class GroveConnector:
         )
         try:
             with self._open(req, timeout=self.timeout) as res:
-                return json.loads(res.read(1_000_000) or b"{}")
+                data = json.loads(res.read(1_000_000) or b"{}")
+            self._down_until = 0.0  # Grove answered: no more failing fast
+            return data
         except urllib.error.HTTPError as e:
             try:
                 msg = json.loads(e.read() or b"{}").get("error")
@@ -166,14 +200,20 @@ class GroveConnector:
             err = ConnectorError(code, text)
             err.transient = e.code in (502, 503, 504)  # type: ignore[attr-defined]
             raise err from None
-        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError):
+        except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
             err = ConnectorError("unavailable", "Grove is unavailable right now.")
             err.transient = True  # type: ignore[attr-defined]
+            reason = getattr(e, "reason", e)
+            # refused or no route: Grove isn't running (a timeout may be a slow network, so that one is retried)
+            err.unreachable = isinstance(reason, (ConnectionRefusedError, ConnectionResetError)) or (  # type: ignore[attr-defined]
+                isinstance(reason, OSError) and not isinstance(reason, (socket.timeout, TimeoutError)) and getattr(reason, "errno", None) in (10061, 10065, 10051, 111, 113, 101))
             raise err from None
         except ValueError:
             raise ConnectorError("invalid", "Grove returned an unreadable response.") from None
 
     def status(self) -> dict[str, Any]:
+        """Grove's live state (no cache, so a revoked key or a stopped Grove shows at once). When Grove isn't running
+        this is fast too: reads fail fast for DOWN_FOR seconds after a refused connection."""
         try:
             return {"state": "connected", "tasks": len(self.list_tasks().tasks)}
         except ConnectorError as e:

@@ -80,22 +80,18 @@ function useArcState(onLocked: (text: string) => void) {
   );
 
   const refresh = useCallback(async () => {
-    try {
-      const [s, o, m, a] = await Promise.all([
-        call<Status>("GET", "/v1/status"),
-        call<Overview>("GET", "/v1/overview"),
-        call<{ records: Memory[] }>("GET", "/v1/memory"),
-        call<{ activity: Activity[] }>("GET", "/v1/activity"),
-      ]);
-      setStatus(s);
-      setOverview(o);
-      setMemories(m.records);
-      setActivity(a.activity);
-      setLoaded(true);
-      call<{ reminders: Reminder[] }>("GET", "/v1/proactive").then((r) => setReminders(r.reminders || []), () => {});
-    } catch {
-      /* shown as offline */
-    }
+    // Each part fills in as soon as it arrives: a slow source (Grove, the model) never holds up the rest.
+    const quiet = () => {}; /* a failure is shown as offline or as a missing source */
+    const local = Promise.all([
+      call<{ records: Memory[] }>("GET", "/v1/memory").then((m) => setMemories(m.records), quiet),
+      call<{ activity: Activity[] }>("GET", "/v1/activity").then((a) => setActivity(a.activity), quiet),
+      call<{ reminders: Reminder[] }>("GET", "/v1/proactive").then((r) => setReminders(r.reminders || []), quiet),
+    ]);
+    const status = call<Status>("GET", "/v1/status").then(setStatus, quiet);
+    const overview = call<Overview>("GET", "/v1/overview").then(setOverview, quiet);
+    await local;
+    setLoaded(true);
+    await Promise.all([status, overview]);
   }, [call]);
 
   const say = useCallback(
