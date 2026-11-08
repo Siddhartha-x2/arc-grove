@@ -542,8 +542,12 @@ class ArcService:
                         out = service.agent.handle(text, body.get("session_id"))
                         if out.get("proposal"):
                             out["proposal"]["voice_ok"] = out["proposal"]["tool"] in VOICE_CONFIRMABLE
-                        service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client)
+                        files = (out.get("data") or {}).get("files") if isinstance(out.get("data"), dict) else None
+                        service.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source=source, client=client,
+                                               **({"files": files} if files else {}))
                         return self._send(200, out)
+                    if method == "POST" and path == "/v1/files/open":  # a file the user clicked, by the reference ARC gave it
+                        return self._send(200, service.agent.open_ref(str(body.get("ref", "")), bool(body.get("reveal"))))
                     if method == "GET" and path == "/v1/scenes":
                         return self._send(200, {"scenes": service.scene_art.list(), "folder": str(service.scene_art.folder)})
                     if method == "GET" and path.startswith("/v1/scenes/file/"):

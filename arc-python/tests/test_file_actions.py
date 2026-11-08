@@ -175,6 +175,41 @@ class AgentFileAndAppTests(unittest.TestCase):
         finally:
             file_ops.FileOps.__init__.__defaults__ = (orig,)  # type: ignore[attr-defined]
 
+    def test_found_files_open_by_reference_only(self) -> None:
+        touch(self.docs / "DBMS notes.pdf")
+        touch(self.dl / "setup.exe")
+        opened, revealed = [], []
+        from arc_agent.connectors import file_ops
+
+        file_ops.FileOps.__init__.__defaults__ = (opened.append,)  # type: ignore[attr-defined]
+        self.agent._reveal = revealed.append  # type: ignore[method-assign]
+        try:
+            out = self.agent._files_find("dbms notes")
+            card = out["data"]["files"][0]
+            self.assertEqual((card["name"], card["openable"], card["kind"]), ("DBMS notes.pdf", True, "pdf"))
+            self.assertNotIn(str(self.docs), str(out), "cards and replies carry no real paths")
+            self.assertEqual(card["folder"], "Documents")
+            self.assertFalse(self.agent.open_ref(card["ref"]).get("failed"))
+            self.assertEqual([os.path.basename(x) for x in opened], ["DBMS notes.pdf"])
+            self.agent.open_ref(card["ref"], reveal=True)
+            self.assertEqual([os.path.basename(x) for x in revealed], ["DBMS notes.pdf"])
+            self.assertTrue(self.agent.open_ref("not-a-ref")["failed"], "only files ARC showed can be opened")
+            exe = self.agent._files_find("setup")["data"]["files"][0]
+            self.assertFalse(exe["openable"])
+            self.assertTrue(self.agent.open_ref(exe["ref"])["failed"], "programs are never run")
+            self.assertFalse(self.agent.open_ref(exe["ref"], reveal=True).get("failed"), "but they can be shown in their folder")
+            self.svc.files._save([str(self.dl)])
+            self.assertTrue(self.agent.open_ref(card["ref"])["failed"], "unshared since: refused")
+        finally:
+            file_ops.FileOps.__init__.__defaults__ = (file_ops._open_default,)  # type: ignore[attr-defined]
+
+    def test_ambiguous_answers_carry_clickable_candidates(self) -> None:
+        touch(self.docs / "COA UNIT-III.pdf")
+        touch(self.docs / "COA_Unit_III_answers.docx")
+        out = self.agent._files_summarize("coa unit 3")
+        self.assertIn("Which one", out["reply"])
+        self.assertEqual({c["name"] for c in out["data"]["files"]}, {"COA UNIT-III.pdf", "COA_Unit_III_answers.docx"})
+
     def test_close_app_and_undo_reopens(self) -> None:
         done = self.confirm(self.agent._close_app("notepad"))
         self.assertEqual(len(self.closed), 1)

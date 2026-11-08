@@ -89,6 +89,17 @@ _OFFLINE = (
 )
 
 
+class Question(str):
+    """A question back to the user that carries the candidate files, so the window can show them to click."""
+
+    cards: list[dict[str, Any]]
+
+    def __new__(cls, text: str, cards: list[dict[str, Any]]) -> "Question":
+        q = super().__new__(cls, text)
+        q.cards = cards
+        return q
+
+
 def honest(reply: str) -> tuple[str, bool]:
     """Drop sentences that claim an action happened; say plainly that nothing changed."""
     if not _CLAIM.search(reply):
@@ -151,6 +162,9 @@ class Agent:
         self._receipt_lock = threading.Lock()
         self.local_undo: dict[str, Callable[[], str]] = {}  # receipt id -> undo for changes on this PC
         self.file_index: FileIndex | None = None  # set by the service: the private index of document text
+        # Files shown to the user, by short reference: the window opens them by reference, never by path.
+        self.file_refs: dict[str, str] = {}
+        self._refs_lock = threading.Lock()
         self._local = threading.local()
         # "What changed since our last session": the last time this ARC profile handled a request.
         self._activity = approvals.audit_file.parent / "activity.json"
@@ -599,17 +613,75 @@ class Agent:
         return FileFinder(f, self.file_index, embed if callable(embed) else None)
 
     def _pick(self, ops: FileOps, target: str, dirs: bool = True) -> dict[str, Any] | str:
-        """The one file or folder the words mean, by name, content or meaning; or an honest question."""
+        """The one file or folder the words mean, by name, content or meaning; or an honest question (which carries
+        the candidates, so the window can show them to click)."""
         hits = self._finder(ops.files).search(target, 5, dirs=dirs)
         if not hits:
             return f"I couldn't find anything in your shared folders like \u201c{target}\u201d."
         top = hits[0]
         if top["score"] < 0.72:
-            return f"Nothing clearly matches \u201c{target}\u201d. Closest: " + "; ".join(self._label(h) for h in hits[:3]) + ". Is it one of these?"
+            return Question(f"Nothing clearly matches \u201c{target}\u201d. The closest are " + ", ".join(h["name"] for h in hits[:3]) + ". Is it one of these?", self._cards(ops, hits[:3]))
         close = [h for h in hits[1:] if top["score"] - h["score"] < 0.04 and h["score"] >= 0.72]
         if close:
-            return "Several match: " + "; ".join(self._label(h) for h in [top, *close][:4]) + ". Which one?"
+            both = [top, *close][:4]
+            return Question("Several match: " + ", ".join(h["name"] for h in both) + ". Which one?", self._cards(ops, both))
         return top
+
+    def _ask(self, q: str) -> dict[str, Any]:
+        cards = getattr(q, "cards", None)
+        return {"reply": str(q), **({"data": {"files": cards}} if cards else {})}
+
+    def _cards(self, ops: FileOps, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Clickable file cards: name, where it is and why it matched, with a short reference instead of a path."""
+        out = []
+        with self._refs_lock:
+            for h in hits:
+                ref = uuid.uuid4().hex[:16]
+                self.file_refs[ref] = h["full"]
+                folder = os.path.dirname(self._where(h))
+                try:
+                    openable = ops.can_open(h["full"]) is None
+                except ConnectorError:
+                    continue
+                out.append({"ref": ref, "name": h["name"], "folder": folder, "dir": h["dir"], "modified": h["modified"],
+                            "why": h.get("why", "name"), "snippet": h.get("snippet", ""), "openable": openable,
+                            "kind": "folder" if h["dir"] else os.path.splitext(h["name"])[1].lower().lstrip(".")})
+            while len(self.file_refs) > 400:  # keep recent ones only
+                self.file_refs.pop(next(iter(self.file_refs)))
+        return out
+
+    def open_ref(self, ref: str, reveal: bool = False) -> dict[str, Any]:
+        """Open a file the user clicked (or show it in File Explorer). Only files ARC showed, still inside a shared
+        folder, never secret-looking, and programs are only ever shown, never run."""
+        with self._refs_lock:
+            path = self.file_refs.get(str(ref or ""))
+        f = self._files()
+        if not path or not f:
+            return {"reply": "That file link has expired. Ask me to find it again.", "failed": True}
+        ops = FileOps(f)
+        try:
+            real = ops._check(path)
+            if reveal:
+                self._reveal(real)
+                self.approvals.audit("file_revealed")
+                return {"reply": f"Showing {os.path.basename(real)} in File Explorer."}
+            reason = ops.can_open(real)
+            if reason:
+                return {"reply": reason, "failed": True}
+            ops.open(real)
+            self.approvals.audit("file_opened")
+            return {"reply": f"Opened {os.path.basename(real)}."}
+        except (ConnectorError, OSError) as e:
+            return {"reply": str(e) or "That file couldn't be opened.", "failed": True}
+
+    def _reveal(self, real: str) -> None:
+        import subprocess
+
+        explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
+        if os.path.isdir(real):
+            subprocess.Popen([explorer, real], close_fds=True)
+        else:
+            subprocess.Popen([explorer, f"/select,{real}"], close_fds=True)
 
     def _label(self, h: dict[str, Any]) -> str:
         why = {"meaning": "it's about that", "content": "it mentions that"}.get(h.get("why", ""), "")
@@ -626,7 +698,7 @@ class Agent:
             return {"reply": self._NO_FOLDERS}
         hit = self._pick(ops, target)
         if isinstance(hit, str):
-            return {"reply": hit}
+            return self._ask(hit)
         try:
             reason = ops.can_open(hit["full"])
         except ConnectorError as e:
@@ -663,7 +735,7 @@ class Agent:
             return {"reply": self._NO_FOLDERS}
         hit = self._pick(ops, target)
         if isinstance(hit, str):
-            return {"reply": hit}
+            return self._ask(hit)
         dest = ops.resolve_folder(destination)
         if isinstance(dest, str):
             return {"reply": dest}
@@ -683,7 +755,7 @@ class Agent:
             return {"reply": self._NO_FOLDERS}
         hit = self._pick(ops, target)
         if isinstance(hit, str):
-            return {"reply": hit}
+            return self._ask(hit)
         try:
             plan = ops.plan_move(hit["full"], os.path.dirname(hit["full"]), title)
         except ConnectorError as e:
@@ -734,10 +806,12 @@ class Agent:
         if not hits:
             return {"reply": f"I couldn't find anything in your shared folders like \u201c{target}\u201d."}
         strong = [h for h in hits if h["score"] >= 0.72] or hits[:3]
-        lead = "Found" if strong[0]["score"] >= 0.72 else "Nothing exact, but the closest are"
+        exact = strong[0]["score"] >= 0.72
+        n = len(strong[:6])
+        lead = (f"Found {n} file{'s' if n != 1 else ''}" if exact else "Nothing exact, but these are closest") + ": "
         return {
-            "reply": f"{lead}: " + "; ".join(f"{self._label(h)} ({h['modified']})" for h in strong[:6]) + ".",
-            "data": {"files": [{k: h[k] for k in ("name", "relative", "size", "modified", "why")} for h in strong[:6]]},
+            "reply": lead + ", ".join(h["name"] for h in strong[:6]) + ".",
+            "data": {"files": self._cards(FileOps(f), strong[:6])},
         }
 
     def _files_summarize(self, target: str) -> dict[str, Any]:
@@ -747,7 +821,7 @@ class Agent:
         ops = FileOps(f)
         hit = self._pick(ops, target, dirs=False)
         if isinstance(hit, str):
-            return {"reply": hit}
+            return self._ask(hit)
         hits = [hit]
         ext = os.path.splitext(hit["full"])[1].lower()
         try:

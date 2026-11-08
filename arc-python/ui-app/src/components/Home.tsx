@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, Check, Loader2, Mic, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, File, FileImage, FileSpreadsheet, FileText, FileVideo, Folder, FolderOpen, Loader2, Mic, Presentation, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Proposal, Status } from "../api";
+import type { FileCard, Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
 import { Core, PRESENCE_TEXT } from "./Core";
 import { cx, Logo } from "./Shell";
@@ -116,6 +116,42 @@ function ArcMessage({ children, time }: { children: React.ReactNode; time?: numb
   );
 }
 
+const ICONS: Record<string, typeof File> = {
+  folder: Folder, pdf: FileText, doc: FileText, docx: FileText, txt: FileText, md: FileText, rtf: FileText, odt: FileText,
+  ppt: Presentation, pptx: Presentation, odp: Presentation, xls: FileSpreadsheet, xlsx: FileSpreadsheet, csv: FileSpreadsheet,
+  png: FileImage, jpg: FileImage, jpeg: FileImage, webp: FileImage, gif: FileImage, heic: FileImage,
+  mp4: FileVideo, mkv: FileVideo, mov: FileVideo, webm: FileVideo,
+};
+
+/** Files ARC found, as cards: click to open, or show the file in its folder. */
+function FileList({ files }: { files: FileCard[] }) {
+  const { openFile } = useArc();
+  return (
+    <ul className="file-list">
+      {files.map((f) => {
+        const Icon = ICONS[f.kind] || File;
+        return (
+          <li key={f.ref} className="file-row">
+            <button type="button" className="file-main focus-ring" disabled={!f.openable} onClick={() => void openFile(f.ref)} title={f.openable ? `Open ${f.name}` : "Programs and scripts are never opened; show it in its folder instead"}>
+              <span className={cx("file-icon", `k-${f.kind}`)}><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-[0.88rem] font-semibold text-bone-50">{f.name}</span>
+                <span className="block truncate text-[0.72rem] text-bone-400">
+                  {f.folder || "Shared folder"} <span className="text-bone-600">·</span> {f.modified}
+                  {f.snippet && (f.why === "meaning" || f.why === "content") && <span className="text-bone-500"> · “{f.snippet}”</span>}
+                </span>
+              </span>
+            </button>
+            <button type="button" className="icon-btn focus-ring h-8 w-8" aria-label={`Show ${f.name} in File Explorer`} title="Show in folder" onClick={() => void openFile(f.ref, true)}>
+              <FolderOpen className="h-4 w-4" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function TurnView({ t }: { t: Turn }) {
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="space-y-4">
@@ -136,6 +172,7 @@ function TurnView({ t }: { t: Turn }) {
           ) : (
             <p className="whitespace-pre-line text-[0.94rem] leading-[1.72] text-bone-100">{t.reply}</p>
           )}
+          {t.files && t.files.length > 0 && !t.pending && <FileList files={t.files} />}
           {t.proposal && !t.pending && <ProposalCard p={t.proposal} />}
         </ArcMessage>
       )}

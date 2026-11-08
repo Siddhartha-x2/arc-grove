@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type Memory, type Overview, type Proposal, type Reminder, type Reply, type Status } from "./api";
+import { api, CLIENT, LockedError, OfflineError, type Activity, type ArcEvent, type FileCard, type Memory, type Overview, type Proposal, type Reminder, type Reply, type Status } from "./api";
 import { startRecording, type Recording } from "./voice";
 
 export type View = "home" | "memory" | "connections" | "activity";
 export type Phase = "ready" | "listening" | "thinking" | "working" | "speaking" | "offline";
-export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; at: number; pending?: boolean };
+export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; files?: FileCard[]; at: number; pending?: boolean };
 export type Decision = { decision: "confirm" | "reject"; reply: string; receipt?: string; failed?: boolean };
 export type Toast = { id: number; text: string; tone?: "bad" | "ok"; receipt?: string };
 export type Accent = "dawn" | "amber" | "ember";
@@ -121,7 +121,7 @@ function useArcState(onLocked: (text: string) => void) {
       try {
         const r = await call<Reply>("POST", "/v1/message", { text, session_id: session.current, client: CLIENT, source });
         session.current = r.session_id || session.current;
-        setTurns((t) => t.map((x) => (x.key === key ? { ...x, reply: r.reply || r.error || "…", proposal: r.proposal, pending: false } : x)));
+        setTurns((t) => t.map((x) => (x.key === key ? { ...x, reply: r.reply || r.error || "…", proposal: r.proposal, files: r.data?.files, pending: false } : x)));
         void refresh();
         if (speak && r.reply) void say(r.proposal ? r.proposal.summary : r.reply);
       } catch (e) {
@@ -195,6 +195,18 @@ function useArcState(onLocked: (text: string) => void) {
     [call, refresh, toast],
   );
 
+  const openFile = useCallback(
+    async (ref: string, reveal = false) => {
+      try {
+        const r = await call<Reply>("POST", "/v1/files/open", { ref, reveal });
+        if (r.failed) toast(r.reply || "That file couldn't be opened.", "bad");
+      } catch (e) {
+        toast((e as Error).message, "bad");
+      }
+    },
+    [call, toast],
+  );
+
   const stopSpeaking = useCallback(() => void call("POST", "/v1/voice/stop", {}).catch(() => {}), [call]);
 
   const stopTalk = useCallback(
@@ -262,8 +274,8 @@ function useArcState(onLocked: (text: string) => void) {
       else if (ev.type === "arc")
         setTurns((t) => {
           const i = t.map((x) => x.pending).lastIndexOf(true);
-          if (i >= 0) return t.map((x, j) => (j === i ? { ...x, reply: ev.reply, proposal: ev.proposal, pending: false } : x));
-          return [...t.slice(-19), { key: `e${ev.id}`, reply: ev.reply, proposal: ev.proposal, at: Date.now() }];
+          if (i >= 0) return t.map((x, j) => (j === i ? { ...x, reply: ev.reply, proposal: ev.proposal, files: ev.files, pending: false } : x));
+          return [...t.slice(-19), { key: `e${ev.id}`, reply: ev.reply, proposal: ev.proposal, files: ev.files, at: Date.now() }];
         });
       else if (ev.type === "decision") {
         setDecisions((d) => (d[ev.proposal_id] ? d : { ...d, [ev.proposal_id]: { decision: ev.decision, reply: ev.reply, receipt: ev.receipt_id, failed: ev.failed } }));
@@ -277,7 +289,8 @@ function useArcState(onLocked: (text: string) => void) {
     (async () => {
       try {
         const first = await call<{ events: ArcEvent[]; last: number }>("GET", "/v1/events?after=0");
-        first.events.forEach((e) => handle(e, true));
+        // A new window starts a fresh conversation: only what happens from now on appears here.
+        first.events.filter((e) => e.type === "decision").forEach((e) => handle(e, true));
         last = first.last;
       } catch {
         return;
@@ -326,7 +339,7 @@ function useArcState(onLocked: (text: string) => void) {
     accent, setAccent: (a: Accent) => (setAccentState(a), write("accent", a)),
     size, setSize: (n: number) => (setSizeState(n), write("size", n)),
     speak, setSpeak: (v: boolean) => (setSpeakState(v), write("speak", v)),
-    refresh, send, decide, undo, forget, saveName, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
+    refresh, send, decide, undo, forget, saveName, openFile, stopSpeaking, pressTalk, releaseTalk, stopTalk, latched, recording, reset,
   };
 }
 

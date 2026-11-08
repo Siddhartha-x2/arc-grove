@@ -126,7 +126,10 @@ class ConnectorServiceTests(unittest.TestCase):
             self.assertIn("specific folder", self.api("POST", "/v1/folders", {"path": bad})["error"])
         self.api("POST", "/v1/folders", {"path": str(self.shared)})
         r = self.say("find plan file")
-        self.assertRegex(r["reply"], r"notes[\\/]project-plan\.md")
+        self.assertIn("project-plan.md", r["reply"])
+        cards = {c["name"]: c for c in r["data"]["files"]}
+        self.assertRegex(cards["project-plan.md"]["folder"], r"^shared[\\/]notes$", "cards say where a file is, without a real path")
+        self.assertNotIn(str(self.shared), json.dumps(r), "no real paths reach the window")
         self.assertIn("huge-plan.txt", r["reply"])
         self.assertIn("plan-diagram.png", r["reply"], "any file type can be found by name (only reading is text-only)")
         for hidden in ("plan-secret", "node_modules", "outside-plan", ".env", "project-token"):
