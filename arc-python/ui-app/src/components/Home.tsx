@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Proposal, Status } from "../api";
 import { useArc, type Turn } from "../store";
 import { Core, PRESENCE_TEXT } from "./Core";
-import { Scene, ScenePicker } from "./Scene";
 import { cx, Logo } from "./Shell";
 
 export const clockText = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
@@ -171,7 +170,7 @@ function StageDate() {
 
 /** The assistant stage: the presence core, the conversation and the composer. */
 export function Stage() {
-  const { overview, status, turns, send, busy, reset, presence, level, scene } = useArc();
+  const { overview, status, turns, send, busy, reset, presence, level } = useArc();
   const { hour } = useNow(overview?.time_zone);
   const asks = useMemo(() => firstAsks(status, hour), [status, hour]);
   const log = useRef<HTMLDivElement>(null);
@@ -183,11 +182,6 @@ export function Stage() {
   }, [turns, following]);
   return (
     <section className="stage" aria-label="Assistant">
-      {scene !== "off" && (
-        <div className={cx("pointer-events-none absolute inset-0 transition-opacity duration-700", empty ? "opacity-60" : "opacity-20")}>
-          <Scene />
-        </div>
-      )}
       <header className="stage-head">
         {empty && <StageDate />}
         <AnimatePresence>
@@ -199,7 +193,6 @@ export function Stage() {
           )}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
-          <ScenePicker />
           {!empty && (
             <button type="button" className="btn btn-ghost btn-sm focus-ring" disabled={busy} onClick={reset}>
               New conversation

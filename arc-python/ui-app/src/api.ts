@@ -101,15 +101,6 @@ export async function api<T = Reply>(method: string, path: string, body?: unknow
   return data as T;
 }
 
-export type ArtScene = { id: string; name: string; kind: "image" | "video"; size: number; effects: string[]; focus: [number, number]; tone: string | null };
-
-/** A scene file from ARC's scenes folder, as a local object URL (the caller revokes it). */
-export async function artUrl(id: string): Promise<string> {
-  const r = await fetch(`/v1/scenes/file/${encodeURIComponent(id)}`, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
-  if (!r.ok) throw new Error("That scene couldn't be read.");
-  return URL.createObjectURL(await r.blob());
-}
-
 export const CLIENT = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random())).slice(0, 36);
 
 export const fmtMinutes = (m: number) =>

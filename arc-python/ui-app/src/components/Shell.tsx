@@ -2,7 +2,6 @@ import { Activity as ActivityIcon, BrainCircuit, Link2, MessageCircle, Settings2
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useArc, type Accent, type View } from "../store";
-import { SceneOptions } from "./Scene";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -143,8 +142,6 @@ function Profile() {
                 </button>
               ))}
             </div>
-            <p className="label mt-4">Scene</p>
-            <SceneOptions />
             <label className="mt-4 flex cursor-pointer items-center justify-between text-[0.82rem] text-bone-100">
               Speak replies aloud
               <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
