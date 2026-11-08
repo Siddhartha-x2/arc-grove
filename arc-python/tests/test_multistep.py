@@ -196,6 +196,14 @@ class MultiStepTests(unittest.TestCase):
         sent = json.loads(self.model.calls[-1][-1]["content"])
         self.assertIn("open notepad and then remember", sent["recentConversation"][-1]["user"], "each part sees the whole request")
 
+    def test_fallback_splits_only_at_safe_places(self) -> None:
+        from arc_agent.multistep import clauses
+
+        self.assertEqual(clauses("find my resume and remind me in 30 minutes to update it"), ["find my resume", "remind me in 30 minutes to update it"])
+        self.assertEqual(clauses("open notepad and then start a focus session"), ["open notepad", "start a focus session"])
+        for whole in ("add a task to read and summarise chapter 3", "remind me to buy milk and eggs", "add a task to revise and practise DSA", "open notepad"):
+            self.assertEqual(clauses(whole), [], whole)
+
     def test_single_requests_skip_the_planner(self) -> None:
         self.assertFalse(looks_compound("open notepad"))
         self.assertFalse(looks_compound("remind me to buy milk and eggs"))

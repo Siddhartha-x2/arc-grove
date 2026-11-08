@@ -69,13 +69,16 @@ class Plan:
         return [s.public() for s in self.steps]
 
 
-# Explicit sequence words: safe places to split a request when the planner misses a step ("and" alone is not,
-# since task titles contain it).
-_SEQUENCE = re.compile(r"\s*,?\s*\b(?:and\s+)?then\b\s*,?\s*|\s*,?\s*\bafter\s+that\b\s*,?\s*|\s*;\s*", re.I)
+# Safe places to split a request when the planner misses a step: explicit sequence words, and "and" followed by a
+# command that starts a new action. Verbs that often sit inside task titles ("read and summarise chapter 3",
+# "revise and practise") are deliberately not in this list.
+_COMMANDS = r"remind|open|launch|close|quit|start|stop|tidy|move|rename|find|locate|show|schedule|block|remember|forget|play|pause|mark|cancel|brief"
+_SEQUENCE = re.compile(r"\s*,?\s*\b(?:and\s+)?then\b\s*,?\s*|\s*,?\s*\bafter\s+that\b\s*,?\s*|\s*;\s*"
+                       rf"|\s*,?\s*\band\s+(?=(?:also\s+)?(?:{_COMMANDS})\b)", re.I)
 
 
 def clauses(text: str) -> list[str]:
-    """The request split at explicit sequence words ("then", "after that", ";"), or [] when there are none."""
+    """The request split at sequence words ("then", "after that", ";", "and remind/open/…"), or [] when there are none."""
     parts = [p.strip(" ,.") for p in _SEQUENCE.split(text) if p and p.strip(" ,.")]
     return parts if 2 <= len(parts) <= MAX_STEPS and all(len(p.split()) >= 2 for p in parts) else []
 

@@ -127,6 +127,24 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## Email, read-only (2026-11-08, off until you connect it)
+
+1. Create an **app password** for your mail account. For Gmail: Google Account → Security → 2-Step Verification
+   → App passwords. Your normal password won't work, and ARC doesn't want it.
+2. Run this and paste the app password when asked. It's checked by signing in, then stored DPAPI-protected:
+```bash
+python -m arc_agent.cli email-connect you@gmail.com
+```
+- Ask "any unread emails?" or "summarise the email from Professor Rao". The briefing also says how many emails are
+  unread and who sent the latest ones (the last 3 days).
+- **Read-only:** ARC opens your inbox in read-only mode and peeks at messages, so **nothing gets marked as read**. It
+  can't send, move, delete or flag anything. A guard in the code refuses every other mail command.
+- **Email is untrusted:** summaries come from your local model, which is told never to follow instructions in an
+  email and to point out messages that ask for passwords, payments or urgent action.
+- **On your phone,** email stays on your PC unless you allow private answers (`telegram-share-private on`).
+- `email` shows the account, and `email-off` removes it and the password. For other providers, add the IMAP server:
+  `email-connect you@college.edu imap.college.edu`.
+
 ## Plug-in tools (MCP) (2026-11-08, off until you add one)
 
 ```bash

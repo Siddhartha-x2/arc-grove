@@ -4,6 +4,26 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Read-only email (2026-11-08, local; VERIFIED in tests, not yet with a real account)
+
+- **`connectors/email_imap.py`:** IMAP over TLS with certificate checks, signed in with an app password.
+  - Known provider servers are built in. Any other host must resolve to a public address.
+  - The password is saved only after a successful read-only sign-in, and is stored DPAPI-protected.
+- **Read-only, enforced twice:**
+  - The inbox is opened with `select(readonly=True)` (EXAMINE) and only `BODY.PEEK` fetches are used.
+  - `ReadOnlyImap` refuses anything else: STORE, COPY, MOVE, EXPUNGE, a writable select, and fetches without PEEK.
+- **Tools and the briefing:**
+  - `email.unread` covers senders and subjects from the last 3 days. `email.read` summarises one email with the
+    local model; the text is passed as untrusted data, scripts are stripped, and the model is warned about phishing.
+  - The briefing gets an email line.
+  - **Privacy:** Telegram replaces the briefing's email line exactly and treats both tools as private.
+- **Fixed during tests:** an email with an empty plain-text part next to its HTML read as empty.
+- **Planning fallback widened:** "and" followed by a clear command (remind, open, start, move...) is now also a safe
+  split point; verbs that appear inside titles are excluded.
+- **Results:** quality checks on Qwen 3.5 9B, now 36 cases: 36 of 36, median about 3.9 seconds. 307 Python tests
+  pass.
+- **Needs the owner:** an app password, to try it on the real inbox.
+
 ## Weather and news, MCP tools, quality checks, other model servers, Telegram (2026-11-08, local)
 
 All are off until the owner sets them up. Every one is covered by tests (300 Python tests pass, 20 skipped need a

@@ -79,6 +79,7 @@ def compose_briefing(
     prefs: Preferences,
     query: str = "",
     feeds: Any = None,
+    mail: Any = None,
 ) -> Briefing:
     tasks_read = _read(grove, lambda g: g.list_tasks())
     tz = tasks_read.value.time_zone if tasks_read.state == "ok" and valid_zone(tasks_read.value.time_zone or "") else prefs.time_zone
@@ -197,6 +198,15 @@ def compose_briefing(
             if n.state == "ok" and n.value:
                 lines.append(news_line(n.value))
             extra.append(("Headlines", n if n.state != "ok" or n.value else Read("unavailable")))
+    mail_text = ""
+    if mail is not None and mail.status().get("state") == "connected":
+        from .connectors.email_imap import email_line
+
+        m = _read(mail, lambda c: c.unread())
+        if m.state == "ok":
+            mail_text = email_line(m.value)
+            lines.append(mail_text)
+        extra.append(("Email", m))
     missing = [
         (name, r.state)
         for name, r in (("Grove tasks", tasks_read), ("Grove Clock", clock_read), ("Grove focus", focus_read), ("Google Calendar", cal_read), *extra)
@@ -216,5 +226,6 @@ def compose_briefing(
             "lead": lead.id if lead else None,
             "chosen_by": chosen_by,
             "memory_used": [r.id for r in used],
+            **({"email_line": mail_text} if mail_text else {}),  # so a channel that leaves the PC can drop it exactly
         },
     )

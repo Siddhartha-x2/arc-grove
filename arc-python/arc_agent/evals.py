@@ -75,6 +75,8 @@ def cases(today: str) -> list[Case]:
         Case("what's on my screen", ("screen.describe",)),
         Case("what's the weather", ("weather.today",)),
         Case("any news today", ("news.headlines",)),
+        Case("do I have any unread emails", ("email.unread",)),
+        Case("summarise the email from Professor Rao", ("email.read",), {"target": _has("rao")}),
         Case("how are you doing", ("chat",)),
         Case("find my resume and remind me in 30 minutes to update it", ("plan",), steps=("files.find", "reminder.create")),
         Case("open notepad and then start a 25 minute focus session", ("plan",), steps=("desktop.open_app", "focus.start")),

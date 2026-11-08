@@ -17,6 +17,7 @@
   python -m arc_agent.cli github-token   (token read from stdin) | github-token-remove
   python -m arc_agent.cli weather | weather-set "<city>" | weather-off   (Open-Meteo, for the briefing)
   python -m arc_agent.cli news | news-add <https feed url> | news-remove <url>   (RSS/Atom headlines, at most 6 feeds)
+  python -m arc_agent.cli email | email-connect you@gmail.com [imap server] (app password from stdin) | email-off   (read-only)
   python -m arc_agent.cli telegram | telegram-token (stdin) | telegram-pair | telegram-off | telegram-share-private on|off
   python -m arc_agent.cli mcp | mcp-add <name> <full path to .exe> [args...] | mcp-remove <name>
   python -m arc_agent.cli mcp-trust|mcp-untrust <server> <tool>   (trusted tools run without asking; others always ask)
@@ -185,6 +186,13 @@ def main(argv: list[str] | None = None) -> int:
         out = call(method, path, {key: args[1]} if key else ({} if method != "GET" else None))
         if isinstance(out, list):
             out = {"reply": "\n".join(x if isinstance(x, str) else f"{x['name']}: {x['path']}" for x in out) or "(none)"}
+    elif cmd == "email":
+        out = call("GET", "/v1/email")
+    elif cmd == "email-connect" and len(args) >= 2:
+        print("Paste the app password, then press Enter (it isn't shown or saved unless it works):", file=sys.stderr)
+        out = call("POST", "/v1/email", {"user": args[1], "host": args[2] if len(args) > 2 else "", "password": sys.stdin.readline().strip()})
+    elif cmd == "email-off":
+        out = call("DELETE", "/v1/email", {})
     elif cmd == "telegram":
         out = call("GET", "/v1/telegram")
     elif cmd == "telegram-token":

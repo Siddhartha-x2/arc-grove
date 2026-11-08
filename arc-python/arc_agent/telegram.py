@@ -33,7 +33,7 @@ TOKEN = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,60}$")
 YES = {"yes", "y", "yeah", "yep", "sure", "ok", "okay", "do it", "go ahead", "confirm", "approve", "/approve"}
 NO = {"no", "n", "nope", "reject", "cancel", "don't", "dont", "/reject"}
 # Replies from these tools carry document text, the screen or saved memories: kept on the PC by default.
-PRIVATE_TOOLS = {"files.summarize", "files.ask", "screen.describe", "memory.recall", "review.projects"}
+PRIVATE_TOOLS = {"files.summarize", "files.ask", "screen.describe", "memory.recall", "review.projects", "email.unread", "email.read"}
 RATE = (20, 600.0)
 
 
@@ -237,6 +237,9 @@ class TelegramChannel:
         return out.get("tool") in PRIVATE_TOOLS or any(isinstance(s, dict) and s.get("tool") in PRIVATE_TOOLS for s in steps)
 
     def _render(self, out: dict[str, Any], chat: int) -> str:
+        line = (out.get("data") or {}).get("email_line") if isinstance(out.get("data"), dict) else None
+        if line and not self.share_private():  # the briefing's email senders and subjects stay on the PC
+            out = {**out, "reply": str(out.get("reply", "")).replace(line, "Email: kept on your PC (ask in the ARC window).")}
         if self._private(out) and not self.share_private():
             if out.get("proposal"):
                 self.approvals.reject(out["proposal"]["id"])

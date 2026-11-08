@@ -96,6 +96,7 @@ UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1
                 ("POST", "/v1/github/repos"), ("DELETE", "/v1/github/repos"),
                 ("POST", "/v1/news"), ("DELETE", "/v1/news"), ("POST", "/v1/weather"), ("DELETE", "/v1/weather"),
                 ("POST", "/v1/mcp"), ("DELETE", "/v1/mcp"), ("POST", "/v1/mcp/trust"),
+                ("POST", "/v1/email"), ("DELETE", "/v1/email"),
                 ("POST", "/v1/telegram/token"), ("DELETE", "/v1/telegram"), ("POST", "/v1/telegram/pair"), ("POST", "/v1/telegram/share")}
 
 VOICE_CONFIRMABLE = frozenset({
@@ -138,6 +139,7 @@ class ArcService:
         github_transport: Transport = default_transport,
         feeds_transport: Transport = default_transport,
         telegram_transport: Transport = default_transport,
+        email_options: dict[str, Any] | None = None,
         stt: SpeechToText | None = None,
         tts: TextToSpeech | None = None,
     ) -> None:
@@ -159,6 +161,10 @@ class ArcService:
         self.files = FilesConnector(settings.data_dir)
         self.github = GithubConnector(settings.data_dir, self.secrets, github_transport, now)
         self.feeds = FeedsConnector(settings.data_dir, feeds_transport, now)
+        from .connectors.email_imap import EmailConnector
+
+        self.email = EmailConnector(settings.data_dir, self.secrets, **(email_options or {}))
+        self.connectors.connect(self.email)
         self.mcp = McpManager(settings.data_dir)  # MCP tool servers the owner adds; started when ARC starts
         for c in (self.desktop, self.files, self.github, self.feeds, self.mcp):
             self.connectors.connect(c)
@@ -678,6 +684,12 @@ class ArcService:
                     if path in lists:
                         get, post, delete = lists[path]
                         return self._send(200, {"GET": get, "POST": post, "DELETE": delete}[method]())
+                    if path == "/v1/email" and method == "GET":
+                        return self._send(200, service.email.status())
+                    if path == "/v1/email" and method == "POST":
+                        return self._send(200, service.email.connect(str(body.get("user", "")), str(body.get("password", "")), str(body.get("host", ""))))
+                    if path == "/v1/email" and method == "DELETE":
+                        return self._send(200, service.email.disconnect())
                     if path == "/v1/telegram" and method == "GET":
                         return self._send(200, service.telegram.status())
                     if path == "/v1/telegram/token" and method == "POST":
