@@ -25,6 +25,8 @@ from .config import Settings
 from .connectors import ConnectorError, ConnectorRegistry
 from .connectors.desktop import DesktopConnector
 from .connectors.files import FilesConnector
+from .connectors.feeds import FeedsConnector
+from .connectors.mcp import McpManager
 from .connectors.github import GithubConnector
 from .connectors.google_calendar import CALLBACK_PATH, CalendarConnector, CalendarStore, GoogleCalendar
 from .connectors.http import Transport, default_transport
@@ -91,7 +93,10 @@ UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1
                 ("POST", "/v1/connectors/grove"), ("DELETE", "/v1/connectors/grove"),
                 ("POST", "/v1/connectors/google-calendar/connect"), ("DELETE", "/v1/connectors/google-calendar"),
                 ("POST", "/v1/apps"), ("DELETE", "/v1/apps"), ("POST", "/v1/folders"), ("DELETE", "/v1/folders"),
-                ("POST", "/v1/github/repos"), ("DELETE", "/v1/github/repos")}
+                ("POST", "/v1/github/repos"), ("DELETE", "/v1/github/repos"),
+                ("POST", "/v1/news"), ("DELETE", "/v1/news"), ("POST", "/v1/weather"), ("DELETE", "/v1/weather"),
+                ("POST", "/v1/mcp"), ("DELETE", "/v1/mcp"), ("POST", "/v1/mcp/trust"),
+                ("POST", "/v1/telegram/token"), ("DELETE", "/v1/telegram"), ("POST", "/v1/telegram/pair"), ("POST", "/v1/telegram/share")}
 
 VOICE_CONFIRMABLE = frozenset({
     "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
@@ -100,6 +105,16 @@ VOICE_CONFIRMABLE = frozenset({
     "focus.start", "media.control", "rhythm.set",
     "files.open", "desktop.close_app",  # moving, renaming and tidying files need the screen
 })
+
+
+def make_provider(settings: Settings) -> ModelProvider:
+    """LM Studio (the default), or the OpenAI-compatible server on this PC the owner chose with `cli model-server`."""
+    from .llm import OpenAICompatProvider, model_config
+
+    cfg = model_config(settings.data_dir)
+    if cfg["kind"] == "openai":
+        return OpenAICompatProvider(cfg["port"], cfg["model"], settings.lm_api_key, settings.model_timeout, embedding_model=cfg["embedding_model"])
+    return LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout, embedding_model=settings.embedding_model)
 
 
 def voice_ok(p: dict) -> bool:
@@ -121,6 +136,8 @@ class ArcService:
         calendar_reader: Callable[[str, str], list[dict[str, Any]]] | None = None,
         desktop_options: dict[str, Any] | None = None,
         github_transport: Transport = default_transport,
+        feeds_transport: Transport = default_transport,
+        telegram_transport: Transport = default_transport,
         stt: SpeechToText | None = None,
         tts: TextToSpeech | None = None,
     ) -> None:
@@ -141,16 +158,23 @@ class ArcService:
         self.desktop = DesktopConnector(settings.data_dir, **(desktop_options or {}))
         self.files = FilesConnector(settings.data_dir)
         self.github = GithubConnector(settings.data_dir, self.secrets, github_transport, now)
-        for c in (self.desktop, self.files, self.github):
+        self.feeds = FeedsConnector(settings.data_dir, feeds_transport, now)
+        self.mcp = McpManager(settings.data_dir)  # MCP tool servers the owner adds; started when ARC starts
+        for c in (self.desktop, self.files, self.github, self.feeds, self.mcp):
             self.connectors.connect(c)
         self.now = now
-        self.model = model or LMStudioProvider(settings.lm_port, settings.lm_api_key, settings.model_timeout, embedding_model=settings.embedding_model)
+        self.model = model or make_provider(settings)
         self.approvals = ApprovalQueue(settings.data_dir)
         self.prefs = PreferenceStore(settings.data_dir)
         self.proactive = ProactiveStore(settings.data_dir)
         self.scene_art = SceneArt(settings.data_dir / "scenes")
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
                            proactive=self.proactive, set_prefs=self.prefs.set)
+        # Your phone, through your own Telegram bot (off until a token is set and a chat is paired).
+        from .telegram import TelegramChannel
+
+        self.telegram = TelegramChannel(settings.data_dir, self.secrets, self._phone_message, self.approvals, voice_ok, telegram_transport, now)
+        self.connectors.connect(self.telegram)
         # A private index of what the owner's documents say, so files can be found by content and meaning.
         embed = getattr(self.model, "embed", None)
         self.file_index = FileIndex(settings.data_dir / "file_index.sqlite3", self.files, embed if callable(embed) else None)
@@ -385,6 +409,10 @@ class ArcService:
         self.scene_art.ensure()
         if self.files.folders() and getattr(self, "index_files", True):
             self.file_index.start()  # refreshes in the background, then every 20 minutes
+        if self.mcp.config():
+            self.reload_mcp()
+        if self.telegram.token() and self.telegram.chat():
+            self.telegram.start()
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ARC"
@@ -644,10 +672,34 @@ class ArcService:
                         "/v1/apps": (service.desktop.list, lambda: service.desktop.add(body.get("name", ""), body.get("path", "")), lambda: {"removed": service.desktop.remove(body.get("name", ""))}),
                         "/v1/folders": (service.files.folders, lambda: service.files.allow(body.get("path", "")), lambda: service.files.deny(body.get("path", ""))),
                         "/v1/github/repos": (service.github.repos, lambda: service.github.add(body.get("repo", "")), lambda: service.github.remove(body.get("repo", ""))),
+                        "/v1/news": (service.feeds.feeds, lambda: service.feeds.add_feed(str(body.get("url", ""))), lambda: service.feeds.remove_feed(str(body.get("url", "")))),
+                        "/v1/weather": (lambda: {"weather": service.feeds.place()}, lambda: service.feeds.set_place(str(body.get("city", ""))), service.feeds.clear_place),
                     }
                     if path in lists:
                         get, post, delete = lists[path]
                         return self._send(200, {"GET": get, "POST": post, "DELETE": delete}[method]())
+                    if path == "/v1/telegram" and method == "GET":
+                        return self._send(200, service.telegram.status())
+                    if path == "/v1/telegram/token" and method == "POST":
+                        return self._send(200, service.telegram.set_token(str(body.get("token", ""))))
+                    if path == "/v1/telegram" and method == "DELETE":
+                        return self._send(200, service.telegram.remove())
+                    if path == "/v1/telegram/pair" and method == "POST":
+                        return self._send(200, service.telegram.start_pairing())
+                    if path == "/v1/telegram/share" and method == "POST":
+                        return self._send(200, service.telegram.set_share_private(body.get("on") is True))
+                    if path == "/v1/mcp" and method == "GET":
+                        return self._send(200, {"servers": service.mcp.config(), "status": service.mcp.status()})
+                    if path == "/v1/mcp" and method in ("POST", "DELETE"):
+                        args = body.get("args", [])
+                        out = (service.mcp.add(str(body.get("name", "")), str(body.get("path", "")), args if isinstance(args, list) else None)
+                               if method == "POST" else service.mcp.remove(str(body.get("name", ""))))
+                        service.reload_mcp(wait=bool(body.get("wait")))
+                        return self._send(200, out)
+                    if path == "/v1/mcp/trust" and method == "POST":
+                        out = service.mcp.trust(str(body.get("server", "")), str(body.get("tool", "")), body.get("on", True) is not False)
+                        service.reload_mcp(wait=bool(body.get("wait")))
+                        return self._send(200, out)
                     if path == "/v1/github/token" and method == "POST":
                         service.github.set_token(str(body.get("token", "")))
                         return self._send(200, {"saved": True})
@@ -698,7 +750,31 @@ class ArcService:
         self.scheduler.start()
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
+    def _phone_message(self, text: str, session_id: str | None) -> dict[str, Any]:
+        """A message from the paired Telegram chat: handled like any other, and shown in the window too."""
+        self.events.publish("user", text=text[:2000], source="telegram", client="telegram")
+        out = self.agent.handle(text, session_id)
+        if out.get("proposal"):
+            out["proposal"]["voice_ok"] = voice_ok(out["proposal"])
+        self.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source="telegram", client="telegram")
+        return out
+
+    def reload_mcp(self, wait: bool = False) -> None:
+        """(Re)start the owner's MCP servers and register their tools, in the background unless asked to wait."""
+        def go() -> None:
+            try:
+                self.agent.load_mcp(self.mcp, self.mcp.start_all())
+            except Exception:
+                log.exception("MCP tool servers failed to load")
+
+        if wait:
+            go()
+        else:
+            threading.Thread(target=go, name="arc-mcp", daemon=True).start()
+
     def stop(self) -> None:
+        self.telegram.stop()
+        self.mcp.stop()
         self.file_index.stop()
         self.ui_sessions.end_all()
         self.stop_speaking()

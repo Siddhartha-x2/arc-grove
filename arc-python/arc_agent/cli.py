@@ -4,6 +4,7 @@
   python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
+  python -m arc_agent.cli model-server lmstudio | ollama <port> <model> [embedding model]   (any OpenAI-compatible server on this PC)
   python -m arc_agent.cli model-autostart on|off   (ARC loads Qwen in LM Studio after sign-in; off by default)
   python -m arc_agent.cli doctor [--json]   (read-only cutover readiness check; works with ARC stopped)
   python -m arc_agent.cli shutdown   (stop the running ARC service cleanly)
@@ -14,6 +15,11 @@
   python -m arc_agent.cli folders | files-allow <folder> | files-deny <folder>
   python -m arc_agent.cli github-repos | github-add owner/name | github-remove owner/name
   python -m arc_agent.cli github-token   (token read from stdin) | github-token-remove
+  python -m arc_agent.cli weather | weather-set "<city>" | weather-off   (Open-Meteo, for the briefing)
+  python -m arc_agent.cli news | news-add <https feed url> | news-remove <url>   (RSS/Atom headlines, at most 6 feeds)
+  python -m arc_agent.cli telegram | telegram-token (stdin) | telegram-pair | telegram-off | telegram-share-private on|off
+  python -m arc_agent.cli mcp | mcp-add <name> <full path to .exe> [args...] | mcp-remove <name>
+  python -m arc_agent.cli mcp-trust|mcp-untrust <server> <tool>   (trusted tools run without asking; others always ask)
   python -m arc_agent.cli calendar-connect | calendar-disconnect   (sign-in only if the owner enabled it)
 """
 
@@ -38,6 +44,12 @@ LIST_COMMANDS = {
     "github-add": ("POST", "/v1/github/repos", "repo"),
     "github-remove": ("DELETE", "/v1/github/repos", "repo"),
     "github-token-remove": ("DELETE", "/v1/github/token", None),
+    "weather": ("GET", "/v1/weather", None),
+    "weather-set": ("POST", "/v1/weather", "city"),
+    "weather-off": ("DELETE", "/v1/weather", None),
+    "news": ("GET", "/v1/news", None),
+    "news-add": ("POST", "/v1/news", "url"),
+    "news-remove": ("DELETE", "/v1/news", "url"),
 }
 
 
@@ -61,6 +73,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Model warm-up after sign-in is {'ON' if cfg.start_model else 'off'}. "
               + (f"lms.exe: {'found' if valid_lms(lms) else 'NOT found'} ({lms}). " if cfg.start_model else "")
               + "It takes effect the next time the ARC tray starts.")
+        return 0
+    if args[:1] == ["model-server"]:  # ARC's own setting; takes effect when ARC restarts
+        from .llm import model_config, save_model_config
+
+        try:
+            if len(args) >= 2 and args[1] == "lmstudio":
+                save_model_config(data_dir, "lmstudio")
+            elif len(args) >= 4 and args[1] in ("openai", "ollama", "llamacpp"):
+                save_model_config(data_dir, "openai", int(args[2]) if args[2].isdigit() else 0, args[3], args[4] if len(args) > 4 else "")
+            elif len(args) > 1:
+                print("Use: model-server lmstudio | model-server ollama <port> <model> [embedding model]")
+                return 2
+        except ValueError as e:
+            print(e)
+            return 2
+        c = model_config(data_dir)
+        print("Model server: LM Studio (Qwen) on 127.0.0.1." if c["kind"] == "lmstudio" else
+              f"Model server: OpenAI-compatible on 127.0.0.1:{c['port']}, model {c['model']}" + (f", embeddings {c['embedding_model']}" if c["embedding_model"] else ", no embeddings (word matching)") + ".")
+        print("Restart ARC for a change to take effect.")
         return 0
     if args[:1] == ["doctor"]:
         from . import doctor
@@ -154,6 +185,26 @@ def main(argv: list[str] | None = None) -> int:
         out = call(method, path, {key: args[1]} if key else ({} if method != "GET" else None))
         if isinstance(out, list):
             out = {"reply": "\n".join(x if isinstance(x, str) else f"{x['name']}: {x['path']}" for x in out) or "(none)"}
+    elif cmd == "telegram":
+        out = call("GET", "/v1/telegram")
+    elif cmd == "telegram-token":
+        out = call("POST", "/v1/telegram/token", {"token": sys.stdin.readline().strip()})
+    elif cmd == "telegram-pair":
+        out = call("POST", "/v1/telegram/pair", {})
+        if out.get("code"):
+            out = {"reply": f"Send this to your bot from your phone within 10 minutes:  /pair {out['code']}"}
+    elif cmd == "telegram-off":
+        out = call("DELETE", "/v1/telegram", {})
+    elif cmd == "telegram-share-private" and len(args) >= 2:
+        out = call("POST", "/v1/telegram/share", {"on": args[1].lower() in ("on", "yes", "1", "true")})
+    elif cmd == "mcp":
+        out = call("GET", "/v1/mcp")
+    elif cmd == "mcp-add" and len(args) >= 3:
+        out = call("POST", "/v1/mcp", {"name": args[1], "path": args[2], "args": args[3:], "wait": True})
+    elif cmd == "mcp-remove" and len(args) >= 2:
+        out = call("DELETE", "/v1/mcp", {"name": args[1], "wait": True})
+    elif cmd in ("mcp-trust", "mcp-untrust") and len(args) >= 3:
+        out = call("POST", "/v1/mcp/trust", {"server": args[1], "tool": args[2], "on": cmd == "mcp-trust", "wait": True})
     elif cmd == "github-token":
         out = call("POST", "/v1/github/token", {"token": sys.stdin.readline().strip()})
     elif cmd == "calendar-connect":

@@ -4,6 +4,49 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Weather and news, MCP tools, quality checks, other model servers, Telegram (2026-11-08, local)
+
+All are off until the owner sets them up. Every one is covered by tests (300 Python tests pass, 20 skipped need a
+device or real model). Commands are in `ARC_DAILY_USE.md`.
+
+- **Weather and news** (`connectors/feeds.py`): Open-Meteo and the owner's RSS/Atom feeds, shown in the briefing and
+  available as `weather.today` and `news.headlines`.
+  - Feeds must be https and public: local, private and link-local addresses are refused, and so are names that
+    resolve to them, credentials and other ports.
+  - XML with a DOCTYPE or entities is refused before parsing. Only titles are kept; everything is cached for 30
+    minutes. The window can't change these settings.
+  - **Live check:** real Open-Meteo, BBC and The Hindu work.
+- **MCP** (`connectors/mcp.py`): stdio servers the owner adds (an absolute `.exe` path, no `.bat`/`.cmd` and no
+  shell).
+  - Servers run with a minimal environment in their own folder. Tools are registered as `mcp.<server>.<tool>`.
+  - Every call is a proposal showing its inputs, unless the owner trusts that tool; servers' own read-only hints
+    are ignored. Calls can't be approved by voice or phone.
+  - Inputs are checked against a simplified schema. Results are text-only, capped and labelled as external.
+  - Requests from the server (sampling) are refused, and so is a 20-second timeout, a bounded queue, at most 5
+    servers and 20 tools each.
+- **Quality checks** (`arc_agent/evals.py`): 34 routing and planning cases scored against the arguments ARC
+  actually uses, in a throwaway profile (removed afterwards).
+  - **Qwen 3.5 9B:** 34 of 34, median about 4 seconds.
+  - The first run found a real gap ("open X and then start a focus session" planned as one step). It's fixed with a
+    fallback that routes each part separated by "then", "after that" or ";", with the whole request as context.
+- **Other model servers** (`OpenAICompatProvider`, `cli model-server`): any OpenAI-compatible server, always on
+  127.0.0.1. A bad setting falls back to LM Studio, and a refused change keeps the working setting.
+- **Telegram** (`arc_agent/telegram.py`): the owner's own bot, with one paired private chat. Strangers are ignored
+  silently, and five wrong pairing codes cancel pairing.
+  - **Approvals:** from the phone, only what voice could approve.
+  - **Privacy:** private answers, including private steps inside plans, stay on the PC by default.
+  - **Limits:** 20 messages per 10 minutes. The token is DPAPI-protected and never shown, and settings are written
+    safely under a lock.
+- **Security review findings, all fixed with tests:**
+  - plans leaking private steps to the phone
+  - feed DNS pointing at local addresses
+  - guessing pairing codes
+  - an MCP queue flood
+  - the tool reload crashing when a server had several tools
+  - leftover temp profiles
+- **Needs the owner:** a bot token and pairing for Telegram, any MCP server to add, the weather place and news
+  feeds. Gmail is not built, because it needs Google sign-in approval.
+
 ## Questions about documents (2026-11-08, local; VERIFIED in tests)
 
 - **New tool `files.ask`:** answers from the passages of the user's shared documents, with numbered citations and

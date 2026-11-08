@@ -69,6 +69,17 @@ class Plan:
         return [s.public() for s in self.steps]
 
 
+# Explicit sequence words: safe places to split a request when the planner misses a step ("and" alone is not,
+# since task titles contain it).
+_SEQUENCE = re.compile(r"\s*,?\s*\b(?:and\s+)?then\b\s*,?\s*|\s*,?\s*\bafter\s+that\b\s*,?\s*|\s*;\s*", re.I)
+
+
+def clauses(text: str) -> list[str]:
+    """The request split at explicit sequence words ("then", "after that", ";"), or [] when there are none."""
+    parts = [p.strip(" ,.") for p in _SEQUENCE.split(text) if p and p.strip(" ,.")]
+    return parts if 2 <= len(parts) <= MAX_STEPS and all(len(p.split()) >= 2 for p in parts) else []
+
+
 def looks_compound(text: str) -> bool:
     return len(text.split()) >= 4 and bool(COMPOUND.search(text))
 
@@ -113,7 +124,8 @@ class PlanRunner:
                     "step: a short label for the step, like 'Find your resume'. text: the user's words for just this step (for memory.remember, the fact). "
                     "Keep one action whole: a task or reminder title that contains 'and' is one step ('read and summarise chapter 3' is one title). "
                     "When a step says 'it', 'them' or 'that file', repeat the words that name the thing from the earlier step. "
-                    "If the request is really one action, return one step. Never invent steps the user didn't ask for. Return JSON only.",
+                    "Words like 'then', 'after that' and 'and then' always start a new step: 'open notepad and then start a 25 minute focus session' is two steps "
+                    "(desktop.open_app, then focus.start). If the request is really one action, return one step. Never invent steps the user didn't ask for. Return JSON only.",
                 },
                 {"role": "user", "content": json.dumps({"catalog": [t for t in a.tools.catalog() if t["name"] in tools], "recentConversation": recent, "request": text})},
             ],

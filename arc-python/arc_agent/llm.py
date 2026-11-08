@@ -127,3 +127,64 @@ class LMStudioProvider:
                 raise ModelError("malformed", "The embedding model returned an unexpected vector.")
             out.append([float(x) for x in v])
         return out
+
+
+class OpenAICompatProvider(LMStudioProvider):
+    """Any OpenAI-compatible model server on this PC (Ollama, llama.cpp's server, vLLM, Jan...), always on
+    127.0.0.1. `model` names the chat model the server already has; ARC never pulls or downloads one."""
+
+    def __init__(self, port: int, model: str, api_key: str = "", timeout: float = 60.0, opener: Opener = urllib.request.urlopen,
+                 embedding_model: str = "") -> None:
+        super().__init__(port, api_key, timeout, opener, embedding_model)
+        self.model = model
+
+    def status(self) -> ModelStatus:
+        try:
+            data = self._request("/v1/models", None, 5.0)
+        except ModelError as e:
+            return ModelStatus("offline" if e.code in ("offline", "timeout") else "error")
+        ids = [str(m.get("id")) for m in data.get("data", []) if isinstance(m, dict) and m.get("id")] if isinstance(data, dict) else []
+        if self.model:
+            hit = next((i for i in ids if i == self.model), None) or next((i for i in ids if i.split(":")[0] == self.model.split(":")[0]), None)
+            return ModelStatus("ready", hit, hit) if hit else ModelStatus("unloaded")
+        chat = [i for i in ids if "embed" not in i.lower()]
+        return ModelStatus("ready", chat[0], chat[0]) if len(chat) == 1 else ModelStatus("unloaded")
+
+
+MODEL_FILE = "model.json"
+_MODEL_NAME = re.compile(r"[\w.:/@-]{1,120}")
+
+
+def _checked(d: Any) -> dict[str, Any]:
+    """A valid model-server choice, or LM Studio when anything about it is off."""
+    if not isinstance(d, dict) or d.get("kind") != "openai":
+        return {"kind": "lmstudio"}
+    port, model, emb = d.get("port"), d.get("model"), d.get("embedding_model", "") or ""
+    if not (isinstance(port, int) and not isinstance(port, bool) and 1024 < port < 65536 and isinstance(model, str) and _MODEL_NAME.fullmatch(model)
+            and isinstance(emb, str) and (emb == "" or _MODEL_NAME.fullmatch(emb))):
+        return {"kind": "lmstudio"}
+    return {"kind": "openai", "port": port, "model": model, "embedding_model": emb}
+
+
+def model_config(data_dir: Any) -> dict[str, Any]:
+    """The owner's choice of model server (model.json): LM Studio (default) or an OpenAI-compatible server on this
+    PC (always 127.0.0.1, so nothing leaves the laptop)."""
+    from pathlib import Path
+
+    try:
+        return _checked(json.loads((Path(data_dir) / MODEL_FILE).read_text("utf-8")))
+    except (OSError, ValueError):
+        return {"kind": "lmstudio"}
+
+
+def save_model_config(data_dir: Any, kind: str, port: int = 0, model: str = "", embedding_model: str = "") -> dict[str, Any]:
+    from pathlib import Path
+
+    d = {"kind": "lmstudio"} if kind == "lmstudio" else {"kind": "openai", "port": port, "model": model, "embedding_model": embedding_model}
+    if kind != "lmstudio" and _checked(d) != d:
+        raise ValueError("Give a port between 1025 and 65535 and the model's name as the server lists it (letters, digits, : . / - _ @).")
+    f = Path(data_dir) / MODEL_FILE
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d), "utf-8")
+    tmp.replace(f)
+    return model_config(data_dir)

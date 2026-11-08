@@ -3,6 +3,7 @@ one approval, later steps continue after it, and the plan stops honestly at a st
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -186,6 +187,15 @@ class MultiStepTests(unittest.TestCase):
         self.assertTrue((self.docs / "plan one.txt").exists())
         self.assertEqual(self.svc.proactive.pending()[0], [])
 
+    def test_planner_missing_a_then_step_falls_back_to_routing_each_part(self) -> None:
+        self.model.route = lambda text: ({"tool": "desktop.open_app", "target": "notepad"} if text == "open notepad" else
+                                         {"tool": "memory.remember", "text": "I like tea", "kind": "preference"} if text.startswith("remember") else fixture_router(text))
+        out = self.say("open notepad and then remember that I like tea", [{"tool": "desktop.open_app", "step": "Open Notepad", "target": "notepad"}])
+        self.assertEqual(out["tool"], "plan.run")
+        self.assertEqual(out["proposal"]["preview"]["tools"], ["desktop.open_app", "memory.remember"])
+        sent = json.loads(self.model.calls[-1][-1]["content"])
+        self.assertIn("open notepad and then remember", sent["recentConversation"][-1]["user"], "each part sees the whole request")
+
     def test_single_requests_skip_the_planner(self) -> None:
         self.assertFalse(looks_compound("open notepad"))
         self.assertFalse(looks_compound("remind me to buy milk and eggs"))
@@ -194,7 +204,7 @@ class MultiStepTests(unittest.TestCase):
         self.assertFalse(any("steps" in str(c[0]["content"])[:200] and "Split the request" in c[0]["content"] for c in self.model.calls))
         # one step back from the planner is routed as a normal request, with no second model call
         n = len(self.model.calls)
-        out = self.say("open notepad and then nothing else", [{"tool": "desktop.open_app", "step": "Open Notepad", "target": "notepad"}])
+        out = self.say("open notepad, also please", [{"tool": "desktop.open_app", "step": "Open Notepad", "target": "notepad"}])
         self.assertEqual(out["tool"], "desktop.open_app")
         self.assertEqual(len(self.model.calls), n + 1)
 

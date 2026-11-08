@@ -78,6 +78,7 @@ def compose_briefing(
     now: float,
     prefs: Preferences,
     query: str = "",
+    feeds: Any = None,
 ) -> Briefing:
     tasks_read = _read(grove, lambda g: g.list_tasks())
     tz = tasks_read.value.time_zone if tasks_read.state == "ok" and valid_zone(tasks_read.value.time_zone or "") else prefs.time_zone
@@ -181,9 +182,24 @@ def compose_briefing(
         lines.append("No unfinished Grove tasks. Tell me what you want to work on and I can draft one.")
     if used:
         lines.append("From your memory: " + "; ".join(r.text for r in used) + ".")
+    # Weather and headlines, only when the owner set them up (a feed that fails is named, never guessed).
+    extra: list[tuple[str, Read]] = []
+    if feeds is not None:
+        from .connectors.feeds import news_line, weather_line
+
+        if feeds.place():
+            w = _read(feeds, lambda f: f.weather())
+            if w.state == "ok" and w.value:
+                lines.append(weather_line(w.value))
+            extra.append(("Weather", w))
+        if feeds.feeds():
+            n = _read(feeds, lambda f: f.headlines())
+            if n.state == "ok" and n.value:
+                lines.append(news_line(n.value))
+            extra.append(("Headlines", n if n.state != "ok" or n.value else Read("unavailable")))
     missing = [
         (name, r.state)
-        for name, r in (("Grove tasks", tasks_read), ("Grove Clock", clock_read), ("Grove focus", focus_read), ("Google Calendar", cal_read))
+        for name, r in (("Grove tasks", tasks_read), ("Grove Clock", clock_read), ("Grove focus", focus_read), ("Google Calendar", cal_read), *extra)
         if r.state != "ok"
     ]
     if missing:

@@ -110,6 +110,78 @@ Run these from `arc-python\`:
   no tool folders, no project docs inside code repos). It refreshes every 20 minutes and forgets files that are
   deleted or unshared.
 
+## Weather and news in your briefing (2026-11-08, off until you set them)
+
+```bash
+python -m arc_agent.cli weather-set "Hyderabad, India"
+```
+```bash
+python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
+```
+- The morning briefing then includes today's weather and up to four headlines. You can also ask "what's the weather?"
+  or "any news?". Weather comes from Open-Meteo (no account needed). ARC looks the place name up once, and after that
+  sends only its coordinates.
+- **News:** up to 6 feeds you add, RSS or Atom over https. ARC refuses links to this PC or your home network, links
+  with passwords in them, and feeds that use XML tricks. It keeps only headline titles, which are shown and never
+  acted on.
+- **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
+  you set something.
+
+## Plug-in tools (MCP) (2026-11-08, off until you add one)
+
+```bash
+python -m arc_agent.cli mcp-add notes "C:\Program Files\nodejs\node.exe" "C:\tools\notes-server\index.js"
+```
+- Any MCP tool server you add becomes ARC tools (`mcp.<server>.<tool>`). ARC starts it with no shell, in its own
+  folder under ARC's data folder, without your environment variables. That means a server that needs an API key
+  must take it as an argument, and the argument is stored in `mcp.json`.
+- **Every call needs your approval** and shows the exact inputs, unless you trust that one tool:
+  `mcp-trust <server> <tool>` (undo with `mcp-untrust`). A server calling itself "read-only" isn't enough. External
+  tools are never approved by voice or from your phone.
+- Inputs must be simple fields (text, numbers, yes/no, choices), and ARC checks them before calling. Whatever a
+  server says, including its tool descriptions, is treated as untrusted text and capped. A stuck server is stopped
+  after 20 seconds.
+- `mcp` lists servers and their state. `mcp-remove <name>` removes one. ARC allows at most 5 servers with 20 tools
+  each.
+
+## Checking ARC's quality (2026-11-08)
+
+```bash
+python -m arc_agent.evals
+```
+- Scores how well the model picks the right tool and fills in the details for 34 everyday requests, including
+  splitting requests with several steps, and how long each one takes. It only plans, so nothing runs or changes.
+- **First real run on Qwen 3.5 9B:** 34 of 34, with a median of about 4 seconds. Results are saved in
+  `%USERPROFILE%\ARC\evals\`, so you can compare after changing models.
+
+## Using a different local model server (2026-11-08)
+
+```bash
+python -m arc_agent.cli model-server ollama 11434 qwen3:8b nomic-embed-text
+```
+- ARC can use any OpenAI-compatible server on this PC (Ollama, llama.cpp's server, vLLM, Jan), always on 127.0.0.1,
+  so nothing leaves the laptop. The model must already be on that server: ARC never downloads one.
+- `model-server lmstudio` goes back to LM Studio (the default). A change takes effect when ARC restarts. Run
+  `python -m arc_agent.evals` afterwards to see how well the new model does.
+
+## ARC on your phone (Telegram) (2026-11-08, off until you set it up)
+
+1. In Telegram, create a bot with @BotFather and copy its token.
+2. `python -m arc_agent.cli telegram-token`, then paste the token (it's stored DPAPI-protected and never shown).
+3. `python -m arc_agent.cli telegram-pair` shows a code. Send `/pair <code>` to your bot from your phone within
+   10 minutes.
+
+- **Only that chat is answered.** Everyone else is ignored without a reply. Five wrong codes end pairing.
+- **Approvals from the phone:** only the small, reversible changes voice can approve (reply "yes" or "no").
+  Moving files, deleting, cancelling and external tools still need your PC.
+- **What leaves the laptop:** Telegram's servers see your messages and ARC's replies. That includes briefings and
+  task names.
+  - Answers carrying your documents, screen or saved memories stay on your PC unless you run
+    `telegram-share-private on`.
+  - This applies to steps inside a request with several steps too.
+- **Limits:** 20 messages per 10 minutes. `telegram` shows the state, and `telegram-off` removes the bot and the
+  pairing.
+
 ## Questions about what your documents say (2026-11-08)
 
 Ask the way you'd ask a classmate who has your notes: "what do my notes say about deadlocks?", "according to my
