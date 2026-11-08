@@ -349,9 +349,6 @@
   gap: 5px;
   font-size: 11px;
 }
-.ux-briefing .ux-voice {
-  color: var(--muted-foreground);
-}
 .ux-brief-summary {
   display: grid;
   grid-template-columns: 1fr 1fr 1.2fr;

@@ -5,6 +5,11 @@ personal agent. Grove is one independent application that ARC reaches through
 a connector, exactly like Google Calendar. Neither needs the other to run.
 This supersedes "Grove is ARC's workspace" in older docs.
 
+**Decoupling cleanup (2026-11-08):** Grove's in-browser AI is removed on this branch: Local Coach, the voice
+assistant, briefing read-aloud and the companion pairing hand-off. ARC loads Qwen itself (opt-in), so Grove's
+startup can be retired. The dependency map, what was removed and kept, the startup proposal, rollback and approvals
+are in [ARC_GROVE_DECOUPLING.md](ARC_GROVE_DECOUPLING.md).
+
 **Python migration (started 2026-11-04):** ARC's core is moving to Python in
 `arc-python/` (future `arc-agent` repo). Architecture diagram, ownership table
 and stages P1–P7: [ARC_PYTHON_MIGRATION.md](ARC_PYTHON_MIGRATION.md). The Node

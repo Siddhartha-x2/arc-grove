@@ -4,6 +4,20 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## ARC × Grove decoupling (2026-11-08, local; nothing deployed)
+
+- **Removed from Grove (this branch):** Local Coach, the Grove voice assistant, the briefing Listen button,
+  "Talk to Grove", the coach card, the companion pairing hand-off and the Install Grove startup instructions. The
+  browser suites for that UI went with them.
+- **Kept:** Grove's productivity features, the five themes, the Clock, DailyPilot data, the connector API and
+  Connect ARC. The companion code and its contract libraries also stay until the companion is retired.
+- **New in ARC:** an opt-in model warm-up (`model-autostart`), so ARC no longer depends on Grove's startup to
+  load Qwen.
+- **Tests:** the build, 8 offline suites, the Grove UX browser suite, both connector suites and 244 Python tests
+  pass.
+- **Waiting for approval:** the Windows startup switch, a Grove deploy, companion retirement and a push.
+- **Details:** [ARC_GROVE_DECOUPLING.md](ARC_GROVE_DECOUPLING.md).
+
 ## Architecture correction (2026-11-04)
 
 ARC is now being separated from Grove (see `ARC_INDEPENDENT_ARCHITECTURE.md`).

@@ -294,18 +294,16 @@ try {
   const before = await read(desktop);
   await capture(page, 'desktop-home');
   await capture(page, 'desktop-home-viewport', false);
-  await page.getByRole('button', { name: 'Listen', exact: true }).click();
-  await page.waitForFunction(() => typeof window.__spoken === 'string');
-  assert(
-    (await page.evaluate(() => window.__spoken)).includes(
-      'Good morning, Alex Morgan',
-    ),
-  );
-  assert(
-    (await page.evaluate(() => window.__spoken)).includes('Revise pipelining'),
-  );
+  // The Home briefing stays (computed from tasks, no AI); the old companion features are gone.
+  const briefing = page.getByRole('region', { name: 'DailyPilot briefing' });
+  await briefing.waitFor();
+  assert((await briefing.innerText()).includes('Revise pipelining'));
+  for (const gone of ['Listen', 'Talk to Grove', 'Open Local Coach']) {
+    assert.equal(await page.getByRole('button', { name: gone }).count(), 0, `${gone} should be removed`);
+  }
+  assert.equal(await page.locator('.tf-coach-card, .coach-trigger').count(), 0);
   console.log(
-    'PASS: actual browser sign-in lands on unified Home; six destinations, preserved clock, priorities and optional user-triggered Windows briefing.',
+    'PASS: actual browser sign-in lands on unified Home; six destinations, preserved clock, priorities and the Home briefing, with no Local Coach, voice or companion controls.',
   );
 
   // Quick creation, full editor, completion/reopening, postponement, Undo.

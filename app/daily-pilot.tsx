@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { dailyBrief, pilotState, examPriorityActive } from '@/lib/daily-pilot';
 import { startupBriefing } from '@/lib/briefing';
-import BriefingVoice from './briefing-voice';
 import {
   type PlannerState,
   type Task,
@@ -25,8 +24,6 @@ type Props = {
   today: string;
   disabled: boolean;
   name: string;
-  accountId: string;
-  coachStatus: string;
   onSchedule: () => void;
   now: number;
   save: (
@@ -93,8 +90,6 @@ export default function DailyPilot({
   onChooseTask,
   name,
   now,
-  accountId,
-  coachStatus,
   onSchedule,
 }: Omit<Props, 'onHub'>) {
   const brief = useMemo(() => dailyBrief(state, today), [state, today]);
@@ -128,7 +123,6 @@ export default function DailyPilot({
         <span className="eyebrow">
           <Compass size={13} /> DAILYPILOT
         </span>
-        <BriefingVoice scope={accountId} today={today} text={summary.text} />
       </div>
       <div className="ux-brief-summary">
         <button onClick={() => onTasks('today')}>
@@ -287,7 +281,6 @@ export default function DailyPilot({
         </button>
       </form>
       <div className="startup-context">
-        {coachStatus && <output>{coachStatus}</output>}
         <p>{summary.context}</p>
         <div className="startup-actions">
           <button className="text-button" onClick={onSchedule}>

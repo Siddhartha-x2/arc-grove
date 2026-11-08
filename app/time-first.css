@@ -447,50 +447,11 @@
   display: block;
   color: var(--primary);
 }
-.startup-voice {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 70%;
-}
 .startup-voice-error {
   width: 100%;
   color: var(--muted-foreground);
   font-size: 11px;
   line-height: 1.5;
-}
-.startup-voice-diagnostics { flex-basis: 100%; font-size: .72rem; color: var(--muted-foreground); max-width: 32rem; }
-.startup-voice-diagnostics summary { cursor: pointer; }
-.startup-voice-diagnostics p { margin: .5rem 0; }
-.startup-voice-diagnostics ol { padding-left: 1.2rem; }
-.startup-voice-preferences {
-  display: grid;
-  gap: 12px;
-  margin: 20px 0;
-  border: 1px solid var(--border);
-  padding: 16px;
-  border-radius: 12px;
-}
-.startup-voice-preferences label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 44px;
-}
-.startup-voice-preferences input {
-  accent-color: var(--primary);
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.startup-command {
-  display: block;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow-wrap: anywhere;
 }
 .startup-offline {
   position: fixed;
@@ -510,9 +471,6 @@
   color: var(--primary);
 }
 @media (max-width: 768px) {
-  .startup-voice {
-    display: none;
-  }
   .startup-context .text-button,
   .startup-context summary {
     min-height: 44px;
@@ -597,61 +555,6 @@
 .time-first .ux-task-chooser select {
   background: var(--background);
   border-radius: 8px;
-}
-.tf-coach-card {
-  padding: 22px;
-  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
-  border-radius: 18px;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--primary) 6%, var(--card)),
-    var(--card) 55%
-  );
-  position: relative;
-  overflow: hidden;
-}
-.tf-coach-card::after {
-  content: '';
-  position: absolute;
-  right: -65px;
-  bottom: -95px;
-  width: 220px;
-  height: 180px;
-  border: 1px solid color-mix(in srgb, var(--primary) 13%, transparent);
-  border-radius: 50%;
-  transform: rotate(-25deg);
-  pointer-events: none;
-}
-.tf-coach-card .eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 9px;
-  color: var(--primary);
-}
-.tf-coach-card h2 {
-  font:
-    400 25px/1.25 Georgia,
-    serif;
-  margin-block: 14px;
-  letter-spacing: -0.025em;
-}
-.tf-coach-card h2 em {
-  color: var(--primary);
-}
-.tf-coach-card p {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  line-height: 1.7;
-  margin-bottom: 16px;
-}
-.tf-coach-card button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  position: relative;
-  z-index: 1;
-  font-size: 12px;
 }
 .time-first .ux-home-assistant .daily-progress {
   background: var(--card);
@@ -908,10 +811,7 @@
   .time-first .ux-home-extras .ux-next-deadline {
     grid-column: auto;
   }
-  .time-first .tf-coach-card button {
-    min-height: 44px;
-  }
-  .time-first .topbar :is(.coach-trigger, .account-avatar) {
+  .time-first .topbar .account-avatar {
     min-width: 44px;
     min-height: 44px;
   }

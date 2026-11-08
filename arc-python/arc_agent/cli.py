@@ -4,6 +4,7 @@
   python -m arc_agent.cli confirm <id> | reject <id> | undo <receipt> | status | memory
   python -m arc_agent.cli connect-grove https://grove.example   (key read from stdin)
   python -m arc_agent.cli disconnect-grove
+  python -m arc_agent.cli model-autostart on|off   (ARC loads Qwen in LM Studio after sign-in; off by default)
   python -m arc_agent.cli doctor [--json]   (read-only cutover readiness check; works with ARC stopped)
   python -m arc_agent.cli shutdown   (stop the running ARC service cleanly)
   python -m arc_agent.cli reminders | quiet-hours 22:30 07:00 | cancel-reminder <id>
@@ -47,6 +48,20 @@ def main(argv: list[str] | None = None) -> int:
         i = args.index("--data-dir")
         data_dir = Path(args[i + 1])
         del args[i : i + 2]
+    if args[:1] == ["model-autostart"]:  # ARC's own setting; works whether or not ARC is running
+        from .assistant.app import AssistantConfig
+        from .model_warmup import default_lms, valid_lms
+
+        path = data_dir / "assistant.json"
+        cfg = AssistantConfig.load(path)
+        if len(args) > 1 and args[1].lower() in ("on", "off"):
+            cfg.start_model = args[1].lower() == "on"
+            cfg.save(path)
+        lms = cfg.lms_path or default_lms()
+        print(f"Model warm-up after sign-in is {'ON' if cfg.start_model else 'off'}. "
+              + (f"lms.exe: {'found' if valid_lms(lms) else 'NOT found'} ({lms}). " if cfg.start_model else "")
+              + "It takes effect the next time the ARC tray starts.")
+        return 0
     if args[:1] == ["doctor"]:
         from . import doctor
 

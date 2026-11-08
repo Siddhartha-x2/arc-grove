@@ -8,11 +8,8 @@ import './calendar.css';
 import './themes.css';
 import './daily-pilot.css';
 import './grove-ux.css';
-import './local-coach.css';
 import './time-first.css';
-import './voice-assistant.css';
 import { themeScript } from '@/lib/theme';
-import { startupScript } from '@/lib/startup';
 import StartupBridge from './startup-bridge';
 
 const geistSans = Geist({
@@ -42,7 +39,6 @@ export default function RootLayout({
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <script dangerouslySetInnerHTML={{ __html: startupScript }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}

@@ -43,6 +43,8 @@ class AssistantConfig:
     speak: bool = True
     speak_notifications: bool = False  # read reminders and watcher notices aloud (opt-in; never during a conversation)
     start_service: bool = True  # start the ARC service if it isn't running
+    start_model: bool = False  # after sign-in, start LM Studio's server and load Qwen if needed (replaces Grove's startup doing it)
+    lms_path: str = ""  # path to lms.exe; empty = %USERPROFILE%\\.lmstudio\\bin\\lms.exe
 
     @classmethod
     def load(cls, path: Path) -> "AssistantConfig":
@@ -130,6 +132,21 @@ class Assistant:
         self._watching = False
 
     # ---- lifecycle -----------------------------------------------------------
+    def _warm_model(self) -> None:
+        """Get Qwen ready in LM Studio in the background (once per start), so ARC needs no other startup to do it."""
+        from ..model_warmup import default_lms, warm_model
+
+        api = self.api
+
+        def status() -> str:
+            try:
+                return str(api._json("GET", "/v1/status").get("model", {}).get("state", "offline"))  # type: ignore[union-attr]
+            except Exception:
+                return "offline"
+
+        threading.Thread(target=warm_model, args=(status, self.config.lms_path or default_lms()), kwargs={"log": self.show},
+                         daemon=True, name="arc-model-warmup").start()
+
     def connect(self) -> bool:
         self.api = service_api(self.data_dir)
         if not self.api and self.config.start_service:
@@ -138,6 +155,8 @@ class Assistant:
             self.started_service = self.api is not None
         if self.api:
             self.api.source = "voice"
+        if self.api and self.config.start_model:
+            self._warm_model()
         if not self.api:
             self.tray.set_state("offline")
             self.tray.notify("ARC is not running", "Start it with: python -m arc_agent")

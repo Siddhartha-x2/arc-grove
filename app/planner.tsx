@@ -37,8 +37,6 @@ import {
   Check,
   Target,
   Clock3,
-  Sparkles,
-  Mic,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
@@ -76,12 +74,6 @@ import DailyPilot, {
 } from './daily-pilot';
 import WeeklyPlanner from './weekly-planner';
 import InstallGrove from './install-grove';
-import LocalCoach from './local-coach';
-import {
-  applyVoiceProposal,
-  undoVoiceState,
-  type VoiceProposal,
-} from '@/lib/voice-commands';
 import {
   togglePilotTask,
   pilotState,
@@ -267,10 +259,6 @@ export default function Planner({
   } | null>(null);
   const [undo, setUndo] = useState<TaskUndo | null>(null);
   const [homeTaskId, setHomeTaskId] = useState('');
-  const [coachOpen, setCoachOpen] = useState(false);
-  const [voiceRevision, setVoiceRevision] = useState(0);
-  const [coachMode, setCoachMode] = useState<'advice' | 'talk'>('advice');
-  const [coachStatus, setCoachStatus] = useState('');
   const [timerMode, setTimerMode] = useState<Timer['mode']>('focus'),
     [focusTask, setFocusTask] = useState(''),
     [focusSubject, setFocusSubject] = useState(''),
@@ -304,7 +292,6 @@ export default function Planner({
       setExampleDate(data.showExample ? dateIST() : null);
       if (data.showExample) setFullDay(true);
       revision.current = data.revision;
-      setVoiceRevision(data.revision);
       setNotes(data.state.notes);
       setTimerMode(data.state.timer?.mode || 'focus');
       setFocusTask(data.state.timer?.task || '');
@@ -369,7 +356,6 @@ export default function Planner({
         };
         if (!response.ok) throw new Error(data.error);
         revision.current = data.revision;
-        setVoiceRevision(data.revision);
         if (
           Object.values(next.days).some((blocks) => blocks.length > 0) ||
           Object.values(next.routines).some((blocks) => blocks.length > 0)
@@ -844,36 +830,6 @@ export default function Planner({
       setZen(false);
     }
   };
-  const commitVoice = async (proposal: VoiceProposal) => {
-    const before = structuredClone(stateRef.current);
-    const appliedAt = Date.now();
-    if (proposal.kind === 'focus') completeLock.current = false;
-    const okay = await save(
-      (s) => applyVoiceProposal(s, proposal, revision.current, Date.now()),
-      'Your confirmed change was saved.',
-    );
-    if (!okay) return false as const;
-    const savedRevision = revision.current;
-    if (proposal.kind === 'focus') {
-      setTimerMode('focus');
-      setFocusTask(proposal.title);
-      setFocusSubject(stateRef.current.timer?.subjectId || '');
-      setFocusTopic('');
-      setDate(dateIST());
-      setView('focus');
-      setZen(false);
-    }
-    return {
-      undo: async () => {
-        if (revision.current !== savedRevision) return false;
-        return save(
-          (s) =>
-            undoVoiceState(before, s, proposal.kind, appliedAt, Date.now()),
-          'Voice change undone.',
-        );
-      },
-    };
-  };
   const postponeTask = (task: Task) => {
     void changeTask(task.id, true);
   };
@@ -1123,37 +1079,6 @@ export default function Planner({
             <strong>{NAV.find((n) => n.id === view)?.label}</strong>
           </div>
           <div className="topbar-right">
-            <LocalCoach
-              mode={coachMode}
-              onModeChange={setCoachMode}
-              revision={voiceRevision}
-              onVoiceCommit={commitVoice}
-              onVoiceNavigate={(view, section) => {
-                navigate(view);
-                if (view === 'pilot' && section && section !== 'log')
-                  setPlannerSection(section);
-                if (view === 'insights' && section === 'log')
-                  setProgressSection('log');
-              }}
-              onVoicePlan={(days) => {
-                setPlannerSection('week');
-                setView('pilot');
-                setPlanningRequest({ days, id: Date.now() });
-              }}
-              open={coachOpen}
-              onOpenChange={setCoachOpen}
-              onConnectionStatus={setCoachStatus}
-              state={state}
-              now={now}
-              disabled={!ready || busy}
-              onChoose={(id) => {
-                setHomeTaskId(id);
-                setView('today');
-              }}
-              onFocus={beginTaskFocus}
-              onEdit={openTask}
-              onPlan={planDay}
-            />
             <output className="save-status">
               {busy ? (
                 <>
@@ -1266,16 +1191,6 @@ export default function Planner({
                   {greeting}, {firstName}.
                 </strong>
                 <span>A little structure. A little more space.</span>{' '}
-                <button
-                  className="text-button voice-home-trigger"
-                  disabled={!ready || busy}
-                  onClick={() => {
-                    setCoachMode('talk');
-                    setCoachOpen(true);
-                  }}
-                >
-                  <Mic size={16} /> Talk to Grove
-                </button>
                 <button
                   className="secondary ux-plan-day"
                   disabled={!ready || busy}
@@ -1638,8 +1553,6 @@ export default function Planner({
 
                   {ready ? (
                     <DailyPilot
-                      accountId={account.id}
-                      coachStatus={coachStatus}
                       onSchedule={() => {
                         setDate(today);
                         setFullDay(true);
@@ -1691,30 +1604,6 @@ export default function Planner({
                       your day together…
                     </output>
                   )}
-                  <section
-                    className="tf-coach-card"
-                    aria-label="Local Coach introduction"
-                  >
-                    <span className="eyebrow">
-                      <Sparkles size={14} /> A LITTLE PERSPECTIVE
-                    </span>
-                    <h2>
-                      Less planning.
-                      <br />
-                      <em>More doing.</em>
-                    </h2>
-                    <p>
-                      Think through your next step with your laptop’s Local
-                      Coach. Your usual DailyPilot is always here.
-                    </p>
-                    <button
-                      className="text-button"
-                      disabled={!ready || busy}
-                      onClick={() => setCoachOpen(true)}
-                    >
-                      Open Local Coach <ArrowUpRight size={14} />
-                    </button>
-                  </section>
                   <section
                     className="daily-progress"
                     aria-label="Today's progress"
@@ -1980,7 +1869,7 @@ export default function Planner({
                   Open planning setup <ArrowUpRight size={14} />
                 </button>
               </section>
-              <InstallGrove accountId={account.id} />
+              <InstallGrove />
               <ConnectArc disabled={!ready || busy} memory={state.arc?.memory} />
             </div>
           )}

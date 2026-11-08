@@ -1,5 +1,10 @@
 # Windows startup — real power-on trial confirmed
 
+> **Being retired (2026-11-08).** Grove no longer needs to start with Windows, and this branch removes the browser
+> voice, Local Coach and Listen features this guide describes. ARC loads Qwen itself and starts from its own shortcut.
+> The plan to switch, the rollback and what needs approval are in [docs/ARC_GROVE_DECOUPLING.md](docs/ARC_GROVE_DECOUPLING.md).
+
+
 On November 3, 2026, the owner confirmed the real shutdown/sign-in trial passed:
 Grove opens, Qwen connects and manual Listen/Replay is audible. Automatic browser
 briefing still fails. The local, unpublished correction and optional Windows voice
