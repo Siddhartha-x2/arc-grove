@@ -23,9 +23,13 @@ prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.m
   - Offline p50 2.05 → 0.005 s.
   - Three wrong answers fixed: the factual question, the local time and the pasted note.
 - **Quality:** 54/54 routing checks on Qwen before and after (median 3.72 → 1.17 s); 360 Python tests pass.
-- **Not done (needs the owner):**
-  - Restart the live ARC to use this code. The restart was blocked this session.
-  - LM Studio settings: 4 parallel slots → 1, and freeing GPU memory, since 7.6 of 8.15 GB is in use.
+- **Live ARC restarted on this code** (owner approved). Read-only checks:
+  - "What time is it?" 6 ms; habits 4 ms; spending total 5 ms.
+  - London time 1.1 s; "capital of Australia" 2.3 s, answered correctly.
+  - The first chat after the restart took 4.6 s (cold).
+  - Idle over 30 s: 0.0% CPU, 38–46 MB, 10 threads per process.
+- **Not done (needs the owner):** LM Studio settings: 4 parallel slots → 1, and freeing GPU memory, since 7.6 of
+  8.15 GB is in use.
 
 ## Habits (2026-11-09, local; VERIFIED live)
 

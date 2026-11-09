@@ -123,14 +123,13 @@ model. Times are end to end, in seconds.
 | Routing checks on Qwen, p90 | 4.71 | 1.9–3.2 | −32 to −60% | Two runs |
 | Time to first words, streamed chat | whole reply | 1.4 s before the end | Earlier output | Window check, short answer |
 | Startup (import / construct / start) | 0.30 / 0.03 / 0.01 | 0.30 / 0.04 / 0.01 | Unchanged | 4 runs each |
-| Idle CPU / memory | 0.10% / 38 MB | Not re-measured live | — | See below |
+| Idle CPU / memory (live service) | 0.10% / 38 MB | 0.0% / 38 MB | Unchanged | 30 s idle after restart |
 
 **Notes on the results:**
 - Scenario 2 got slower because it now actually answers instead of failing fast.
 - Scenario 8's first cold request was 16.5 s before and 5.9 s after.
 - One baseline cold request took 28.5 s (the first chat after start). It wasn't reproduced and isn't counted.
-- **Idle wasn't re-measured live:** restarting the live ARC on the new code was blocked by the permission check.
-  This work changed no background loops, so idle should be unchanged.
+- **Idle was re-measured live** after the owner approved the restart: 0.0% CPU over 30 s, 38–46 MB per process.
 
 ## Quality and reliability
 
