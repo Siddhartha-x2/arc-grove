@@ -127,6 +127,18 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## Habits and streaks (2026-11-09)
+
+Say "track a habit of reading every day" or "gym 4 times a week", then "I went to the gym" or "did my reading
+yesterday".
+- **You approve each change.** Starting a habit, checking one off and stopping one each need a confirm, and each
+  can be undone. You can confirm a check-off with your voice.
+- **Progress:** "how are my habits?" or "what's my gym streak?". Daily habits show a streak of days. Weekly ones
+  show this week's count against the goal and a streak of weeks that met it.
+- **Briefing:** each morning it lists the habits still open today.
+- **Stopping a habit** removes its check-ins too. Undo brings the habit and its history back.
+- **Stays on this PC:** everything is in `%USERPROFILE%\ARC\habits.json`.
+
 ## Tracking what you spend (2026-11-09)
 
 Say "I spent 250 on lunch", "paid ₹80 for an auto", "1200 on groceries yesterday", or several at once: "spent 100 on

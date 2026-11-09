@@ -57,6 +57,9 @@ def parse_amount(text: str) -> float | None:
     Vague amounts ("3 or 4 hundred", "200-300", "a few thousand") return None so ARC asks instead of guessing."""
     if re.search(r"\d\s*(or|to|-|–)\s*\d|\b(hundred|thousand|lakhs?|crores?|few|couple)\b", text, re.I):
         return None
+    # "spent 2 hours reading", "paid for 3 people": durations and counts are never amounts
+    text = re.sub(r"\b\d+(\.\d+)?\s*(hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|km|kms|kg|times|pages|people|persons|friends)\b",
+                  " ", text, flags=re.I)
     for rx in (_CUR_BEFORE, _CUR_AFTER, _AFTER_VERB):
         found = list(rx.finditer(text))
         if found:

@@ -4,6 +4,27 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Habits (2026-11-09, local; VERIFIED live)
+
+- **New:** `arc_agent/habits.py` and the tools `habit.create`, `habit.done`, `habit.status` and `habit.delete`.
+  - Names, frequency and the day are parsed from the user's text, never from model fields.
+  - Check-ins are matched to habit names by word overlap. A tie or no match asks instead of guessing, and the same
+    habit in other words ("gym" and "going to the gym") is refused.
+  - Every change is confirmed and undoable. Only `habit.done` is voice-confirmable.
+  - At most 20 habits, with about 2 years of check-ins each. A damaged `habits.json` reads as empty, and bad
+    fields are dropped.
+  - The briefing lists open habits. Offline, "how are my habits?" is still answered.
+- **Bugs found and fixed:**
+  - "I spent 2 hours reading" was read by the spending log as ₹2. Durations and counts are no longer amounts.
+  - The eval runner never stopped its temporary ARC, so 48 `arc-evals-*` folders were left in `%TEMP%`. New runs
+    leave none; the old folders hold only test data and are left for the owner to delete.
+  - The tray icon test was timing-dependent and failed under load.
+  - Tests left about 50 database connections open.
+- **Live check through the running service:** every proposal was rejected, and `habits.json` is unchanged.
+  - Routing to `habit.create`, `habit.done` and `habit.status` was correct.
+  - "I spent 2 hours reading" went to chat, not to the spending log.
+- **Results:** quality checks 50 of 50 on Qwen 3.5 9B (median about 3.9 seconds); 343 Python tests pass.
+
 ## Spending log (2026-11-09, local; VERIFIED live)
 
 - **New:** `arc_agent/money.py` and the tools `money.add`, `money.summary`, `money.budget` and `money.remove`.

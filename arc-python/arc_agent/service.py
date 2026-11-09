@@ -105,6 +105,7 @@ VOICE_CONFIRMABLE = frozenset({
     "focus.start", "media.control", "rhythm.set",
     "files.open", "desktop.close_app",  # moving, renaming and tidying files need the screen
     "money.add",  # logging a spend is undoable; budgets and deletions need the screen
+    "habit.done",  # checking off a habit is undoable; creating and stopping habits need the screen
 })
 
 
@@ -304,6 +305,7 @@ class ArcService:
         "plan.bundle": "Blocked a whole plan", "focus.start": "Started a focus session", "focus.stop": "Stopped a focus session",
         "media.control": "Pressed a media key", "rhythm.set": "Changed a daily notification",
         "money.add": "Logged spending", "money.budget": "Changed the budget", "money.remove": "Deleted an expense",
+        "habit.create": "Started a habit", "habit.done": "Checked off a habit", "habit.delete": "Stopped a habit",
     }
 
     def activity(self, limit: int = 12) -> list[dict[str, Any]]:

@@ -37,6 +37,7 @@ from . import planner
 from . import study
 from . import pc_health
 from . import money
+from . import habits
 from .multistep import NOT_IN_PLAN, PlanRunner, clauses, looks_compound
 from .preferences import Preferences
 from .timeutil import zoned
@@ -78,6 +79,7 @@ _WHY = re.compile(r"^(why|why that|why this|why that one)\??$", re.I)
 # When the model is offline, these read-only requests can still be answered without it.
 _OFFLINE = (
     (money.SUMMARY_WORDS, "money.summary"),
+    (re.compile(r"\b(habits?|streaks?)\b", re.I), "habit.status"),
     (re.compile(r"\b(behind|overdue|late on)\b", re.I), "review.behind"),
     (re.compile(r"^(i want to|i'd like to|help me (learn|improve|get better))\b", re.I), "plan.goal"),
     (re.compile(r"\d\s*%\s*of\s*\d|\d\s*(%|[-+*/^x×÷])\s*\d|\b(time in|days? until|what day is|battery|what'?s the date)\b|\d\s*(km|kg|miles?|lbs?|feet|ft|cm|°?[cf])\s+(in|to)\b", re.I), "util.answer"),
@@ -194,6 +196,7 @@ class Agent:
         self.plans = PlanRunner(self)  # multi-step requests
         self.study = study.StudyStore(approvals.audit_file.parent)  # quiz scores and missed questions
         self.money = money.MoneyStore(approvals.audit_file.parent)  # the spending log (a record only; never moves money)
+        self.habits = habits.HabitStore(approvals.audit_file.parent)  # habits and their check-ins
         self.pc_reader: Callable[..., pc_health.Snapshot] = pc_health.read  # how the laptop is doing (read-only)
 
     # ---- tools -------------------------------------------------------------
@@ -259,6 +262,14 @@ class Agent:
             ToolSpec("money.budget", "Set or remove the user's monthly spending budget (needs confirmation, undoable).", "arc", "confirm", self._money_budget,
                      {"text": Param(str, 2000, True)}),
             ToolSpec("money.remove", "Delete one logged expense the user names, or their last one (needs confirmation, undoable).", "arc", "confirm", self._money_remove,
+                     {"text": Param(str, 2000, True)}),
+            ToolSpec("habit.create", "Start tracking a new habit the user names, daily or N times a week ('track a habit of reading every day', "
+                     "'gym 4 times a week'). Needs confirmation, undoable.", "arc", "confirm", self._habit_create, {"text": Param(str, 2000, True)}),
+            ToolSpec("habit.done", "Check off one of the user's tracked habits for today or yesterday ('I went to the gym', 'did my reading', "
+                     "'meditated yesterday'). Needs confirmation, undoable.", "arc", "confirm", self._habit_done, {"text": Param(str, 2000, True)}),
+            ToolSpec("habit.status", "How the user's habits are going: streaks, this week's count and what's left today ('how are my habits', "
+                     "'what's my gym streak').", "arc", "read", self._habit_status, {"text": Param(str, 2000)}),
+            ToolSpec("habit.delete", "Stop tracking a habit the user names (needs confirmation, undoable).", "arc", "confirm", self._habit_delete,
                      {"text": Param(str, 2000, True)}),
             ToolSpec("study.quiz", "Quiz the user on a topic using questions made from their own notes and documents, or on their past mistakes "
                      "('quiz me on normalization', 'test me on deadlocks from my OS notes', 'quiz me on my mistakes'). text: the request; target: a file they name.",
@@ -1134,7 +1145,8 @@ class Agent:
         """Briefing lines only for things worth acting on: the laptop (no network check) and the monthly budget."""
         lines = []
         for read in (lambda: pc_health.health_line(self.pc_reader(0, online=lambda: None, apps=False)),
-                     lambda: money.budget_line(self.money, self._today())):
+                     lambda: money.budget_line(self.money, self._today()),
+                     lambda: habits.briefing_line(self.habits, self._today())):
             try:
                 line = read()
             except Exception:
@@ -1142,6 +1154,85 @@ class Agent:
             if line:
                 lines.append(line)
         return " ".join(lines) or None
+
+    # ---- habits --------------------------------------------------------------------------------------------
+    def _which_habit(self, text: str) -> dict[str, Any] | str:
+        hs = self.habits.read()["habits"]
+        if not hs:
+            return "You're not tracking any habits yet. Say “track a habit of reading every day”."
+        scored = sorted(((habits.matches(text, h["name"]), h) for h in hs), key=lambda x: -x[0])
+        if not scored[0][0]:
+            return "Which habit? You track: " + ", ".join(h["name"] for h in hs) + "."
+        if len(scored) > 1 and scored[1][0] == scored[0][0]:
+            return "Which one: " + " or ".join(h["name"] for n, h in scored if n == scored[0][0]) + "?"
+        return scored[0][1]
+
+    def _habit_create(self, text: str) -> dict[str, Any]:
+        name = habits.name_from(text)
+        if len(habits.words(name)) == 0:
+            return {"reply": "What habit should I track? Say it like “track a habit of reading every day” or “gym 4 times a week”."}
+        current = self.habits.read()["habits"]
+        if any(habits.same(name, h["name"]) for h in current):
+            return {"reply": f"You already track a habit like “{name}”. Ask “how are my habits?” to see it."}
+        if len(current) >= habits.MAX_HABITS:
+            return {"reply": f"You already track {habits.MAX_HABITS} habits; stop one first."}
+        per = habits.per_week(text)
+        today = self._today()
+
+        def execute() -> dict[str, Any]:
+            h = self.habits.add(name, per, today)
+
+            def undo() -> str:
+                return f"Stopped tracking {h['name']}." if self.habits.remove(h["id"]) else "That habit was already gone."
+
+            return {"reply": f"Tracking {h['name']} {habits.often(per)}. Tell me when you've done it, like “did {h['name']}”.", "receipt_id": self._local_receipt(undo)}
+
+        return self._propose("habit.create", f"Track a habit: {name}, {habits.often(per)}.", {"habit": name, "often": habits.often(per)}, execute)
+
+    def _habit_done(self, text: str) -> dict[str, Any]:
+        h = self._which_habit(text)
+        if isinstance(h, str):
+            return {"reply": h}
+        today = self._today()
+        day = habits.day_of(text, today)
+        if day in self.habits.read()["log"].get(h["id"], []):
+            return {"reply": f"{h['name']} is already checked off for {'today' if day == today else 'yesterday'}."}
+        when = "today" if day == today else "yesterday"
+
+        def execute() -> dict[str, Any]:
+            if not self.habits.mark(h["id"], day):
+                return {"reply": f"{h['name']} was already checked off for {when}."}
+
+            def undo() -> str:
+                self.habits.mark(h["id"], day, done=False)
+                return f"Unchecked {h['name']} for {when}."
+
+            rid = self._local_receipt(undo)
+            return {"reply": f"Checked off {h['name']} for {when}. " + habits.status(self.habits, today, only=h["name"]).removeprefix("Habits: "), "receipt_id": rid}
+
+        return self._propose("habit.done", f"Check off {h['name']} for {when} ({day}).", {"habit": h["name"], "day": day}, execute)
+
+    def _habit_status(self, text: str = "") -> dict[str, Any]:
+        only = "" if re.search(r"\b(habits|all)\b", text, re.I) else text
+        return {"reply": habits.status(self.habits, self._today(), only=only)}
+
+    def _habit_delete(self, text: str) -> dict[str, Any]:
+        h = self._which_habit(text)
+        if isinstance(h, str):
+            return {"reply": h}
+
+        def execute() -> dict[str, Any]:
+            gone = self.habits.remove(h["id"])
+            if not gone:
+                return {"reply": "That habit was already gone."}
+
+            def undo() -> str:
+                self.habits.restore(*gone)
+                return f"Tracking {h['name']} again, with its history."
+
+            return {"reply": f"Stopped tracking {h['name']}. Undo brings it back with its history.", "receipt_id": self._local_receipt(undo)}
+
+        return self._propose("habit.delete", f"Stop tracking {h['name']} (its check-ins are removed too; undo restores them).", {"habit": h["name"]}, execute)
 
     # ---- spending log ----------------------------------------------------------------------------------
     def _money_add(self, text: str) -> dict[str, Any]:
@@ -1962,6 +2053,8 @@ class Agent:
                     "Use pc.status for how the laptop or PC is doing, why it is slow, RAM, CPU or disk space (not ARC's memory of facts: that is memory.recall). "
                     "Use money.add when the user says they spent or paid an amount; money.summary for how much they spent or where their money went; "
                     "money.budget to set or remove a monthly budget; money.remove to delete a logged expense. These are only a spending log. "
+                    "Use habit.create to start tracking a habit, habit.done when the user says they did one of their habits (went to the gym, "
+                    "read, meditated), habit.status for streaks and how habits are going, habit.delete to stop tracking one. "
                     "Use study.quiz when the user asks to be quizzed or tested on a topic, or on their mistakes, and study.progress for how their "
                     "quizzes are going or what to revise. "
                     "Use web.search only when the user explicitly asks to search the web, look something up online or wants the latest public information. "
@@ -1993,7 +2086,7 @@ class Agent:
             return {"target": (str(fields.get("target") or "") or text)[:200]}
         if tool == "files.ask":
             return {"text": text, **({"target": str(fields["target"])[:200]} if fields.get("target") else {})}
-        if tool.startswith("money."):
+        if tool.startswith(("money.", "habit.")):
             return {"text": text}
         if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget", "routine.create", "reminder.cancel", "screen.describe", "util.answer"):
             return {"text": text}
