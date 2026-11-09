@@ -4,6 +4,9 @@ before anything runs."""
 
 from __future__ import annotations
 
+import json
+import re
+
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
 
@@ -82,6 +85,21 @@ class ToolRegistry:
             {"name": t.name, "description": t.description, "connector": t.connector, "effect": t.effect, "params": ", ".join(t.params)}
             for t in self._tools.values()
         ]
+
+    def compact_catalog(self, only: list[str] | None = None) -> str:
+        """The catalog as one line per tool, for the routing prompt: about a third of the tokens of the JSON form, and
+        identical on every request so the model server can reuse it. Descriptions from external (mcp.*) servers are
+        untrusted: flattened to one line, capped and quoted, so they can't fake catalog lines or instructions."""
+        lines = []
+        for t in self._tools.values():
+            if only is not None and t.name not in only:
+                continue
+            desc = t.description
+            if t.name.startswith("mcp."):
+                desc = "untrusted description: " + json.dumps(re.sub(r"\s+", " ", desc)[:300], ensure_ascii=False)
+            # "Fields:" after the description keeps the model filling them (measured: name(fields) form left 2 of 5 empty)
+            lines.append(f"- {t.name}: {desc} Fields: {', '.join(t.params) or 'none'}.")
+        return "\n".join(lines)
 
     def call(self, name: str, args: dict[str, Any]) -> Any:
         spec = self.get(name)

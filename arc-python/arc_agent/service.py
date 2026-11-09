@@ -295,6 +295,22 @@ class ArcService:
                 self._speaking.set()
         return {"stopped": was}
 
+    def partial_sink(self, source: str, client: str) -> Callable[[str], None]:
+        """Partial answer text for the window while the model writes: at most ~5 updates a second, and passed
+        through the same false-claim filter as final replies, so a draft can never say something was done."""
+        from .agent import honest
+
+        last = [0.0]
+
+        def sink(text: str) -> None:
+            now = time.monotonic()
+            if now - last[0] < 0.2:
+                return
+            last[0] = now
+            self.events.publish("partial", replace=True, text=honest(text)[0][:4000], source=source, client=client)
+
+        return sink
+
     TOOL_LABELS = {
         "grove.create_task": "Created a Grove task", "grove.reschedule_task": "Moved a Grove task", "grove.set_priority": "Changed a priority",
         "grove.complete_task": "Completed a Grove task", "grove.delete_task": "Deleted a Grove task", "grove.schedule_block": "Put a block on the Clock",
@@ -581,7 +597,7 @@ class ArcService:
                         source = body.get("source") if body.get("source") in ("voice", "window", "cli") else ("window" if role == "ui" else "cli")
                         client = str(body.get("client", ""))[:40]
                         service.events.publish("user", text=text[:2000], source=source, client=client)
-                        out = service.agent.handle(text, body.get("session_id"))
+                        out = service.agent.handle(text, body.get("session_id"), on_text=service.partial_sink(source, client))
                         if out.get("proposal"):
                             out["proposal"]["voice_ok"] = voice_ok(out["proposal"])
                         files = (out.get("data") or {}).get("files") if isinstance(out.get("data"), dict) else None

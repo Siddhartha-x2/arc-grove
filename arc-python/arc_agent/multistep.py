@@ -106,7 +106,7 @@ class PlanRunner:
         step = {
             "type": "object",
             "additionalProperties": False,
-            "required": ["tool", "step", *FIELDS],
+            "required": ["tool", "step"],  # other fields only when the step needs them (fewer output tokens)
             "properties": {
                 "tool": {"type": "string", "enum": tools},
                 "step": {"type": "string"},
@@ -122,16 +122,17 @@ class PlanRunner:
             [
                 {
                     "role": "system",
-                    "content": f"You plan requests for ARC, a personal assistant. Today is {today}. Split the request into the separate actions it asks for, "
+                    "content": "You plan requests for ARC, a personal assistant. The request JSON gives today's date. Split the request into the separate actions it asks for, "
                     f"in the order the user wants them, at most {MAX_STEPS}. Each step uses exactly one tool from the catalog, with the same fields a single "
                     "request would use (due YYYY-MM-DD, time 24-hour HH:MM, minutes as digits, target: an app name or words from a file name). "
                     "step: a short label for the step, like 'Find your resume'. text: the user's words for just this step (for memory.remember, the fact). "
                     "Keep one action whole: a task or reminder title that contains 'and' is one step ('read and summarise chapter 3' is one title). "
                     "When a step says 'it', 'them' or 'that file', repeat the words that name the thing from the earlier step. "
                     "Words like 'then', 'after that' and 'and then' always start a new step: 'open notepad and then start a 25 minute focus session' is two steps "
-                    "(desktop.open_app, then focus.start). If the request is really one action, return one step. Never invent steps the user didn't ask for. Return JSON only.",
+                    "(desktop.open_app, then focus.start). If the request is really one action, return one step. Never invent steps the user didn't ask for. Return JSON only."
+                    "\n\nCatalog (tool: what it does, and the fields it uses):\n" + a.tools.compact_catalog(tools),
                 },
-                {"role": "user", "content": json.dumps({"catalog": [t for t in a.tools.catalog() if t["name"] in tools], "recentConversation": recent, "request": text})},
+                {"role": "user", "content": json.dumps({"today": today, "recentConversation": recent, "request": text})},
             ],
             schema=schema,
             max_tokens=600,

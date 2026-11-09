@@ -50,6 +50,7 @@ export type ArcEvent =
   | { id: number; type: "decision"; proposal_id: string; decision: "confirm" | "reject"; reply: string; receipt_id?: string; failed?: boolean }
   | { id: number; type: "undo"; receipt_id: string; reply: string; failed?: boolean }
   | { id: number; type: "speaking"; on: boolean }
+  | { id: number; type: "partial"; text: string; source?: string; client?: string }
   | { id: number; type: "state"; state: string };
 
 export class LockedError extends Error {}

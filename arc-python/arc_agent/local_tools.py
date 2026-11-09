@@ -136,6 +136,19 @@ def world_time(text: str, now: float) -> str | None:
     return None
 
 
+_LOCAL_TIME = re.compile(r"(what('?s| is) the )?time( is it)?( now| right now| here)?|what time is it( now| right now| here)?|"
+                         r"(tell me )?the time( please)?|current time", re.I)
+
+
+def local_time(text: str, now: float, tz: str) -> str | None:
+    """The time here, for "what time is it?" (not "what time is my exam", which isn't a clock question)."""
+    t = re.sub(r"^(hey\s+|ok\s+)?arc[,!.:]?\s+|^please\s+", "", text.strip(), flags=re.I).strip(" ?!.,").replace("’", "'")
+    if not _LOCAL_TIME.fullmatch(t):
+        return None
+    d = datetime.fromtimestamp(now, zone(tz))
+    return f"It's {d.strftime('%H:%M')} on {d.strftime('%A %d %B')}."
+
+
 def _parse_day(s: str, today: date) -> date | None:
     s = s.strip().lower().rstrip("?.")
     if m := re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", s):
@@ -202,7 +215,8 @@ def answer(text: str, now: float, tz: str, power: Callable[[], str | None] = bat
     t = text.strip()
     if re.search(r"\bbattery\b|\bcharge left\b", t, re.I):
         return power()
-    for fn in (lambda: world_time(t, now), lambda: dates(t, now, tz if valid_zone(tz) else "UTC"), lambda: convert(t)):
+    here = tz if valid_zone(tz) else "UTC"
+    for fn in (lambda: world_time(t, now), lambda: local_time(t, now, here), lambda: dates(t, now, here), lambda: convert(t)):
         out = fn()
         if out:
             return out

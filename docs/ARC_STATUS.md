@@ -4,6 +4,29 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Performance pass (2026-11-09, measured; full report in `docs/ARC_PERFORMANCE.md`)
+
+- **Where the time went:** the routing reply (all 11 fields every time, about 3 s of output at 27 tokens/s) and a
+  roughly 4,800-token routing prompt. ARC's own Python work is under 50 ms per request.
+- **Changes:**
+  - The routing reply requires only `tool`, with a compact, byte-identical catalog and prompt start.
+  - Fast routes for unambiguous read-only questions (`fastpath.py`). Fast routes only reach read-only tools.
+  - Exact local time.
+  - Missing fields are filled from the user's words, only for fixed shapes.
+  - Plain questions go to chat instead of the calculator; pasted text goes to chat.
+  - A 0.25 s model-server check, so offline answers come in milliseconds.
+  - The per-call status and connection overhead is gone.
+  - Streamed answers in the window. Drafts pass the false-claim filter, and the feed keeps only the newest one.
+- **Benchmark** (`python -m tests.bench`, 55 warm requests, original code vs new):
+  - p50 3.78 → 1.22 s; p95 12.74 → 5.29 s.
+  - Prompt tokens per request 5,215 → 2,624; output tokens 109 → 41.
+  - Offline p50 2.05 → 0.005 s.
+  - Three wrong answers fixed: the factual question, the local time and the pasted note.
+- **Quality:** 54/54 routing checks on Qwen before and after (median 3.72 → 1.17 s); 360 Python tests pass.
+- **Not done (needs the owner):**
+  - Restart the live ARC to use this code. The restart was blocked this session.
+  - LM Studio settings: 4 parallel slots → 1, and freeing GPU memory, since 7.6 of 8.15 GB is in use.
+
 ## Habits (2026-11-09, local; VERIFIED live)
 
 - **New:** `arc_agent/habits.py` and the tools `habit.create`, `habit.done`, `habit.status` and `habit.delete`.

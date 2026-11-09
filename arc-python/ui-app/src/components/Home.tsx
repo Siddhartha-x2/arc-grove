@@ -199,7 +199,9 @@ function TurnView({ t }: { t: Turn }) {
       )}
       {(t.pending || t.reply) && (
         <ArcMessage time={t.pending ? undefined : t.at}>
-          {t.pending ? (
+          {t.pending && t.draft ? (
+            <p className="whitespace-pre-line text-[0.94rem] leading-[1.72] text-bone-100 opacity-70" aria-live="polite" aria-busy="true">{t.draft}</p>
+          ) : t.pending ? (
             <span className="thinking-dots" aria-label="ARC is thinking">
               <i /><i /><i />
             </span>

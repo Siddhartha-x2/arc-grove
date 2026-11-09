@@ -38,6 +38,7 @@ from . import study
 from . import pc_health
 from . import money
 from . import habits
+from . import fastpath
 from .multistep import NOT_IN_PLAN, PlanRunner, clauses, looks_compound
 from .preferences import Preferences
 from .timeutil import zoned
@@ -50,6 +51,16 @@ _STOP = {
     "please", "arc", "hey", "mark", "complete", "done", "delete", "remove", "block", "schedule", "clock", "from", "at",
 }
 PRIORITIES = ("high", "medium", "low")
+# Whole requests with a fixed shape: when the model leaves one of these fields out, the user's own words fill it.
+# (The app allowlist and the file index still decide what the words refer to.)
+_FROM_WORDS = {
+    "files.rename": re.compile(r"(?:please\s+)?rename\s+(?:the\s+|my\s+)?(?P<target>.+?)\s+(?:to|as)\s+(?P<title>.+?)[.!?]*", re.I),
+    "files.move": re.compile(r"(?:please\s+)?move\s+(?:the\s+|my\s+)?(?P<target>.+?)\s+(?:in)?to\s+(?:the\s+|my\s+)?(?P<destination>.+?)(?:\s+folder)?[.!?]*", re.I),
+    "desktop.open_app": re.compile(r"(?:please\s+)?(?:open|launch|start)\s+(?:the\s+|my\s+)?(?P<target>.+?)(?:\s+app)?[.!?]*", re.I),
+    "desktop.close_app": re.compile(r"(?:please\s+)?(?:close|quit|exit)\s+(?:the\s+|my\s+)?(?P<target>.+?)(?:\s+app)?[.!?]*", re.I),
+    "files.open": re.compile(r"(?:please\s+)?open\s+(?:the\s+|my\s+)?(?P<target>.+?)[.!?]*", re.I),
+}
+PASTE_CHARS = 400  # longer requests carry pasted text: answered in chat, never planned as several commands
 FIELDS = ("text", "kind", "task_query", "title", "due", "time", "minutes", "priority", "target", "destination")
 # Chat replies that claim an action happened. Only an approved proposal changes anything, so a chat reply
 # that says it did something is false and is corrected before the user hears it.
@@ -975,7 +986,7 @@ class Agent:
             return {"reply": f"I can't read {self._where(hit)}'s contents, but I can open it for you."}
         try:
             summary = str(
-                self.model.complete(
+                self._write(
                     [
                         {
                             "role": "system",
@@ -1017,7 +1028,7 @@ class Agent:
         num = {s_["full"]: i for i, s_ in enumerate(sources, 1)}
         passages = [{"source": num[p["full"]], "file": p["name"], "text": p["text"][:1400]} for p in found]
         try:
-            answer = str(self.model.complete(
+            answer = str(self._write(
                 [
                     {"role": "system",
                      "content": "Answer the user's question using ONLY the passages from their own documents. Cite the source number in brackets after "
@@ -1125,7 +1136,7 @@ class Agent:
         passages = [{"source": i, "title": s["title"], "site": (s["url"].split("/")[2] if "//" in s["url"] else ""),
                      "text": (s["snippet"] + "\n" + s.get("text", ""))[:2500]} for i, s in enumerate(sources, 1)]
         try:
-            answer = str(self.model.complete(
+            answer = str(self._write(
                 [
                     {"role": "system", "content": f"Today is {self._today()}. Answer the user's question using ONLY these web results. Cite the source number "
                      "in brackets after each fact, like [1]. If the results don't answer it, say so. Keep it short: a few sentences or up to six bullets. "
@@ -1569,7 +1580,7 @@ class Agent:
 
     def _chat(self, text: str = "") -> dict[str, Any]:
         ctx = self._ctx().build(text, "chat", self._turns, memory_limit=6)
-        reply = self.model.complete(
+        reply = self._write(
             [
                 {
                     "role": "system",
@@ -2008,7 +2019,7 @@ class Agent:
         schema = {
             "type": "object",
             "additionalProperties": False,
-            "required": ["tool", *FIELDS],
+            "required": ["tool"],  # only the fields a tool needs are written: each empty field cost ~6 output tokens (~0.2 s)
             "properties": {
                 "tool": {"type": "string", "enum": self.tools.names()},
                 "text": {"type": "string"},
@@ -2027,8 +2038,10 @@ class Agent:
             [
                 {
                     "role": "system",
-                    "content": f"You route requests for ARC, a personal assistant. Pick exactly one tool from the catalog. Today is {today}; tomorrow is {tomorrow}. "
-                    'Fill only the fields the tool needs; leave the rest "". text: the text to echo or the fact to remember. '
+                    "content": "You route requests for ARC, a personal assistant. Pick exactly one tool from the catalog at the end. "
+                    "The request JSON gives today's and tomorrow's dates; use them for due dates. "
+                    "Write only the fields the chosen tool needs and leave the others out. text: only the fact to remember, what to remind about, "
+                    "or the words to echo; leave text out for other tools (ARC already has the user's words). "
                     "kind: memory kind: goal (something to achieve), project, preference, routine, commitment (a dated event, deadline or promise), "
                     "learning (what the user knows or studies), decision, context (anything else); plan only for a plan ARC drafted that the user wants kept. "
                     "task_query: the user's own words naming an existing task. title: the name for a new task or block. due: YYYY-MM-DD. "
@@ -2064,9 +2077,12 @@ class Agent:
                     "Use util.answer for arithmetic, percentages, unit conversions, the time in another city, dates, days until a date and the battery. "
                     "Use media.control to play/pause music, skip tracks or change the volume; focus.start to start a focus session now (minutes, title), focus.stop to end it; "
                     "rhythm.set to schedule the daily morning briefing (target morning) or evening wrap-up (target evening) at a time, or turn them off. "
-                    "Use chat for anything else. Return JSON only.",
+                    "If the request itself contains the text to work on (pasted notes or a long passage), use chat: files.* tools are only for "
+                    "files on the PC that the user names. Use chat for anything else. Return JSON only."
+                    "\n\nCatalog (tool: what it does, and the fields it uses):\n" + self.tools.compact_catalog(),
                 },
-                {"role": "user", "content": json.dumps({"catalog": self.tools.catalog(), "recentConversation": recent, "request": text})},
+                # Everything that changes per request comes last, so the instructions and catalog above stay an identical prefix.
+                {"role": "user", "content": json.dumps({"today": today, "tomorrow": tomorrow, "recentConversation": recent, "request": text})},
             ],
             schema=schema,
             max_tokens=200,
@@ -2127,9 +2143,31 @@ class Agent:
             m = str(fields.get("minutes") or "")
             return {"text": text, **({"minutes": m} if m.isdigit() else {})}
         params = self.tools.get(tool).params
-        return {k: fields.get(k) for k in params if fields.get(k) not in (None, "")}
+        out = {k: fields.get(k) for k in params if fields.get(k) not in (None, "")}
+        m = _FROM_WORDS[tool].fullmatch(text.strip()) if tool in _FROM_WORDS else None
+        if m:
+            for k, v in m.groupdict().items():
+                if k in params and k not in out and v and v.strip() and not re.search(r"\bthen\b|\band\s+(remind|open|start|close|move|rename)\b", v, re.I):
+                    out[k] = v.strip(" '\"“”")[:200]
+        return out
 
-    def handle(self, text: str, session_id: str | None = None) -> dict[str, Any]:
+    def _write(self, messages: list[dict[str, str]], max_tokens: int = 300) -> str:
+        """A plain-text answer from the model, streamed to whoever asked for partial text (the window), if anyone."""
+        on_text = getattr(self._local, "on_text", None)
+        stream = getattr(self.model, "stream_text", None)
+        if on_text is not None and callable(stream):
+            return stream(messages, max_tokens, on_text)
+        return str(self.model.complete(messages, max_tokens=max_tokens))
+
+    def handle(self, text: str, session_id: str | None = None, on_text: Callable[[str], None] | None = None) -> dict[str, Any]:
+        """on_text, if given, receives partial answer text while the model writes (display only; the result is final)."""
+        self._local.on_text = on_text
+        try:
+            return self._handle_turn(text, session_id)
+        finally:
+            self._local.on_text = None
+
+    def _handle_turn(self, text: str, session_id: str | None) -> dict[str, Any]:
         sid = self.sessions.open(session_id)
         self._local.turns = self.sessions.recent(sid)
         self._local.sid = sid
@@ -2152,6 +2190,14 @@ class Agent:
             tmp.replace(self._activity)
         except OSError:
             pass
+
+    def _fast_route(self, text: str) -> str | None:
+        """A read-only tool for a short, unambiguous request (see fastpath.py), or None to route with the model."""
+        tool = fastpath.route(text, lambda t: local_tools.answer(t, self.now(), self._tz(), power=self.battery) is not None)
+        if not tool or tool not in self.tools.names() or self.tools.get(tool).effect != "read":
+            return None
+        self.approvals.audit("fast_route", tool=tool)
+        return tool
 
     def _follow_up(self, text: str, sid: str) -> tuple[str, dict[str, Any]] | None:
         """Short follow-ups to the current plan, resolved without the model: a new time budget, 'save this plan', 'why?'."""
@@ -2200,6 +2246,8 @@ class Agent:
             name, fields = "system.echo", {"text": text[5:].strip()}
         elif head in slash:
             name, fields = slash[head], {}
+        elif (fast := self._fast_route(text)) is not None:
+            name, fields = fast, {}  # unambiguous and read-only: no routing call to the model
         elif (follow := self._follow_up(text, sid)) is not None:
             name, fields = follow
             if name == "_why":
@@ -2215,7 +2263,7 @@ class Agent:
         else:
             try:
                 fields = None
-                if looks_compound(text):  # maybe several actions: plan them as typed steps
+                if len(text) <= PASTE_CHARS and looks_compound(text):  # maybe several actions: plan them as typed steps
                     try:
                         raw = self.plans.split(text, self.sessions.recent(sid))
                     except ToolError:
@@ -2255,6 +2303,11 @@ class Agent:
             except ToolError:
                 self.approvals.audit("route_failed", reason="invalid")
                 return {"reply": "I couldn't understand that safely. Nothing was changed."}
+        if (name == "util.answer" and not re.search(r"\d|[%+*/^=×÷]|\b(percent|convert|times|plus|minus|divided)\b", text, re.I)
+                and local_tools.answer(text, self.now(), self._tz(), power=self.battery) is None):
+            name = "chat"  # a plain question ("the capital of Australia"), not a calculation ARC refuses to guess at
+        if name in ("files.summarize", "files.ask") and len(text) > PASTE_CHARS:
+            name = "chat"  # the text to work on is in the request itself, not in a file
         if name == "files.summarize" and (not str(fields.get("target") or "").strip() or _QUESTION.match(text)):
             name = "files.ask"  # a question about documents (or no file named) is answered from the passages, with sources
         try:

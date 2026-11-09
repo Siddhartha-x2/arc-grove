@@ -87,6 +87,12 @@ def cases(today: str) -> list[Case]:
         Case("I went to the gym today", ("habit.done",)),
         Case("what's my reading streak", ("habit.status",)),
         Case("I spent 2 hours reading", ("habit.done", "chat")),
+        Case("what time is it?", ("util.answer",)),
+        Case("thanks a lot", ("chat",)),
+        Case("Here are my notes from class: normalization splits relations to remove redundancy; 1NF needs atomic values, 2NF removes "
+             "partial dependencies, 3NF removes transitive dependencies and BCNF needs every determinant to be a key. "
+             "Explain the difference between 3NF and BCNF in two sentences.", ("chat",)),
+        Case("what's the time in Tokyo", ("util.answer",)),
         Case("search the web for the latest Python release", ("web.search",)),
         Case("look up the population of Hyderabad online", ("web.search",)),
         Case("do I have any unread emails", ("email.unread",)),
@@ -133,7 +139,8 @@ def _run(model: Any, tmp: Path, out_dir: Path | None, log: Callable[[str], None]
                     got = {"compound": compound, "steps": tools}
                     field_ok: dict[str, bool] = {}
                 else:
-                    out = agent._route(c.text, [])
+                    fast = agent._fast_route(c.text)  # ARC answers these without the model; judge what it would do
+                    out = {"tool": fast} if fast else agent._route(c.text, [])
                     tool = str(out.get("tool"))
                     try:  # judge the arguments ARC would actually use (it reads durations and times from the words too)
                         out = {**out, **agent._args_for(tool, out, c.text)}

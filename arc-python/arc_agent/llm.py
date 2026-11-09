@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import re
 import socket
+import time
+from collections import deque
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -50,8 +52,26 @@ class LMStudioProvider:
         self.timeout = timeout
         self._open = opener
         self.embedding_model = embedding_model
+        # Timings and token counts of recent calls (never content): for `python -m tests.bench` and diagnostics.
+        self.calls: deque[dict[str, Any]] = deque(maxlen=500)
+        self._ok_at = 0.0  # last successful answer from the server (monotonic)
+        self._ready: tuple[float, ModelStatus] | None = None  # a recent "ready" status, reused briefly
+
+    def _listening(self) -> bool:
+        """A quarter-second check that the model server accepts connections. On Windows a refused local connection
+        is retried for ~2 seconds, which made every request wait that long when LM Studio was closed. Only for the
+        real network opener (tests inject their own)."""
+        if self._open is not urllib.request.urlopen or time.monotonic() - self._ok_at < self.TRUST_S:
+            return True  # it answered moments ago: skip the probe (~15 ms); after any failure it probes again
+        try:
+            with socket.create_connection(("127.0.0.1", int(self.base.rsplit(":", 1)[1])), timeout=0.25):
+                return True
+        except OSError:
+            return False
 
     def _request(self, path: str, body: dict[str, Any] | None, timeout: float, limit: int = 200_000) -> dict[str, Any]:
+        if not self._listening():
+            raise ModelError("offline", "LM Studio is not reachable on this PC.")
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -61,11 +81,15 @@ class LMStudioProvider:
             with self._open(req, timeout=timeout) as res:
                 raw = res.read(limit)
         except urllib.error.HTTPError as e:
+            self._ok_at, self._ready = 0.0, None
             raise ModelError("error", f"The local model returned HTTP {e.code}.") from None
         except (socket.timeout, TimeoutError):
+            self._ok_at, self._ready = 0.0, None
             raise ModelError("timeout", "The local model took too long to answer.") from None
         except (urllib.error.URLError, ConnectionError, OSError):
+            self._ok_at, self._ready = 0.0, None
             raise ModelError("offline", "LM Studio is not reachable on this PC.") from None
+        self._ok_at = time.monotonic()
         try:
             return json.loads(raw)
         except json.JSONDecodeError:
@@ -81,8 +105,21 @@ class LMStudioProvider:
                 return ModelStatus("ready", m["loaded_instances"][0].get("id"), m.get("display_name"))
         return ModelStatus("unloaded")
 
-    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any] | None = None, max_tokens: int = 300) -> Any:
+    TRUST_S = 30.0  # skip the connect probe this long after a successful answer
+    READY_S = 3.0  # reuse a "ready" status this long (a route and its chat reply check once, not twice)
+
+    def _ready_status(self) -> ModelStatus:
+        now = time.monotonic()
+        if self._ready and now - self._ready[0] < self.READY_S:
+            return self._ready[1]
         st = self.status()
+        self._ready = (now, st) if st.state == "ready" else None
+        return st
+
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any] | None = None, max_tokens: int = 300) -> Any:
+        t0 = time.perf_counter()
+        st = self._ready_status()
+        t_status = time.perf_counter() - t0
         if st.state != "ready":
             raise ModelError(f"model_{st.state}", "The local model is not available.")
         body: dict[str, Any] = {
@@ -96,7 +133,13 @@ class LMStudioProvider:
         }
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "arc_output", "strict": True, "schema": schema}}
+        t1 = time.perf_counter()
         data = self._request("/v1/chat/completions", body, self.timeout)
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        self.calls.append({"at": time.time(), "status_s": round(t_status, 4), "model_s": round(time.perf_counter() - t1, 4),
+                           "schema": bool(schema), "max_tokens": max_tokens, "prompt_chars": sum(len(str(m.get("content", ""))) for m in messages),
+                           "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+                           "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens") if isinstance(usage.get("prompt_tokens_details"), dict) else None})
         choice = (data.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         if not message or choice.get("finish_reason") == "length" or message.get("tool_calls") or message.get("function_call"):
@@ -108,6 +151,73 @@ class LMStudioProvider:
             return json.loads(content)
         except json.JSONDecodeError:
             raise ModelError("malformed", "The local model did not return valid JSON.") from None
+
+    def stream_text(self, messages: list[dict[str, str]], max_tokens: int, on_text: Callable[[str], None]) -> str:
+        """A plain-text answer, streamed: on_text gets the text so far as it's written (the first words arrive in
+        well under a second instead of after the whole answer). Same checks as complete(): a cut-off or tool-call
+        reply is refused. Structured (schema) calls never stream."""
+        t0 = time.perf_counter()
+        st = self._ready_status()
+        t_status = time.perf_counter() - t0
+        if st.state != "ready":
+            raise ModelError(f"model_{st.state}", "The local model is not available.")
+        if not self._listening():
+            raise ModelError("offline", "LM Studio is not reachable on this PC.")
+        body = {"model": st.model_id, "messages": messages, "temperature": 0.1, "max_tokens": max_tokens, "stream": True, "store": False,
+                "reasoning_effort": "none", "stream_options": {"include_usage": True}}
+        headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})}
+        req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST")
+        parts: list[str] = []
+        finish, usage, first = None, {}, None
+        t1 = time.perf_counter()
+        try:
+            with self._open(req, timeout=self.timeout) as res:
+                size = 0
+                for raw in res:
+                    size += len(raw)
+                    if size > 400_000:
+                        raise ModelError("malformed", "The local model returned an unusable reply.")
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:") or line == "data: [DONE]":
+                        continue
+                    try:
+                        ev = json.loads(line[5:])
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(ev.get("usage"), dict):
+                        usage = ev["usage"]
+                    choice = (ev.get("choices") or [{}])[0] if isinstance(ev.get("choices"), list) else {}
+                    delta = choice.get("delta") or {}
+                    if delta.get("tool_calls") or delta.get("function_call"):
+                        raise ModelError("malformed", "The local model returned an unusable reply.")
+                    finish = choice.get("finish_reason") or finish
+                    if delta.get("content"):
+                        first = first or time.perf_counter()
+                        parts.append(str(delta["content"]))
+                        try:
+                            on_text("".join(parts))
+                        except Exception:
+                            pass  # a display problem never breaks the answer
+        except ModelError:
+            self._ok_at, self._ready = 0.0, None
+            raise
+        except urllib.error.HTTPError as e:
+            self._ok_at, self._ready = 0.0, None
+            raise ModelError("error", f"The local model returned HTTP {e.code}.") from None
+        except (socket.timeout, TimeoutError):
+            self._ok_at, self._ready = 0.0, None
+            raise ModelError("timeout", "The local model took too long to answer.") from None
+        except (urllib.error.URLError, ConnectionError, OSError):
+            self._ok_at, self._ready = 0.0, None
+            raise ModelError("offline", "LM Studio is not reachable on this PC.") from None
+        self._ok_at = time.monotonic()
+        self.calls.append({"at": time.time(), "status_s": round(t_status, 4), "model_s": round(time.perf_counter() - t1, 4), "schema": False,
+                           "stream": True, "ttft_s": round(first - t1, 4) if first else None, "max_tokens": max_tokens,
+                           "prompt_chars": sum(len(str(m.get("content", ""))) for m in messages),
+                           "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"), "cached_tokens": None})
+        if finish == "length":
+            raise ModelError("malformed", "The local model returned an unusable reply.")
+        return "".join(parts).strip()
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Vectors for up to 16 short texts from the embedding model already in LM Studio. Raises ModelError

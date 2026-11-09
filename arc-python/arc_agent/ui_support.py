@@ -65,8 +65,13 @@ class EventFeed:
         self._next = 1
         self._cond = threading.Condition()
 
-    def publish(self, type_: str, **data: Any) -> int:
+    def publish(self, type_: str, replace: bool = False, **data: Any) -> int:
+        """replace=True keeps only the newest event of this type (partial text), so a stream of them can never push
+        older events (like approval decisions) out of the feed."""
         with self._cond:
+            if replace:
+                for old in [e for e in self._events if e["type"] == type_]:
+                    self._events.remove(old)
             # The feed's own fields always win: event data can never replace the numeric id clients page by.
             ev = {**data, "id": self._next, "type": type_, "at": time.time()}
             self._next += 1

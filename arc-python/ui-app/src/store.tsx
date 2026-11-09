@@ -4,7 +4,7 @@ import { startRecording, type Recording } from "./voice";
 
 export type View = "home" | "memory" | "connections" | "activity";
 export type Phase = "ready" | "listening" | "thinking" | "working" | "speaking" | "offline";
-export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; files?: FileCard[]; plan?: PlanStep[]; at: number; pending?: boolean };
+export type Turn = { key: string; user?: string; userSource?: string; reply?: string; proposal?: Proposal; files?: FileCard[]; plan?: PlanStep[]; at: number; pending?: boolean; draft?: string };
 export type Decision = { decision: "confirm" | "reject"; reply: string; receipt?: string; failed?: boolean };
 export type Toast = { id: number; text: string; tone?: "bad" | "ok"; receipt?: string };
 export type Accent = "dawn" | "amber" | "ember";
@@ -267,6 +267,16 @@ function useArcState(onLocked: (text: string) => void) {
     let stop = false;
     let last = 0;
     const handle = (ev: ArcEvent | { id: number; type: "notification"; text: string }, replay: boolean) => {
+      if (ev.type === "partial") {
+        // The answer as the model writes it (this window's own request too): shown on the waiting turn until the
+        // final reply replaces it. Never replayed: a draft only matters while its turn is still pending.
+        if (!replay)
+          setTurns((t) => {
+            const i = t.map((x) => x.pending).lastIndexOf(true);
+            return i >= 0 ? t.map((x, j) => (j === i ? { ...x, draft: ev.text } : x)) : t;
+          });
+        return;
+      }
       if ("client" in ev && ev.client === CLIENT) return;
       if (ev.type === "user")
         setTurns((t) => [...t.slice(-19), { key: `e${ev.id}`, user: ev.text, userSource: ev.source, at: Date.now(), pending: true }]);
