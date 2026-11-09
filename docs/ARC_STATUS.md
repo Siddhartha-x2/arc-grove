@@ -4,6 +4,12 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Telegram removed (2026-11-09, owner's request)
+
+- The Telegram phone channel (`arc_agent/telegram.py`) is removed, along with its routes, CLI commands, tests and
+  the briefing's email-line hook it used. No Telegram token or pairing had ever been stored.
+- ARC no longer contacts Telegram in any way.
+
 ## Window load time and web search (2026-11-08, local; VERIFIED live)
 
 - **Slow window, measured and fixed:**

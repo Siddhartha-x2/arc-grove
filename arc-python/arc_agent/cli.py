@@ -19,7 +19,6 @@
   python -m arc_agent.cli news | news-add <https feed url> | news-remove <url>   (RSS/Atom headlines, at most 6 feeds)
   python -m arc_agent.cli web-search on|off   (on by default; searches only when you ask in so many words)
   python -m arc_agent.cli email | email-connect you@gmail.com [imap server] (app password from stdin) | email-off   (read-only)
-  python -m arc_agent.cli telegram | telegram-token (stdin) | telegram-pair | telegram-off | telegram-share-private on|off
   python -m arc_agent.cli mcp | mcp-add <name> <full path to .exe> [args...] | mcp-remove <name>
   python -m arc_agent.cli mcp-trust|mcp-untrust <server> <tool>   (trusted tools run without asking; others always ask)
   python -m arc_agent.cli calendar-connect | calendar-disconnect   (sign-in only if the owner enabled it)
@@ -196,18 +195,6 @@ def main(argv: list[str] | None = None) -> int:
         out = call("POST", "/v1/email", {"user": args[1], "host": args[2] if len(args) > 2 else "", "password": sys.stdin.readline().strip()})
     elif cmd == "email-off":
         out = call("DELETE", "/v1/email", {})
-    elif cmd == "telegram":
-        out = call("GET", "/v1/telegram")
-    elif cmd == "telegram-token":
-        out = call("POST", "/v1/telegram/token", {"token": sys.stdin.readline().strip()})
-    elif cmd == "telegram-pair":
-        out = call("POST", "/v1/telegram/pair", {})
-        if out.get("code"):
-            out = {"reply": f"Send this to your bot from your phone within 10 minutes:  /pair {out['code']}"}
-    elif cmd == "telegram-off":
-        out = call("DELETE", "/v1/telegram", {})
-    elif cmd == "telegram-share-private" and len(args) >= 2:
-        out = call("POST", "/v1/telegram/share", {"on": args[1].lower() in ("on", "yes", "1", "true")})
     elif cmd == "mcp":
         out = call("GET", "/v1/mcp")
     elif cmd == "mcp-add" and len(args) >= 3:

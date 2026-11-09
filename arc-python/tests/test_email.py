@@ -1,5 +1,5 @@
 """Read-only email: app-password sign-in saved only when it works, the inbox opened read-only, only PEEK fetches
-(nothing is ever marked read), hostile email treated as data, and email kept off the phone. A fake IMAP server."""
+(nothing is ever marked read), and hostile email treated as data. A fake IMAP server."""
 
 from __future__ import annotations
 
@@ -157,18 +157,13 @@ class EmailTests(unittest.TestCase):
         with self.assertRaises(ConnectorError):
             g.select("[Gmail]/Trash")
 
-    def test_briefing_cache_and_phone(self) -> None:
+    def test_briefing_and_cache(self) -> None:
         self.connect()
         b = self.agent._briefing()
         self.assertIn("Email: 2 unread from the last 3 days, latest Security Team: Urgent: verify your account", b["reply"])
         n = len(FakeImap.instances)
         self.agent._email_unread()
         self.assertEqual(len(FakeImap.instances), n, "cached for 5 minutes")
-        tg = self.svc.telegram
-        shown = tg._render(b, 1)
-        self.assertNotIn("Security Team", shown, "email senders and subjects don't go to the phone")
-        self.assertIn("Email: kept on your PC", shown)
-        self.assertIn("stays on your PC", tg._render({"tool": "email.unread", "reply": "x"}, 1))
 
     def test_offline_model_and_window_rules(self) -> None:
         self.connect()

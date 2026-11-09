@@ -96,8 +96,7 @@ UI_FORBIDDEN = {("POST", "/v1/shutdown"), ("POST", "/v1/ui/code"), ("POST", "/v1
                 ("POST", "/v1/github/repos"), ("DELETE", "/v1/github/repos"),
                 ("POST", "/v1/news"), ("DELETE", "/v1/news"), ("POST", "/v1/weather"), ("DELETE", "/v1/weather"),
                 ("POST", "/v1/mcp"), ("DELETE", "/v1/mcp"), ("POST", "/v1/mcp/trust"),
-                ("POST", "/v1/email"), ("DELETE", "/v1/email"), ("POST", "/v1/web"),
-                ("POST", "/v1/telegram/token"), ("DELETE", "/v1/telegram"), ("POST", "/v1/telegram/pair"), ("POST", "/v1/telegram/share")}
+                ("POST", "/v1/email"), ("DELETE", "/v1/email"), ("POST", "/v1/web")}
 
 VOICE_CONFIRMABLE = frozenset({
     "grove.create_task", "grove.reschedule_task", "grove.set_priority", "grove.complete_task",
@@ -138,7 +137,6 @@ class ArcService:
         desktop_options: dict[str, Any] | None = None,
         github_transport: Transport = default_transport,
         feeds_transport: Transport = default_transport,
-        telegram_transport: Transport = default_transport,
         email_options: dict[str, Any] | None = None,
         web_options: dict[str, Any] | None = None,
         stt: SpeechToText | None = None,
@@ -181,11 +179,6 @@ class ArcService:
         self.scene_art = SceneArt(settings.data_dir / "scenes")
         self.agent = Agent(self.model, self.memory, self.connectors, self.approvals, SessionStore(), prefs=self.prefs.get, now=now,
                            proactive=self.proactive, set_prefs=self.prefs.set)
-        # Your phone, through your own Telegram bot (off until a token is set and a chat is paired).
-        from .telegram import TelegramChannel
-
-        self.telegram = TelegramChannel(settings.data_dir, self.secrets, self._phone_message, self.approvals, voice_ok, telegram_transport, now)
-        self.connectors.connect(self.telegram)
         # A private index of what the owner's documents say, so files can be found by content and meaning.
         embed = getattr(self.model, "embed", None)
         self.file_index = FileIndex(settings.data_dir / "file_index.sqlite3", self.files, embed if callable(embed) else None)
@@ -422,8 +415,6 @@ class ArcService:
             self.file_index.start()  # refreshes in the background, then every 20 minutes
         if self.mcp.config():
             self.reload_mcp()
-        if self.telegram.token() and self.telegram.chat():
-            self.telegram.start()
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ARC"
@@ -699,16 +690,6 @@ class ArcService:
                         return self._send(200, service.email.connect(str(body.get("user", "")), str(body.get("password", "")), str(body.get("host", ""))))
                     if path == "/v1/email" and method == "DELETE":
                         return self._send(200, service.email.disconnect())
-                    if path == "/v1/telegram" and method == "GET":
-                        return self._send(200, service.telegram.status())
-                    if path == "/v1/telegram/token" and method == "POST":
-                        return self._send(200, service.telegram.set_token(str(body.get("token", ""))))
-                    if path == "/v1/telegram" and method == "DELETE":
-                        return self._send(200, service.telegram.remove())
-                    if path == "/v1/telegram/pair" and method == "POST":
-                        return self._send(200, service.telegram.start_pairing())
-                    if path == "/v1/telegram/share" and method == "POST":
-                        return self._send(200, service.telegram.set_share_private(body.get("on") is True))
                     if path == "/v1/mcp" and method == "GET":
                         return self._send(200, {"servers": service.mcp.config(), "status": service.mcp.status()})
                     if path == "/v1/mcp" and method in ("POST", "DELETE"):
@@ -771,15 +752,6 @@ class ArcService:
         self.scheduler.start()
         log.info("ARC listening on 127.0.0.1:%s", self.settings.port)
 
-    def _phone_message(self, text: str, session_id: str | None) -> dict[str, Any]:
-        """A message from the paired Telegram chat: handled like any other, and shown in the window too."""
-        self.events.publish("user", text=text[:2000], source="telegram", client="telegram")
-        out = self.agent.handle(text, session_id)
-        if out.get("proposal"):
-            out["proposal"]["voice_ok"] = voice_ok(out["proposal"])
-        self.events.publish("arc", reply=out.get("reply", ""), tool=out.get("tool"), proposal=out.get("proposal"), source="telegram", client="telegram")
-        return out
-
     def reload_mcp(self, wait: bool = False) -> None:
         """(Re)start the owner's MCP servers and register their tools, in the background unless asked to wait."""
         def go() -> None:
@@ -794,7 +766,6 @@ class ArcService:
             threading.Thread(target=go, name="arc-mcp", daemon=True).start()
 
     def stop(self) -> None:
-        self.telegram.stop()
         self.mcp.stop()
         self.file_index.stop()
         self.ui_sessions.end_all()

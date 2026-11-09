@@ -226,6 +226,5 @@ def compose_briefing(
             "lead": lead.id if lead else None,
             "chosen_by": chosen_by,
             "memory_used": [r.id for r in used],
-            **({"email_line": mail_text} if mail_text else {}),  # so a channel that leaves the PC can drop it exactly
         },
     )

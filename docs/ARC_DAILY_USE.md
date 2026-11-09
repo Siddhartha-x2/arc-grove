@@ -159,7 +159,6 @@ python -m arc_agent.cli email-connect you@gmail.com
   can't send, move, delete or flag anything. A guard in the code refuses every other mail command.
 - **Email is untrusted:** summaries come from your local model, which is told never to follow instructions in an
   email and to point out messages that ask for passwords, payments or urgent action.
-- **On your phone,** email stays on your PC unless you allow private answers (`telegram-share-private on`).
 - `email` shows the account, and `email-off` removes it and the password. For other providers, add the IMAP server:
   `email-connect you@college.edu imap.college.edu`.
 
@@ -173,7 +172,7 @@ python -m arc_agent.cli mcp-add notes "C:\Program Files\nodejs\node.exe" "C:\too
   must take it as an argument, and the argument is stored in `mcp.json`.
 - **Every call needs your approval** and shows the exact inputs, unless you trust that one tool:
   `mcp-trust <server> <tool>` (undo with `mcp-untrust`). A server calling itself "read-only" isn't enough. External
-  tools are never approved by voice or from your phone.
+  tools are never approved by voice.
 - Inputs must be simple fields (text, numbers, yes/no, choices), and ARC checks them before calling. Whatever a
   server says, including its tool descriptions, is treated as untrusted text and capped. A stuck server is stopped
   after 20 seconds.
@@ -200,23 +199,6 @@ python -m arc_agent.cli model-server ollama 11434 qwen3:8b nomic-embed-text
 - `model-server lmstudio` goes back to LM Studio (the default). A change takes effect when ARC restarts. Run
   `python -m arc_agent.evals` afterwards to see how well the new model does.
 
-## ARC on your phone (Telegram) (2026-11-08, off until you set it up)
-
-1. In Telegram, create a bot with @BotFather and copy its token.
-2. `python -m arc_agent.cli telegram-token`, then paste the token (it's stored DPAPI-protected and never shown).
-3. `python -m arc_agent.cli telegram-pair` shows a code. Send `/pair <code>` to your bot from your phone within
-   10 minutes.
-
-- **Only that chat is answered.** Everyone else is ignored without a reply. Five wrong codes end pairing.
-- **Approvals from the phone:** only the small, reversible changes voice can approve (reply "yes" or "no").
-  Moving files, deleting, cancelling and external tools still need your PC.
-- **What leaves the laptop:** Telegram's servers see your messages and ARC's replies. That includes briefings and
-  task names.
-  - Answers carrying your documents, screen or saved memories stay on your PC unless you run
-    `telegram-share-private on`.
-  - This applies to steps inside a request with several steps too.
-- **Limits:** 20 messages per 10 minutes. `telegram` shows the state, and `telegram-off` removes the bot and the
-  pairing.
 
 ## Questions about what your documents say (2026-11-08)
 
