@@ -20,8 +20,9 @@ import sqlite3
 import struct
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .connectors.files import FilesConnector
 from .doc_text import DOC_TYPES, FULL_CHARS, MAX_CHARS, extract
@@ -191,10 +192,17 @@ class FileIndex:
             except sqlite3.OperationalError:  # an SQLite without FTS5: keyword ranking falls back to plain matching
                 self.fts = False
 
-    def _db(self) -> sqlite3.Connection:
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        """One connection per use: committed (or rolled back) and always closed. sqlite3's own `with` only commits,
+        so connections used to stay open until garbage collection, which then rewrote the files at random times."""
         db = sqlite3.connect(self.path, timeout=10)
-        db.execute("PRAGMA journal_mode=WAL")
-        return db
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def _in_repo(self, folder: str) -> bool:
         """Inside a code project (a folder tree with .git)? Its README and notes are project docs, not the owner's."""

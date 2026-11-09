@@ -23,8 +23,8 @@ class AlreadyRunning(RuntimeError):
 
 
 class InstanceLock:
-    def __init__(self, data_dir: Path) -> None:
-        self.path = data_dir / "arc.lock"
+    def __init__(self, data_dir: Path, name: str = "arc.lock") -> None:
+        self.path = data_dir / name
         self._f: IO[bytes] | None = None
 
     def acquire(self) -> None:

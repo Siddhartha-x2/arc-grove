@@ -23,6 +23,7 @@ import argparse
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import time
@@ -37,14 +38,14 @@ from .migration import MigrationLedger, apply_migration, plan_migration, rollbac
 
 def snapshot(src: Path, dst: Path) -> int:
     """A consistent copy of a memory database (WAL included), verified. Returns its record count."""
-    with sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True) as s, sqlite3.connect(dst) as d:
+    with closing(sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)) as s, closing(sqlite3.connect(dst)) as d:
         s.backup(d)
-    with sqlite3.connect(dst) as d:
+    with closing(sqlite3.connect(dst)) as d:
         if d.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("The memory snapshot failed its integrity check.")
         has = d.execute("SELECT 1 FROM sqlite_master WHERE name='memories'").fetchone()
         n = d.execute("SELECT COUNT(*) FROM memories").fetchone()[0] if has else 0
-    with sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True) as s:
+    with closing(sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)) as s:
         has = s.execute("SELECT 1 FROM sqlite_master WHERE name='memories'").fetchone()
         m = s.execute("SELECT COUNT(*) FROM memories").fetchone()[0] if has else 0
     if n != m:

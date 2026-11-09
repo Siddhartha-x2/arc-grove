@@ -28,7 +28,7 @@ from typing import Any
 
 from .instance import lock_holder
 
-SKIP = {"control.json", "arc.lock"}
+SKIP = {"control.json", "arc.lock", "assistant.lock"}
 
 
 def _sha(p: Path) -> str:

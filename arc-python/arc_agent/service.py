@@ -303,6 +303,7 @@ class ArcService:
         "watch.create": "Started a watcher", "routine.create": "Saved a routine", "routine.run": "Ran a routine", "routine.delete": "Deleted a routine",
         "plan.bundle": "Blocked a whole plan", "focus.start": "Started a focus session", "focus.stop": "Stopped a focus session",
         "media.control": "Pressed a media key", "rhythm.set": "Changed a daily notification",
+        "money.add": "Logged spending", "money.budget": "Changed the budget", "money.remove": "Deleted an expense",
     }
 
     def activity(self, limit: int = 12) -> list[dict[str, Any]]:
