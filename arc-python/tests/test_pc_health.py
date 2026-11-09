@@ -41,6 +41,7 @@ class PcHealthTests(unittest.TestCase):
     def test_labels_hide_folders_and_use_friendly_names(self) -> None:
         self.assertEqual(pc_health._label("msedge.exe"), "Microsoft Edge")
         self.assertEqual(pc_health._label("SomeTool.exe"), "SomeTool")
+        self.assertEqual(pc_health._label("llama-server.exe"), "LM Studio model (Qwen)")
 
 
 class PcHealthAgentTests(unittest.TestCase):

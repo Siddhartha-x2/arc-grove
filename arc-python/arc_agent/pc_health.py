@@ -97,7 +97,9 @@ def _label(exe: str) -> str:
     return {"msedge": "Microsoft Edge", "chrome": "Chrome", "brave": "Brave", "opera": "Opera", "code": "VS Code", "explorer": "File Explorer",
             "msmpeng": "Windows Defender", "lm studio": "LM Studio", "python": "Python", "pythonw": "Python", "node": "Node.js",
             "searchhost": "Windows Search", "dwm": "Desktop Window Manager", "teams": "Teams", "discord": "Discord", "spotify": "Spotify",
-            "valorant-win64-shipping": "VALORANT", "riotclientservices": "Riot Client", "idea64": "IntelliJ IDEA", "cursor": "Cursor"}.get(base.lower(), base)
+            "valorant-win64-shipping": "VALORANT", "riotclientservices": "Riot Client", "idea64": "IntelliJ IDEA", "cursor": "Cursor",
+            "llama-server": "LM Studio model (Qwen)", "lms": "LM Studio", "msedgewebview2": "app web views (Edge WebView2)",
+            "whisper-server": "Speech recognition", "arc": "ARC"}.get(base.lower(), base)
 
 
 class _Skip(Exception):
