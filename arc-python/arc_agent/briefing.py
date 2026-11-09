@@ -80,6 +80,7 @@ def compose_briefing(
     query: str = "",
     feeds: Any = None,
     mail: Any = None,
+    health: Callable[[], str | None] | None = None,
 ) -> Briefing:
     tasks_read = _read(grove, lambda g: g.list_tasks())
     tz = tasks_read.value.time_zone if tasks_read.state == "ok" and valid_zone(tasks_read.value.time_zone or "") else prefs.time_zone
@@ -198,6 +199,13 @@ def compose_briefing(
             if n.state == "ok" and n.value:
                 lines.append(news_line(n.value))
             extra.append(("Headlines", n if n.state != "ok" or n.value else Read("unavailable")))
+    if health is not None:  # only problems worth acting on (low disk, low battery unplugged, memory full...)
+        try:
+            line = health()
+        except Exception:
+            line = None
+        if line:
+            lines.append(line)
     mail_text = ""
     if mail is not None and mail.status().get("state") == "connected":
         from .connectors.email_imap import email_line

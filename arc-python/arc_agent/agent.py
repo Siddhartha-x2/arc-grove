@@ -35,6 +35,7 @@ from . import local_tools
 from .timeutil import free_windows
 from . import planner
 from . import study
+from . import pc_health
 from .multistep import NOT_IN_PLAN, PlanRunner, clauses, looks_compound
 from .preferences import Preferences
 from .timeutil import zoned
@@ -87,6 +88,7 @@ _OFFLINE = (
     (re.compile(r"\b(weather|temperature|rain(ing)?|forecast)\b", re.I), "weather.today"),
     (re.compile(r"\b(news|headlines)\b", re.I), "news.headlines"),
     (re.compile(r"\b(how am i doing|my progress|what should i revise|quiz scores|my scores)\b", re.I), "study.progress"),
+    (re.compile(r"\b(laptop|pc|computer)\b.*\b(doing|health|status|slow|running|hot)\b|\b(cpu|ram|disk space|storage|memory usage|slowing)\b", re.I), "pc.status"),
     (re.compile(r"\b(e-?mails?|inbox|unread)\b", re.I), "email.unread"),
     (re.compile(r"\b(brief me|my day|today'?s plan|plan for today)\b", re.I), "briefing.today"),
     (re.compile(r"\b(schedule|clock)\b", re.I), "grove.show_schedule"),
@@ -189,6 +191,7 @@ class Agent:
         self.index = SemanticIndex(memory, model)
         self.plans = PlanRunner(self)  # multi-step requests
         self.study = study.StudyStore(approvals.audit_file.parent)  # quiz scores and missed questions
+        self.pc_reader: Callable[..., pc_health.Snapshot] = pc_health.read  # how the laptop is doing (read-only)
 
     # ---- tools -------------------------------------------------------------
     def _register(self) -> None:
@@ -244,6 +247,8 @@ class Agent:
             ToolSpec("web.search", "Search the web and answer with sources, ONLY when the user explicitly asks to search the web, look something up online, "
                      "or for the latest information (read-only). Never for the user's own files, tasks, notes or memories.", "web", "read", self._web_search,
                      {"text": Param(str, 2000, True)}),
+            ToolSpec("pc.status", "How the user's laptop is doing: CPU, memory (RAM), disk space, battery, uptime, internet, and which apps use the most "
+                     "('how's my laptop', 'why is my PC slow', 'how much storage is left'). Read-only.", "arc", "read", self._pc_status),
             ToolSpec("study.quiz", "Quiz the user on a topic using questions made from their own notes and documents, or on their past mistakes "
                      "('quiz me on normalization', 'test me on deadlocks from my OS notes', 'quiz me on my mistakes'). text: the request; target: a file they name.",
                      "files", "read", self._study_quiz, {"text": Param(str, 2000, True), "target": Param(str, 200)}),
@@ -642,6 +647,7 @@ class Agent:
 
     def _briefing(self, text: str = "") -> dict[str, Any]:
         b = compose_briefing(
+            health=lambda: pc_health.health_line(self.pc_reader(0, online=lambda: None, apps=False)),  # no network check in the briefing
             mail=self._mail(),
             feeds=self._feeds(),
             grove=self.connectors.get("grove"),
@@ -1113,6 +1119,10 @@ class Agent:
         return {"reply": f"{answer}\n\nSources:\n{listing}", "basis": [{"source": "web", "label": "untrusted", "text": sources[n - 1]["url"]} for n in cited]}
 
     # ---- study quizzes ----------------------------------------------------------------------------------
+    def _pc_status(self) -> dict[str, Any]:
+        s = self.pc_reader()
+        return {"reply": pc_health.describe(s), "data": {"pc": pc_health.as_dict(s)}}
+
     def _study_quiz(self, text: str, target: str = "") -> dict[str, Any]:
         sid = getattr(self._local, "sid", None)
         if study.MISTAKES.search(text):
@@ -1835,6 +1845,7 @@ class Agent:
                     "Use routine.create to define a named routine, routine.run to start one ('start my study setup'), review.evening for wrapping up the day, "
                     "review.week for a weekly review, and screen.describe when the user asks about what is on their screen. "
                     "Use weather.today for the weather and news.headlines for the news. "
+                    "Use pc.status for how the laptop or PC is doing, why it is slow, RAM, CPU or disk space (not ARC's memory of facts: that is memory.recall). "
                     "Use study.quiz when the user asks to be quizzed or tested on a topic, or on their mistakes, and study.progress for how their "
                     "quizzes are going or what to revise. "
                     "Use web.search only when the user explicitly asks to search the web, look something up online or wants the latest public information. "

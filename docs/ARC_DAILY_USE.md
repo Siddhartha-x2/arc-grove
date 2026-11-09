@@ -127,6 +127,16 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## How your laptop is doing (2026-11-09)
+
+Ask "how's my laptop doing?", "why is my PC slow?" or "how much storage is left?".
+- **What ARC reports:** CPU use, memory, free space on the system drive, battery (charging or not), how long it's
+  been on, whether the internet works, and the three apps using the most CPU and the most memory.
+- **The briefing** mentions the laptop only when something needs attention: under 10 GB (or 8%) free, battery at 20%
+  or less and unplugged, memory over 92% full, not restarted for a week, or no internet.
+- **Read-only:** built-in Windows functions only. ARC never closes or changes anything; to close an app, ask
+  ("close Chrome") and approve it.
+
 ## Study quizzes from your notes (2026-11-09)
 
 Say "quiz me on normalization from my DBMS notes", "test me on deadlocks" or "quiz me on my mistakes".

@@ -4,6 +4,21 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Laptop health (2026-11-09, local; VERIFIED live)
+
+- **New:** `arc_agent/pc_health.py` and the tool `pc.status`.
+  - It reads the system through ctypes (`GetSystemTimes`, `EnumProcesses`/`GetProcessTimes`/`GetProcessMemoryInfo`,
+    `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `GetSystemPowerStatus`, `GetTickCount64`) plus a TCP check to
+    1.1.1.1 and 8.8.8.8.
+  - No new packages and no shell. App names are shown without folders.
+- **Briefing:** gets a "Laptop:" line only for problems worth acting on. It uses a 0.4 ms quick read with no
+  network or process scan.
+- **Offline:** routing sends "laptop/PC slow, CPU, RAM, disk space" here and keeps "what do you remember" on
+  memory.recall.
+- **Live reading on the owner's laptop:** about 0.7 seconds, with CPU, memory, disk, battery, uptime and internet
+  all read.
+- **Results:** quality checks 42 of 42 on Qwen 3.5 9B; 319 Python tests pass.
+
 ## Study quizzes (2026-11-09, local; VERIFIED live)
 
 - **New:** `arc_agent/study.py` and the tools `study.quiz` and `study.progress`.
