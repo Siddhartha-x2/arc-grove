@@ -58,6 +58,7 @@ class DocAnswerTests(unittest.TestCase):
         self.private.mkdir()
         self.model = CitingModel(lambda text: {"tool": "files.ask"} if text.lower().startswith(("what", "according")) else {"tool": "chat"})
         self.svc = ArcService(Settings(data_dir=base / "arc", port=free_port()), model=self.model, protect_secrets=False)
+        self.addCleanup(self.svc.stop)
         self.svc.files._save([str(self.docs)])
         self.agent = self.svc.agent
         # OS notes: the deadlock answer is far past the first 12,000 characters

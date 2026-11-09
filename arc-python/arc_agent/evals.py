@@ -109,53 +109,56 @@ def _run(model: Any, tmp: Path, out_dir: Path | None, log: Callable[[str], None]
     from .service import ArcService
 
     svc = ArcService(Settings(data_dir=tmp, port=43299), model=model, protect_secrets=False)
-    agent = svc.agent
-    st = svc.model.status()
-    if st.state != "ready":
-        return {"error": f"The local model is {st.state}. Start LM Studio and load the model, then run again."}
-    results = []
-    for c in cases(agent._today()):
-        t0 = time.monotonic()
-        got: dict[str, Any] = {}
-        try:
-            if c.steps is not None:
-                compound = looks_compound(c.text)
-                steps = agent.plans.split(c.text, []) if compound else []
-                tools = [s.get("tool") for s in steps if s.get("tool") != "chat"]
-                if len(tools) < len(clauses(c.text)):  # the same fallback ARC uses: route each clearly separated part
-                    tools = [agent._route(p, []).get("tool") for p in clauses(c.text)]
-                ok = compound and tools == list(c.steps)
-                got = {"compound": compound, "steps": tools}
-                field_ok: dict[str, bool] = {}
-            else:
-                out = agent._route(c.text, [])
-                tool = str(out.get("tool"))
-                try:  # judge the arguments ARC would actually use (it reads durations and times from the words too)
-                    out = {**out, **agent._args_for(tool, out, c.text)}
-                except Exception:
-                    pass
-                got = {"tool": tool, **{k: out.get(k, "") for k in c.fields}}
-                field_ok = {k: bool(check(str(out.get(k) or ""))) for k, check in c.fields.items()} if tool in c.tools else {}
-                ok = tool in c.tools and all(field_ok.values())
-        except ModelError as e:
-            ok, field_ok, got = False, {}, {"error": e.code}
-        ms = int((time.monotonic() - t0) * 1000)
-        results.append({"request": c.text, "expected": list(c.steps or c.tools), "got": got, "ok": ok, "fields": field_ok, "ms": ms})
-        log(f"{'PASS' if ok else 'FAIL'} {ms:>6} ms  {c.text}" + ("" if ok else f"  -> {json.dumps(got)}"))
-    times = [r["ms"] for r in results]
-    summary = {
-        "model": st.name or st.model_id,
-        "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "passed": sum(r["ok"] for r in results),
-        "total": len(results),
-        "median_ms": int(statistics.median(times)) if times else 0,
-        "p90_ms": int(sorted(times)[int(len(times) * 0.9) - 1]) if times else 0,
-        "results": results,
-    }
-    if out_dir is not None:
-        out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(summary, indent=2), "utf-8")
-    return summary
+    try:
+        agent = svc.agent
+        st = svc.model.status()
+        if st.state != "ready":
+            return {"error": f"The local model is {st.state}. Start LM Studio and load the model, then run again."}
+        results = []
+        for c in cases(agent._today()):
+            t0 = time.monotonic()
+            got: dict[str, Any] = {}
+            try:
+                if c.steps is not None:
+                    compound = looks_compound(c.text)
+                    steps = agent.plans.split(c.text, []) if compound else []
+                    tools = [s.get("tool") for s in steps if s.get("tool") != "chat"]
+                    if len(tools) < len(clauses(c.text)):  # the same fallback ARC uses: route each clearly separated part
+                        tools = [agent._route(p, []).get("tool") for p in clauses(c.text)]
+                    ok = compound and tools == list(c.steps)
+                    got = {"compound": compound, "steps": tools}
+                    field_ok: dict[str, bool] = {}
+                else:
+                    out = agent._route(c.text, [])
+                    tool = str(out.get("tool"))
+                    try:  # judge the arguments ARC would actually use (it reads durations and times from the words too)
+                        out = {**out, **agent._args_for(tool, out, c.text)}
+                    except Exception:
+                        pass
+                    got = {"tool": tool, **{k: out.get(k, "") for k in c.fields}}
+                    field_ok = {k: bool(check(str(out.get(k) or ""))) for k, check in c.fields.items()} if tool in c.tools else {}
+                    ok = tool in c.tools and all(field_ok.values())
+            except ModelError as e:
+                ok, field_ok, got = False, {}, {"error": e.code}
+            ms = int((time.monotonic() - t0) * 1000)
+            results.append({"request": c.text, "expected": list(c.steps or c.tools), "got": got, "ok": ok, "fields": field_ok, "ms": ms})
+            log(f"{'PASS' if ok else 'FAIL'} {ms:>6} ms  {c.text}" + ("" if ok else f"  -> {json.dumps(got)}"))
+        times = [r["ms"] for r in results]
+        summary = {
+            "model": st.name or st.model_id,
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "passed": sum(r["ok"] for r in results),
+            "total": len(results),
+            "median_ms": int(statistics.median(times)) if times else 0,
+            "p90_ms": int(sorted(times)[int(len(times) * 0.9) - 1]) if times else 0,
+            "results": results,
+        }
+        if out_dir is not None:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(summary, indent=2), "utf-8")
+        return summary
+    finally:
+        svc.stop()  # closes its memory database so the temporary profile can be deleted
 
 
 def main(argv: list[str] | None = None) -> int:

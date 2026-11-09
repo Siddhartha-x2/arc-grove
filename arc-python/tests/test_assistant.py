@@ -60,7 +60,9 @@ class TrayTests(unittest.TestCase):
         self.assertFalse(b.hotkey_ok, "a taken shortcut is reported, not overridden")
         for s in ("wake", "recording", "processing", "speaking", "muted", "error", "idle"):
             a.set_state(s, s)
-            time.sleep(0.1)  # let the tray thread repaint
+            deadline = time.time() + 5  # repaints show only the latest state, so wait for each one under load
+            while s not in a._icons and time.time() < deadline:
+                time.sleep(0.02)
         self.assertEqual(len(a._icons), 7, "one icon per state")
         self.assertTrue(a.run_menu_item("Do it"))
         self.assertFalse(a.run_menu_item("Off"), "disabled items do nothing")

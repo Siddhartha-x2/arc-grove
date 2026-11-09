@@ -79,6 +79,7 @@ class WebTests(unittest.TestCase):
         self.model = CitingWeb(lambda text: {"tool": "web.search"} if "python" in text.lower() or "exam" in text.lower() else {"tool": "chat"})
         self.svc = ArcService(Settings(data_dir=Path(tmp.name), port=free_port()), model=self.model, protect_secrets=False,
                               web_options={"transport": self.net, "resolve": lambda h: dns.get(h, ["93.184.216.34"])})
+        self.addCleanup(self.svc.stop)
         self.agent = self.svc.agent
 
     def test_cited_answer_from_public_pages(self) -> None:

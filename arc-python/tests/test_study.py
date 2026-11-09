@@ -75,6 +75,7 @@ class StudyTests(unittest.TestCase):
         touch(self.docs / "OS notes.txt", "Operating systems\nA deadlock needs mutual exclusion, hold and wait, no preemption and circular wait.\n")
         self.model = QuizModel(route)
         self.svc = ArcService(Settings(data_dir=base / "arc", port=free_port()), model=self.model, protect_secrets=False)
+        self.addCleanup(self.svc.stop)
         self.svc.files._save([str(self.docs)])
         self.svc.file_index.refresh()
         self.agent = self.svc.agent

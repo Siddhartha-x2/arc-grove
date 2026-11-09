@@ -36,6 +36,7 @@ class MultiStepTests(unittest.TestCase):
         self.svc = ArcService(Settings(data_dir=base / "arc", port=free_port()), model=self.model, protect_secrets=False,
                               desktop_options={"launch": lambda path, *args: self.launched.append((path, *args)),
                                                "known": [{"id": "notepad", "name": "Notepad", "aliases": ["notepad"], "paths": [exe]}]})
+        self.addCleanup(self.svc.stop)
         self.svc.files._save([str(self.docs)])
         self.agent = self.svc.agent
         self.addCleanup(PLANS.clear)

@@ -50,6 +50,7 @@ class PcHealthAgentTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.model = ScriptedModel(lambda text: {"tool": "pc.status"} if "laptop" in text else fixture_router(text))
         self.svc = ArcService(Settings(data_dir=Path(tmp.name), port=free_port()), model=self.model, protect_secrets=False)
+        self.addCleanup(self.svc.stop)
         self.agent = self.svc.agent
         self.snap = HEALTHY
         self.agent.pc_reader = lambda *a, **k: self.snap

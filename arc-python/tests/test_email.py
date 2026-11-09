@@ -96,6 +96,7 @@ class EmailTests(unittest.TestCase):
         self.model = ScriptedModel(route)
         self.svc = ArcService(Settings(data_dir=Path(tmp.name), port=free_port()), model=self.model, protect_secrets=False,
                               email_options={"imap_factory": lambda h, p: FakeImap(h, p, self.messages), "resolve": lambda h: self.dns.get(h, ["93.184.216.34"])})
+        self.addCleanup(self.svc.stop)
         self.mail = self.svc.email
         self.agent = self.svc.agent
 

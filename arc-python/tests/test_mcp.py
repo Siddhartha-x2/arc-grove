@@ -46,6 +46,7 @@ class McpTests(unittest.TestCase):
         fills = {"save a note saying buy milk": {"text": "buy milk"}, "add 2 and 3": {"a": 2, "b": 3}}
         self.model = FillingModel(lambda text: {"tool": routes.get(text, "chat")}, fills)
         self.svc = ArcService(Settings(data_dir=self.data, port=free_port()), model=self.model, protect_secrets=False)
+        self.addCleanup(self.svc.stop)
         self.addCleanup(self.svc.mcp.stop)
         self.agent = self.svc.agent
         os.environ["ARC_TEST_SECRET"] = "s3cret"

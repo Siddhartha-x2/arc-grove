@@ -136,6 +136,7 @@ class AgentFileAndAppTests(unittest.TestCase):
                               desktop_options={"launch": lambda path, *args: self.launched.append((path, *args)),
                                                "known": [{"id": "notepad", "name": "Notepad", "aliases": ["notepad"], "paths": [exe]}],
                                                "closer": lambda path: (self.closed.append(path), 2)[1]})
+        self.addCleanup(self.svc.stop)
         self.svc.files._save([str(self.dl), str(self.docs)])
         self.agent = self.svc.agent
 

@@ -66,6 +66,7 @@ class MoneyAgentTests(unittest.TestCase):
         self.data = Path(tmp.name)
         self.model = ScriptedModel(router)
         self.svc = ArcService(Settings(data_dir=self.data, port=free_port()), model=self.model, protect_secrets=False, now=lambda: NOW)
+        self.addCleanup(self.svc.stop)
         self.agent = self.svc.agent
         self.agent.pc_reader = lambda *a, **k: __import__("arc_agent.pc_health", fromlist=["Snapshot"]).Snapshot()
 
