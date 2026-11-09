@@ -127,6 +127,20 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## Study quizzes from your notes (2026-11-09)
+
+Say "quiz me on normalization from my DBMS notes", "test me on deadlocks" or "quiz me on my mistakes".
+- **Questions from your notes:** ARC writes 5 short questions using only passages from your shared notes, shows
+  which files they came from (as cards you can open), and asks them one at a time.
+- **Answer in your own words.** Grading is lenient about wording. Say "hint" (a hinted correct answer counts half),
+  "skip", "repeat" or "stop quiz". A wrong answer shows the right one and the file it's from.
+- **Asking something else** ("what's the weather?") pauses the quiz. Say "continue quiz" to go back.
+- **Progress:** "how am I doing?" lists each topic's last score and when to revise it. Weak scores are due now, and
+  good ones come back after 1, 3, 7, 14 and then 30 days. Missed questions are kept for "quiz me on my mistakes",
+  and answering one right removes it.
+- **Private:** ARC only reads your notes, and progress stays in `%USERPROFILE%\ARC\study.json` (questions,
+  answers and scores, not your notes).
+
 ## Searching the web (2026-11-08, on)
 
 Say "search the web for …", "look up … online" or "what's the latest on …". ARC searches DuckDuckGo (or Wikipedia),

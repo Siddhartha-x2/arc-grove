@@ -4,6 +4,21 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Study quizzes (2026-11-09, local; VERIFIED live)
+
+- **New:** `arc_agent/study.py` and the tools `study.quiz` and `study.progress`.
+  - Questions come from the passage index; the passages are untrusted, and every question is tied to its source
+    file. Questions are validated before use.
+  - Grading uses the model (lenient) and falls back to key-word overlap when the model is offline.
+  - Quiz state lives in the session. Clear other commands pause the quiz.
+  - Progress, missed questions and spaced-repetition intervals (1/3/7/14/30 days) are kept in `study.json`.
+- **Live check on the owner's notes:** 5 questions from the BCNF and NF PDFs (about 22 seconds), grading in about 2
+  seconds, and hint, skip, stop and progress all worked. The test result was then removed from the owner's
+  `study.json`.
+- **Found live and fixed:** "from my DBMS notes" matched a file named "DBMS NOTES.pdf" with no normalization in it,
+  so the quiz said nothing was found. A named file that doesn't cover the topic now falls back to all notes.
+- **Results:** quality checks 40 of 40 on Qwen 3.5 9B (median about 3.5 seconds); 313 Python tests pass.
+
 ## Telegram removed (2026-11-09, owner's request)
 
 - The Telegram phone channel (`arc_agent/telegram.py`) is removed, along with its routes, CLI commands, tests and

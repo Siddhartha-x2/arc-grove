@@ -75,6 +75,8 @@ def cases(today: str) -> list[Case]:
         Case("what's on my screen", ("screen.describe",)),
         Case("what's the weather", ("weather.today",)),
         Case("any news today", ("news.headlines",)),
+        Case("quiz me on normalization from my DBMS notes", ("study.quiz",)),
+        Case("how am I doing in my quizzes", ("study.progress",)),
         Case("search the web for the latest Python release", ("web.search",)),
         Case("look up the population of Hyderabad online", ("web.search",)),
         Case("do I have any unread emails", ("email.unread",)),
