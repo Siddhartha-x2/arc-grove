@@ -4,6 +4,31 @@
 Mark every claim VERIFIED (checked directly, with the date) or REPORTED (from a
 prior session, not rechecked). Release steps and rollback: [ARC_PHASE2_RELEASE.md](ARC_PHASE2_RELEASE.md).
 
+## Spending log (2026-11-09, local; VERIFIED live)
+
+- **New:** `arc_agent/money.py` and the tools `money.add`, `money.summary`, `money.budget` and `money.remove`.
+  - The tools take only the user's text. Code reads the amounts, the day (today or yesterday) and the category;
+    the model never supplies them.
+  - In multi-step plans, a money step whose amount the user didn't say is refused (`grounded`).
+  - Several expenses in one sentence become one proposal with one undo. A spend with no amount, or a vague one,
+    gets a question instead of a guess.
+  - Every change is confirmed and undoable. Undoing a delete restores the entry in its original logged order.
+  - `money.add` is voice-confirmable; budgets and deletions need the screen.
+  - The briefing gets a "Budget:" line only from 80% used. Offline, "how much did I spend…" is still answered
+    (before the weekly review route).
+  - A damaged `money.json` reads as empty, and bad fields are dropped.
+- **Found while testing and fixed:**
+  - "Rs. 2,499" was being split at the comma.
+  - "…and paid for an auto" was merged into the previous entry.
+  - "3 or 4 hundred" was read as 3.
+  - After undoing a delete, "my last expense" picked the wrong entry.
+- **Live check through the running service:** every proposal was rejected, so the owner's `money.json` was
+  unchanged.
+  - Two expenses in one sentence came back as one ₹330 proposal.
+  - "₹1,200 … yesterday" was dated Nov 8.
+  - Budget proposal and weekly total both worked, about 4 seconds each.
+- **Results:** quality checks 46 of 46 on Qwen 3.5 9B (median about 3.7 seconds); 331 Python tests pass.
+
 ## Laptop health (2026-11-09, local; VERIFIED live)
 
 - **New:** `arc_agent/pc_health.py` and the tool `pc.status`.

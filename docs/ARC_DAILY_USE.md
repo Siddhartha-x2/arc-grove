@@ -127,6 +127,19 @@ python -m arc_agent.cli news-add https://feeds.bbci.co.uk/news/rss.xml
 - **Turn off:** `weather-off`, `news-remove <link>`. `weather` and `news` show what's set. Nothing is fetched until
   you set something.
 
+## Tracking what you spend (2026-11-09)
+
+Say "I spent 250 on lunch", "paid ₹80 for an auto", "1200 on groceries yesterday", or several at once: "spent 100 on
+chai, 40 on samosa and 300 on a movie".
+- **You approve each entry.** ARC shows the amount, what it was for, the category and the day, and you confirm it
+  (by voice too). Undo removes it. Vague amounts ("3 or 4 hundred") get a question instead of a guess.
+- **Totals:** "how much did I spend this week?", "…on food this month?", "…last month?". You get the total,
+  totals by category and the biggest expense.
+- **Budget:** "set my monthly budget to 8000" (or "remove my budget"). The briefing mentions it only once 80% of
+  the month's budget is used.
+- **Fixing mistakes:** "delete the auto expense" or "remove my last expense". You approve it, and undo puts it back.
+- **Only a record:** ARC never touches a bank or moves money. Everything stays in `%USERPROFILE%\ARC\money.json`.
+
 ## How your laptop is doing (2026-11-09)
 
 Ask "how's my laptop doing?", "why is my PC slow?" or "how much storage is left?".

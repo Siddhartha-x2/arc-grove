@@ -104,6 +104,7 @@ VOICE_CONFIRMABLE = frozenset({
     "reminder.create", "watch.create", "routine.run",  # reversible; bundles, cancels and deletes need the screen
     "focus.start", "media.control", "rhythm.set",
     "files.open", "desktop.close_app",  # moving, renaming and tidying files need the screen
+    "money.add",  # logging a spend is undoable; budgets and deletions need the screen
 })
 
 

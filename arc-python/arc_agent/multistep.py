@@ -25,6 +25,7 @@ from .approvals import Proposal
 from .connectors import ConnectorError
 from .llm import ModelError
 from .memory import MemoryStoreError
+from .money import grounded
 from .tools import ToolError
 
 if TYPE_CHECKING:
@@ -153,6 +154,8 @@ class PlanRunner:
                     raise ToolError("that step isn't an action.")
                 spec = a.tools.get(tool)
                 args = spec.validate(a._args_for(tool, s, words[:2000]))
+                if tool in ("money.add", "money.budget") and not grounded(str(args.get("text", "")), text):
+                    raise ToolError("that amount isn't one you said.")
             except ToolError as e:
                 return f"I couldn't plan step {i} (“{label}”) safely: {e} Nothing was changed."
             steps.append(Step(i, tool, args, label))

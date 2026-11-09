@@ -36,6 +36,7 @@ from .timeutil import free_windows
 from . import planner
 from . import study
 from . import pc_health
+from . import money
 from .multistep import NOT_IN_PLAN, PlanRunner, clauses, looks_compound
 from .preferences import Preferences
 from .timeutil import zoned
@@ -76,6 +77,7 @@ _QUESTION = re.compile(r"^(what|how|why|when|which|who|whom|where|does|do|did|is
 _WHY = re.compile(r"^(why|why that|why this|why that one)\??$", re.I)
 # When the model is offline, these read-only requests can still be answered without it.
 _OFFLINE = (
+    (money.SUMMARY_WORDS, "money.summary"),
     (re.compile(r"\b(behind|overdue|late on)\b", re.I), "review.behind"),
     (re.compile(r"^(i want to|i'd like to|help me (learn|improve|get better))\b", re.I), "plan.goal"),
     (re.compile(r"\d\s*%\s*of\s*\d|\d\s*(%|[-+*/^x×÷])\s*\d|\b(time in|days? until|what day is|battery|what'?s the date)\b|\d\s*(km|kg|miles?|lbs?|feet|ft|cm|°?[cf])\s+(in|to)\b", re.I), "util.answer"),
@@ -191,6 +193,7 @@ class Agent:
         self.index = SemanticIndex(memory, model)
         self.plans = PlanRunner(self)  # multi-step requests
         self.study = study.StudyStore(approvals.audit_file.parent)  # quiz scores and missed questions
+        self.money = money.MoneyStore(approvals.audit_file.parent)  # the spending log (a record only; never moves money)
         self.pc_reader: Callable[..., pc_health.Snapshot] = pc_health.read  # how the laptop is doing (read-only)
 
     # ---- tools -------------------------------------------------------------
@@ -249,6 +252,14 @@ class Agent:
                      {"text": Param(str, 2000, True)}),
             ToolSpec("pc.status", "How the user's laptop is doing: CPU, memory (RAM), disk space, battery, uptime, internet, and which apps use the most "
                      "('how's my laptop', 'why is my PC slow', 'how much storage is left'). Read-only.", "arc", "read", self._pc_status),
+            ToolSpec("money.add", "Log money the user says they spent ('spent 250 on lunch', 'paid 80 for an auto', '1200 on groceries yesterday'). "
+                     "A record only; needs confirmation, undoable.", "arc", "confirm", self._money_add, {"text": Param(str, 2000, True)}),
+            ToolSpec("money.summary", "How much the user spent today, this week, this month, last month or this year, by category, and against their budget (read-only).",
+                     "arc", "read", self._money_summary, {"text": Param(str, 2000)}),
+            ToolSpec("money.budget", "Set or remove the user's monthly spending budget (needs confirmation, undoable).", "arc", "confirm", self._money_budget,
+                     {"text": Param(str, 2000, True)}),
+            ToolSpec("money.remove", "Delete one logged expense the user names, or their last one (needs confirmation, undoable).", "arc", "confirm", self._money_remove,
+                     {"text": Param(str, 2000, True)}),
             ToolSpec("study.quiz", "Quiz the user on a topic using questions made from their own notes and documents, or on their past mistakes "
                      "('quiz me on normalization', 'test me on deadlocks from my OS notes', 'quiz me on my mistakes'). text: the request; target: a file they name.",
                      "files", "read", self._study_quiz, {"text": Param(str, 2000, True), "target": Param(str, 200)}),
@@ -647,7 +658,7 @@ class Agent:
 
     def _briefing(self, text: str = "") -> dict[str, Any]:
         b = compose_briefing(
-            health=lambda: pc_health.health_line(self.pc_reader(0, online=lambda: None, apps=False)),  # no network check in the briefing
+            health=self._attention,
             mail=self._mail(),
             feeds=self._feeds(),
             grove=self.connectors.get("grove"),
@@ -1119,6 +1130,109 @@ class Agent:
         return {"reply": f"{answer}\n\nSources:\n{listing}", "basis": [{"source": "web", "label": "untrusted", "text": sources[n - 1]["url"]} for n in cited]}
 
     # ---- study quizzes ----------------------------------------------------------------------------------
+    def _attention(self) -> str | None:
+        """Briefing lines only for things worth acting on: the laptop (no network check) and the monthly budget."""
+        lines = []
+        for read in (lambda: pc_health.health_line(self.pc_reader(0, online=lambda: None, apps=False)),
+                     lambda: money.budget_line(self.money, self._today())):
+            try:
+                line = read()
+            except Exception:
+                line = None
+            if line:
+                lines.append(line)
+        return " ".join(lines) or None
+
+    # ---- spending log ----------------------------------------------------------------------------------
+    def _money_add(self, text: str) -> dict[str, Any]:
+        found = money.items(text)
+        if not found:
+            return {"reply": "How much was it? Say it like “spent 250 on lunch” (one exact amount per thing)."}
+        day = self._today()
+        if re.search(r"\b(yesterday|last night)\b", text, re.I):
+            day = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+        rows = [{"amount": round(v, 2), "note": note, "category": cat, "day": day} for v, note, cat in found]
+        cur = self.money.read()["currency"]
+        labels = [money.describe(r, cur) for r in rows]
+        label = labels[0] if len(labels) == 1 else "; ".join(labels[:-1]) + " and " + labels[-1]
+
+        def execute() -> dict[str, Any]:
+            added = [self.money.add(r["amount"], r["note"], r["category"], r["day"]) for r in rows]
+
+            def undo() -> str:
+                gone = [e for e in added if self.money.remove(e["id"])]
+                if not gone:
+                    return "Those expenses were already removed."
+                return "Removed " + ", ".join(f"{money.money(e['amount'], cur)} on {e['note']}" for e in gone) + "."
+
+            rid = self._local_receipt(undo)
+            line = money.budget_line(self.money, self._today())
+            return {"reply": f"Logged {label}." + (f" {line}" if line else ""), "receipt_id": rid}
+
+        preview: dict[str, Any] = rows[0] if len(rows) == 1 else {"expenses": rows, "total": round(sum(r["amount"] for r in rows), 2)}
+        return self._propose("money.add", f"Log {label}.", preview, execute)
+
+    def _money_summary(self, text: str = "") -> dict[str, Any]:
+        return {"reply": money.summary(self.money, text, self._today())}
+
+    def _money_budget(self, text: str) -> dict[str, Any]:
+        d = self.money.read()
+        cur = d["currency"]
+        off = re.search(r"\b(remove|delete|clear|turn off|stop|cancel|no)\b.*\bbudget\b|\bbudget\b.*\b(off|remove|none)\b", text, re.I)
+        amount = None if off else money.parse_amount(text)
+        if not off and amount is None:
+            return {"reply": f"How much per month? Say it like “set my budget to {money.money(10000, cur)}”."}
+        if off and not d["budget"]:
+            return {"reply": "There's no budget set."}
+        old = d["budget"]
+
+        def execute() -> dict[str, Any]:
+            prev = self.money.set_budget(amount)
+
+            def undo() -> str:
+                self.money.set_budget(prev)
+                return f"Budget back to {money.money(prev, cur)} a month." if prev else "Budget removed again."
+
+            rid = self._local_receipt(undo)
+            if amount is None:
+                return {"reply": "Monthly budget removed.", "receipt_id": rid}
+            line = money.budget_line(self.money, self._today(), always=True)
+            return {"reply": f"Monthly budget set to {money.money(amount, cur)}. {line or ''}".strip(), "receipt_id": rid}
+
+        summary = "Remove your monthly budget." if amount is None else (f"Set your monthly budget to {money.money(amount, cur)}" +
+                                                                        (f" (now {money.money(old, cur)})." if old else "."))
+        return self._propose("money.budget", summary, {"budget": amount, "was": old}, execute)
+
+    def _money_remove(self, text: str) -> dict[str, Any]:
+        entries = self.money.read()["entries"]
+        cur = self.money.read()["currency"]
+        if not entries:
+            return {"reply": "There are no logged expenses."}
+        if re.search(r"\b(last|latest|previous|recent)\b", text, re.I) and not (_words(text) - {"delete", "remove", "last", "latest", "previous", "recent", "expense",
+                                                                                                    "expenses", "entry", "undo", "spending", "logged", "one", "that", "my"}):
+            hit = max(enumerate(entries), key=lambda x: (money.logged_order(x[1]), x[0]))[1]  # the one logged most recently
+        else:
+            q = _words(text) - {"delete", "remove", "expense", "expenses", "entry", "spending", "logged", "spent", "the", "my"}
+            scored = sorted(((len(q & _words(e["note"] + " " + money.LABELS.get(e.get("category", ""), ""))), i) for i, e in enumerate(entries)),
+                            key=lambda x: (-x[0], -money.logged_order(entries[x[1]]), -x[1]))
+            if not scored or not scored[0][0]:
+                return {"reply": "I couldn't find a logged expense matching that. Ask “how much did I spend this month?” to see them."}
+            hit = entries[scored[0][1]]  # newest of the best matches
+        label = money.describe(hit, cur)
+
+        def execute() -> dict[str, Any]:
+            gone = self.money.remove(hit["id"])
+            if not gone:
+                return {"reply": "That expense was already removed."}
+
+            def undo() -> str:
+                self.money.restore(gone)
+                return f"Put back {label}."
+
+            return {"reply": f"Removed {label}.", "receipt_id": self._local_receipt(undo)}
+
+        return self._propose("money.remove", f"Delete {label}.", {"remove": label}, execute)
+
     def _pc_status(self) -> dict[str, Any]:
         s = self.pc_reader()
         return {"reply": pc_health.describe(s), "data": {"pc": pc_health.as_dict(s)}}
@@ -1846,6 +1960,8 @@ class Agent:
                     "review.week for a weekly review, and screen.describe when the user asks about what is on their screen. "
                     "Use weather.today for the weather and news.headlines for the news. "
                     "Use pc.status for how the laptop or PC is doing, why it is slow, RAM, CPU or disk space (not ARC's memory of facts: that is memory.recall). "
+                    "Use money.add when the user says they spent or paid an amount; money.summary for how much they spent or where their money went; "
+                    "money.budget to set or remove a monthly budget; money.remove to delete a logged expense. These are only a spending log. "
                     "Use study.quiz when the user asks to be quizzed or tested on a topic, or on their mistakes, and study.progress for how their "
                     "quizzes are going or what to revise. "
                     "Use web.search only when the user explicitly asks to search the web, look something up online or wants the latest public information. "
@@ -1877,6 +1993,8 @@ class Agent:
             return {"target": (str(fields.get("target") or "") or text)[:200]}
         if tool == "files.ask":
             return {"text": text, **({"target": str(fields["target"])[:200]} if fields.get("target") else {})}
+        if tool.startswith("money."):
+            return {"text": text}
         if tool in ("memory.recall", "chat", "briefing.today", "plan.goal", "memory.correct", "memory.forget", "routine.create", "reminder.cancel", "screen.describe", "util.answer"):
             return {"text": text}
         if tool == "reminder.create":
