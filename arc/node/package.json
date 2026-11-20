@@ -1,0 +1,23 @@
+{
+  "name": "arc-node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARC's Node implementation: the full-featured rollback until the Python cutover. No dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node service.mjs",
+    "voice": "node voice-client.mjs",
+    "test:standalone": "node scripts/check-arc-standalone.mjs",
+    "test:briefing": "node scripts/check-arc-briefing.mjs",
+    "test:google-calendar": "node scripts/check-arc-google-calendar.mjs",
+    "test:memory-import": "node scripts/check-arc-memory-import.mjs",
+    "test:voice": "node scripts/check-arc-voice.mjs",
+    "test:connectors": "node scripts/check-arc-connectors.mjs",
+    "test:scheduler": "node scripts/check-arc-scheduler.mjs",
+    "test:grove-connector": "node scripts/check-arc-grove-connector.mjs",
+    "test:python": "cd ../python && python -m unittest discover -s tests -t ."
+  }
+}

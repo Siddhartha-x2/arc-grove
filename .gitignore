@@ -1,5 +1,5 @@
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -9,12 +9,12 @@
 !.yarn/versions
 
 # testing
-/coverage
+coverage/
 
 # next.js
-/.next/
-/.vinext/
-/out/
+.next/
+.vinext/
+grove/out/
 
 # misc
 .DS_Store
@@ -32,15 +32,15 @@ yarn-error.log*
 # deployment and generated files
 .vercel
 next-env.d.ts
-/dist/
-/.wrangler/
-/outputs/
-/.local-speech/
-/work/
+dist/
+.wrangler/
+outputs/
+.local-speech/
+work/
 
 !.env.example
 .dev.vars*
-/secrets/
+secrets/
 *.tsbuildinfo
 
 # Private credentials and machine-local runtime state
@@ -51,11 +51,15 @@ next-env.d.ts
 *.token
 client_secret*.json
 credentials*.json
-/AppData/
+AppData/
 /settings.json
+/arc/node/settings.json
 /running.json
+/arc/node/running.json
 /arc-audit.jsonl
+/arc/node/arc-audit.jsonl
 /backups/
+/arc/node/backups/
 *.log
 
 # Local databases, downloaded models and recorded audio/video
@@ -79,3 +83,6 @@ pytorch_model*.bin
 *.m4a
 *.ogg
 *.webm
+
+# Windows shell cache written by processes started without SystemDrive set
+%SystemDrive%/
